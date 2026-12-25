@@ -94,8 +94,15 @@ export const slashCommandsPlugin = definePlugin<SlashCommandsConfig>({
       await ctx.reply(ctx.t(CORE_MESSAGES.commandsPing))
     })
 
-    const onUnknown = ({ ctx }: CommandUnknownPayload) => {
-      void ctx.reply(config.unknownMessage ?? ctx.t(CORE_MESSAGES.commandsUnknown))
+    // A listener is not awaited by the Dispatcher: a send that rejects (no permission in the
+    // group, blocked bot, rate limit) must be reported here or it would end the process.
+    const onUnknown = async ({ ctx }: CommandUnknownPayload): Promise<void> => {
+      try {
+        await ctx.reply(config.unknownMessage ?? ctx.t(CORE_MESSAGES.commandsUnknown))
+      } catch (error) {
+        if (bot.listenerCount('error') > 0) bot.emit('error', { error, ctx })
+        else pluginCtx.logger.error({ err: error }, 'the unknown-command reply could not be sent')
+      }
     }
     bot.on('command:unknown', onUnknown)
     pluginCtx.onDispose(() => bot.off('command:unknown', onUnknown))

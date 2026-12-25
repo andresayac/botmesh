@@ -15,6 +15,14 @@ import type {
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+/**
+ * Longest answers the backtracking patterns below ever see: their cost grows with the square
+ * of the length, and an answer can be as long as the channel allows (an email body).
+ */
+const MAX_EMAIL_LENGTH = 320
+const MAX_MULTISELECT_LENGTH = 4096
+/** Longest piece of an unknown option quoted back to the user. */
+const MAX_QUOTED_LENGTH = 100
 const TYPES = new Set(['text', 'number', 'email', 'date', 'select', 'multiselect', 'optin'])
 
 /**
@@ -212,7 +220,7 @@ function parseNumber(input: string): number | 'ambiguous' | undefined {
   const compact = input.trim().replace(/\s/g, '')
   if (GROUPED.test(compact)) return 'ambiguous'
   const s = compact.replace(',', '.')
-  if (!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(s)) return undefined
+  if (!/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(s)) return undefined
   const n = Number(s)
   return Number.isFinite(n) ? n : undefined
 }
@@ -250,7 +258,7 @@ export function parseFieldAnswer(field: FormField, input: string, skipWord?: str
       if (raw === '') return fail(field, t(M.formEmpty, { label }))
       return checkTyped(field, raw, t)
     case 'email':
-      return EMAIL.test(raw) ? { ok: true, value: raw } : fail(field, t(M.formEmail))
+      return raw.length <= MAX_EMAIL_LENGTH && EMAIL.test(raw) ? { ok: true, value: raw } : fail(field, t(M.formEmail))
     case 'number': {
       const n = parseNumber(raw)
       if (n === 'ambiguous') return fail(field, t(M.formAmbiguousNumber, { label }))
@@ -265,6 +273,8 @@ export function parseFieldAnswer(field: FormField, input: string, skipWord?: str
       return key === undefined ? fail(field, t(M.formSelect)) : { ok: true, value: key }
     }
     case 'multiselect': {
+      const quoted = (part: string) => (part.length > MAX_QUOTED_LENGTH ? `${part.slice(0, MAX_QUOTED_LENGTH)}…` : part)
+      if (raw.length > MAX_MULTISELECT_LENGTH) return fail(field, t(M.formUnknownOption, { part: quoted(raw) }))
       const entries = formOptionEntries(field.options)
       const tokens = raw.split(/[,;\n]+|\s+(?:y|and)\s+/i).map((t) => t.trim()).filter(Boolean)
       // "1 3" (space-separated numbers) is also accepted.
@@ -272,7 +282,7 @@ export function parseFieldAnswer(field: FormField, input: string, skipWord?: str
       const picked = new Set<string>()
       for (const part of parts) {
         const key = resolveOption(entries, part)
-        if (key === undefined) return fail(field, t(M.formUnknownOption, { part }))
+        if (key === undefined) return fail(field, t(M.formUnknownOption, { part: quoted(part) }))
         picked.add(key)
       }
       return checkTyped(field, entries.map(([k]) => k).filter((k) => picked.has(k)), t)
