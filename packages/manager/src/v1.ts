@@ -1,11 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { BotManager } from './BotManager.js'
+import { redactSecrets } from './redact.js'
 import { AuditLog, assertAuthorized, ControlPlaneError, IdempotencyRegistry, type ControlAction, type Principal, verifyApiKey } from './controlPlane.js'
 
 export interface ControlPlaneApiKey extends Principal { secret: string }
 export interface ControlPlaneApiOptions {
+  /** The only tenant this API serves: bots of any other are not listed and answer 404. */
   tenantId: string
+  /** Tenant of the bots added without `tenantId`. Default `'default'`, as in `createRestApi`. */
+  defaultTenantId?: string
   apiKeys: readonly ControlPlaneApiKey[]
   prefix?: string
   auditLog?: AuditLog
@@ -21,6 +25,8 @@ export function createControlPlaneApi(manager: BotManager, options: ControlPlane
   const prefix = normalizePrefix(options.prefix ?? '/v1')
   const audit = options.auditLog ?? new AuditLog()
   const idempotency = options.idempotency ?? new IdempotencyRegistry<unknown>()
+  const defaultTenant = options.defaultTenantId ?? 'default'
+  const ownBots = () => manager.list().filter((bot) => (bot.tenantId ?? defaultTenant) === options.tenantId)
   return (req, res) => {
     const path = pathname(req.url)
     const incoming = header(req, 'x-request-id')
@@ -42,14 +48,14 @@ export function createControlPlaneApi(manager: BotManager, options: ControlPlane
     }
     if (method === 'GET' && path === `${prefix}/health`) {
       if (!authorize('bots:read', 'health')) return
-      const bots = manager.list()
+      const bots = ownBots()
       audit.append({ tenantId: options.tenantId, actorId: principal.id, action: 'health.read', resource: 'health', outcome: 'allowed', requestId })
       return send(200, { data: { status: 'ok', bots: bots.length, running: bots.filter((bot) => bot.running).length }, requestId })
     }
     if (method === 'GET' && path === `${prefix}/bots`) {
       if (!authorize('bots:read', 'bots')) return
       audit.append({ tenantId: options.tenantId, actorId: principal.id, action: 'bots.read', resource: 'bots', outcome: 'allowed', requestId })
-      return send(200, { data: manager.list(), requestId })
+      return send(200, { data: ownBots().map((bot) => (bot.meta ? { ...bot, meta: redactSecrets(bot.meta) } : bot)), requestId })
     }
     const lifecycle = new RegExp(`^${escapeRegExp(prefix)}/bots/([^/]+)/(start|stop)$`).exec(path)
     if (method === 'POST' && lifecycle) {
@@ -57,7 +63,8 @@ export function createControlPlaneApi(manager: BotManager, options: ControlPlane
       try { id = decodeURIComponent(lifecycle[1]) } catch { return send(400, { error: { code: 'BAD_REQUEST', requestId } }) }
       const action = lifecycle[2] as 'start' | 'stop'
       if (!authorize('bots:operate', `bots/${id}`)) return
-      if (!manager.has(id)) return fail(404, 'NOT_FOUND', `bots.${action}`, `bots/${id}`)
+      const bot = manager.status(id)
+      if (!bot || (bot.tenantId ?? defaultTenant) !== options.tenantId) return fail(404, 'NOT_FOUND', `bots.${action}`, `bots/${id}`)
       const key = header(req, 'idempotency-key')
       const operation = async () => {
         try {

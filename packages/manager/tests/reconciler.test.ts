@@ -4,7 +4,7 @@ import { BotManager, BotReconciler, DesiredStateConflictError, MemoryDesiredStat
 describe('BotReconciler', () => {
   it('converges desired state idempotently and isolates tenants', async () => {
     const manager = new BotManager(); let starts = 0; let stops = 0
-    manager.add({ start: async () => { starts += 1 }, stop: async () => { stops += 1 } }, { id: 'a' })
+    manager.add({ start: async () => { starts += 1 }, stop: async () => { stops += 1 } }, { id: 'a', tenantId: 'tenant-a' })
     const store = new MemoryDesiredStateStore(); const reconciler = new BotReconciler(manager, store)
     const first = await store.set('tenant-a', 'a', 'running')
     await reconciler.reconcile('tenant-a', 'a'); await reconciler.reconcile('tenant-a', 'a')
@@ -12,6 +12,18 @@ describe('BotReconciler', () => {
     await store.set('tenant-a', 'a', 'stopped', first.version)
     await reconciler.reconcile('tenant-a', 'a')
     expect(stops).toBe(1); expect(await store.list('tenant-b')).toEqual([])
+  })
+  it("does not start or stop another tenant's bot", async () => {
+    const manager = new BotManager(); let starts = 0
+    manager.add({ start: async () => { starts += 1 }, stop: async () => {} }, { id: 'a', tenantId: 'tenant-a' })
+    manager.add({ start: async () => { starts += 1 }, stop: async () => {} }, { id: 'loose' })
+    const store = new MemoryDesiredStateStore()
+    await store.set('tenant-b', 'a', 'running'); await store.set('tenant-b', 'loose', 'running')
+    const results = await new BotReconciler(manager, store).reconcileTenant('tenant-b')
+    expect(results.map((r) => r.state.observed)).toEqual(['missing', 'missing'])
+    expect(starts).toBe(0)
+    await new BotReconciler(manager, store, { defaultTenantId: 'tenant-b' }).reconcile('tenant-b', 'loose')
+    expect(starts).toBe(1)
   })
   it('uses CAS and records missing bots', async () => {
     const store = new MemoryDesiredStateStore(); await store.set('a', 'gone', 'running')
