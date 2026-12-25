@@ -36,7 +36,12 @@ export const defaultSocketFactory: SocketFactory = (url) => {
     close: (c?: number, r?: string) => ws.close(c, r),
     terminate: () => ws.terminate(),
     on: (e, l) => on(e, l),
-    removeAllListeners: () => { ws.removeAllListeners() },
+    removeAllListeners: () => {
+      ws.removeAllListeners()
+      // Closing a socket that is still connecting makes `ws` emit 'error' later: with nobody
+      // listening, that would end the process.
+      ws.on('error', () => {})
+    },
   }
 }
 

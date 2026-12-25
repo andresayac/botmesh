@@ -32,6 +32,7 @@ import type {
   SerializedMediaRef,
 } from '@botmesh/core'
 import { ProviderError, UnsupportedContentError } from '@botmesh/core'
+import { InboundFeed } from '@botmesh/core/spi'
 import { isAllowedHostUrl } from '@botmesh/http'
 import type { DiscordAllowedMentions, DiscordProviderConfig } from './types.js'
 import { DEFAULT_INTENTS } from './types.js'
@@ -132,7 +133,7 @@ export class DiscordProvider implements IProvider<unknown> {
   private readonly logger: LoggerLike
   private readonly rest: DiscordRestClient
   private gateway: GatewaySocket | null = null
-  private listeners = new Set<(e: InboundEvent) => void | Promise<void>>()
+  private readonly feed = new InboundFeed({ error: (obj, msg) => this.logger.error(obj, msg) })
   private _selfId: UserId | null
   /**
    * `channelId \0 messageId` → the emoji the bot last reacted with (bounded LRU,
@@ -233,22 +234,15 @@ export class DiscordProvider implements IProvider<unknown> {
   /* Events ---------------------------------------------------------------- */
 
   onEvent(listener: (e: InboundEvent) => void | Promise<void>): () => void {
-    this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
+    return this.feed.onEvent(listener)
   }
   /** The last connection state this provider emitted was `'ready'` (presence hints are skipped otherwise). */
   private presenceReady = false
 
+  /** Emit one event. A socket cannot ask for it again, so what the bot refused is its own to retry. */
   private fan(e: InboundEvent): void {
     if (e.kind === 'connection') this.presenceReady = e.update.state === 'ready'
-    for (const listener of this.listeners) {
-      try {
-        void Promise.resolve(listener(e))
-          .catch((error) => this.logger.error({ err: error, eventKind: e.kind }, 'provider event listener failed'))
-      } catch (error) {
-        this.logger.error({ err: error, eventKind: e.kind }, 'provider event listener failed')
-      }
-    }
+    this.feed.emit(e)?.catch(() => {})
   }
 
   /* Lifecycle --------------------------------------------------------------- */
