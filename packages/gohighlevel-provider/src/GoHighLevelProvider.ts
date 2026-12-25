@@ -113,7 +113,9 @@ export class GoHighLevelProvider implements IProvider<GhlWebhookBody> {
   private readonly listeners = new Set<(e: InboundEvent<GhlWebhookBody>) => void | Promise<void>>()
   /** contactId → channel of the contact's last inbound message. */
   private readonly channels = new BoundedMap<ChatId, GhlChannel>()
-  private readonly publicKey: KeyObject
+  private readonly publicKey: readonly KeyObject[]
+  /** The first bad signature is logged as an error: the default logger hides warnings, and a rotated key stops the whole channel. */
+  private badSignatureSeen = false
   private readonly legacyPublicKey: KeyObject | undefined
 
   constructor(config: GoHighLevelProviderConfig) {
@@ -135,7 +137,9 @@ export class GoHighLevelProvider implements IProvider<GhlWebhookBody> {
       defaultChannel: canonicalChannel(config.defaultChannel ?? 'SMS'),
     }
     // Parsed once (and validated at construction, not on the first webhook).
-    this.publicKey = pemKey('publicKey', config.publicKey ?? GHL_WEBHOOK_PUBLIC_KEY)
+    const publicKeys = config.publicKey ?? GHL_WEBHOOK_PUBLIC_KEY
+    this.publicKey = (typeof publicKeys === 'string' ? [publicKeys] : publicKeys).map((pem) => pemKey('publicKey', pem))
+    if (this.publicKey.length === 0) throw new Error('GoHighLevelProvider: `publicKey` must hold at least one PEM public key.')
     this.legacyPublicKey = config.legacyPublicKey ? pemKey('legacyPublicKey', config.legacyPublicKey) : undefined
     this.logger = config.logger ?? pino({ level: config.debug ? 'debug' : 'error' })
     if (config.allowUnsignedWebhooks) {
@@ -204,7 +208,12 @@ export class GoHighLevelProvider implements IProvider<GhlWebhookBody> {
         ...(this.legacyPublicKey ? { legacyPublicKey: this.legacyPublicKey } : {}),
       })
       if (!result.ok) {
-        this.logger.warn({ reason: result.reason }, 'HighLevel webhook rejected')
+        if (result.reason === 'invalid X-GHL-Signature' && !this.badSignatureSeen) {
+          this.badSignatureSeen = true
+          this.logger.error({ reason: result.reason }, 'HighLevel webhook rejected: the signature does not match. If every webhook fails, HighLevel may have rotated its key (set `publicKey`) or the body is not the raw one')
+        } else {
+          this.logger.warn({ reason: result.reason }, 'HighLevel webhook rejected')
+        }
         return 401
       }
     }

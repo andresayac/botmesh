@@ -27,6 +27,9 @@ const provider = new GoHighLevelProvider({
 - La clave pública de HighLevel viene incluida (`GHL_WEBHOOK_PUBLIC_KEY`),
   así que no hace falta secreto de webhook. `ingest()` necesita el body
   **crudo**.
+- HighLevel cambió esa clave el **21 de diciembre de 2026**. Si todos los
+  webhooks reciben `401`, actualiza el paquete o pasa en `publicKey` la clave
+  nueva de la guía de webhooks de HighLevel (un PEM o un array).
 - Media solo desde URLs públicas; `template` se traduce a `templateId`.
 - El cuerpo HTML de un Email llega como texto plano en `ctx.body`;
   `ctx.raw.body` conserva el HTML y `ctx.chat.platformData.subject` el asunto.

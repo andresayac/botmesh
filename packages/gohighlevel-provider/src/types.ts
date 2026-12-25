@@ -24,10 +24,11 @@ export interface GoHighLevelProviderConfig {
   /** Channel used to reply when the chat's channel is unknown (no inbound seen yet). Default `'SMS'`. */
   defaultChannel?: GhlChannel
   /**
-   * Ed25519 public key (PEM) that verifies `X-GHL-Signature`. Defaults to
-   * HighLevel's published key; override only if HighLevel rotates it.
+   * Ed25519 public key (PEM) that verifies `X-GHL-Signature`, or several (any may
+   * match). Defaults to HighLevel's published key. When HighLevel announces a new one,
+   * pass both: `[GHL_WEBHOOK_PUBLIC_KEY, newKey]`.
    */
-  publicKey?: string
+  publicKey?: string | readonly string[]
   /**
    * Legacy RSA public key (PEM) for `X-WH-Signature` (RSA-SHA256). HighLevel
    * stopped sending it on 2026-09-01; leave unset unless you still receive it.

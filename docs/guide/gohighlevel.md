@@ -26,6 +26,9 @@ const provider = new GoHighLevelProvider({
   the channel of each message is in `ctx.chat.platformData.channel`.
 - HighLevel's public key is bundled (`GHL_WEBHOOK_PUBLIC_KEY`), so no
   webhook secret is needed. `ingest()` needs the **raw** body.
+- HighLevel changed that key on **December 21, 2026**. If every webhook gets
+  `401`, upgrade the package or pass the new key from HighLevel's webhook
+  guide as `publicKey` (one PEM or an array).
 - Media only from public URLs; `template` maps to `templateId`.
 - An Email's HTML body arrives as plain text in `ctx.body`; `ctx.raw.body`
   keeps the HTML and `ctx.chat.platformData.subject` the subject.

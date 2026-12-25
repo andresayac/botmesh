@@ -51,10 +51,33 @@ describe('GoHighLevelProvider — construction & lifecycle', () => {
 
 describe('GoHighLevelProvider — webhook signature (X-GHL-Signature, Ed25519)', () => {
   it('ships HighLevel\'s published Ed25519 key as the default', () => {
-    expect(GHL_WEBHOOK_PUBLIC_KEY).toContain('MCowBQYDK2VwAyEAi2HR1srL4o18O8BRa7gVJY7G7bupbN3H9AwJrHCDiOg=')
+    expect(GHL_WEBHOOK_PUBLIC_KEY).toContain('MCowBQYDK2VwAyEAzhX2Zu2n99HuGVhwjXS13e9gkypdaI/p6YN8XLpFLOY=')
     // A signature from any other key does not verify against the default key.
     const raw = Buffer.from('{"a":1}')
     expect(verifyGhlSignature({ rawBody: raw, ghlSignature: K.signEd('{"a":1}') }).ok).toBe(false)
+  })
+
+  it('accepts several public keys, so a rotation can be configured in advance', () => {
+    const next = keys()
+    const { provider, events } = make(undefined, { publicKey: [K.publicKey, next.publicKey] })
+    const { raw, headers } = signed(SMS_INBOUND)
+    expect(provider.ingest(raw, headers)).toBe(200)
+    expect(provider.ingest(raw, { ...headers, 'x-ghl-signature': next.signEd(raw.toString()) })).toBe(200)
+    expect(provider.ingest(raw, { ...headers, 'x-ghl-signature': keys().signEd(raw.toString()) })).toBe(401)
+    expect(events).toHaveLength(2)
+    expect(() => make(undefined, { publicKey: [] })).toThrow(/publicKey/)
+    expect(() => make(undefined, { publicKey: [K.publicKey, 'nope'] })).toThrow(/publicKey/)
+  })
+
+  it('logs the first bad signature as an error (the default logger hides warnings), the rest as warnings', () => {
+    const logged: string[] = []
+    const logger = { debug() {}, info() {}, warn: () => { logged.push('warn') }, error: () => { logged.push('error') } }
+    const { provider } = make(undefined, { logger })
+    const { raw } = signed(SMS_INBOUND)
+    const headers = { 'x-ghl-signature': keys().signEd(raw.toString()) }
+    provider.ingest(raw, headers)
+    provider.ingest(raw, headers)
+    expect(logged).toEqual(['error', 'warn'])
   })
 
   it('accepts a correctly signed raw body (Buffer or string)', () => {
