@@ -20,7 +20,7 @@ pnpm add @botmesh/core @botmesh/ai @botmesh/baileys @anthropic-ai/sdk
 `@botmesh/baileys` is the channel used in the Quickstart (swap it for yours,
 e.g. `@botmesh/meta` or `@botmesh/telegram`); the last package is the SDK of
 your AI provider (see [Providers](#providers)).
-Requires **Node >= 22**.
+Requires **Node >= 22.19**.
 
 > **Beta.** botmesh is in beta: a plain install gets the beta, and `@beta` always resolves to the newest one (`latest` is moved by hand after each publish).
 
@@ -84,10 +84,10 @@ before going live. This is practical guidance, not legal advice.
 | `deepseek`, `qwen`, `glm`, `kimi`, `groq`, `openrouter`, `mistral`, `grok`, `together` | `openai` | each preset's env var (`DEEPSEEK_API_KEY`, `GROQ_API_KEY`…) | per preset |
 
 ```ts
-aiPlugin({ provider: 'openai', model: 'gpt-5.1' })            // OPENAI_API_KEY
+aiPlugin({ provider: 'openai', model: 'gpt-5.4-mini' })            // OPENAI_API_KEY
 aiPlugin({ provider: 'gemini' })                              // GEMINI_API_KEY
 aiPlugin({ provider: 'ollama', model: 'llama3.1' })           // http://localhost:11434
-aiPlugin({ provider: 'deepseek' })                            // DEEPSEEK_API_KEY, deepseek-chat
+aiPlugin({ provider: 'deepseek' })                            // DEEPSEEK_API_KEY, deepseek-flash
 ```
 
 - `baseUrl` points `openai` at Azure OpenAI or any OpenAI-compatible server
@@ -141,7 +141,7 @@ import { aiPlugin, defineTool } from '@botmesh/ai'
 
 bot.plug(aiPlugin({
   provider: 'openai',
-  model: 'gpt-5-mini',
+  model: 'gpt-5.4-mini',
   tools: {
     search_product: {
       description: 'Search the catalog by text',
@@ -173,7 +173,7 @@ catalog keys, update/cancel/list tools next to create):
 ```ts
 bot.plug(aiPlugin({
   provider: 'openai',
-  model: 'gpt-5-mini',
+  model: 'gpt-5.4-mini',
   memory: { autoExtract: true, ttl: '90d' },     // per-user facts, stored in ctx.user
   rag: { retriever: myRetriever, appendSources: true }, // any { retrieve(query) }
   stream: true,                                    // drafts / live edits / sentence chunks

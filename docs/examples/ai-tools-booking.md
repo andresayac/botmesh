@@ -14,7 +14,7 @@ A barbershop assistant that books, lists and cancels appointments by calling you
 
 ## Prerequisites
 
-- Node.js 22.12 or newer.
+- Node.js 22.19 or newer.
 - An Anthropic API key in the `ANTHROPIC_API_KEY` environment variable (or
   another model with tool calling, see [below](#other-model-providers)).
 
@@ -208,7 +208,7 @@ Tool calling works on every provider; on Ollama pick a model tagged *tools*.
 OpenAI (`npm install openai`, key in `OPENAI_API_KEY`):
 
 ```js
-aiPlugin({ provider: 'openai', apiKey: process.env.OPENAI_API_KEY, model: 'gpt-5-mini', persona: PERSONA, tools })
+aiPlugin({ provider: 'openai', apiKey: process.env.OPENAI_API_KEY, model: 'gpt-5.4-mini', persona: PERSONA, tools })
 ```
 
 Gemini (`npm install @google/genai`, key in `GEMINI_API_KEY`):

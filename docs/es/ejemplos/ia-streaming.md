@@ -13,7 +13,7 @@ Un asistente de cocina en Telegram cuyas respuestas aparecen mientras el modelo 
 
 ## Requisitos
 
-- Node.js 22.12 o superior.
+- Node.js 22.19 o superior.
 - Un token de bot de Telegram de [@BotFather](https://t.me/BotFather) en
   `TELEGRAM_TOKEN`.
 - Una API key de Anthropic en `ANTHROPIC_API_KEY` (u otro proveedor de
@@ -87,7 +87,7 @@ if (isMainModule(import.meta)) {
 
 | Ajuste | Efecto |
 | --- | --- |
-| `model` | La palanca más grande. Un modelo pequeño (`claude-haiku-5-5`, `gpt-5-mini`, `gemini-3.8-flash`) responde antes y cuesta una fracción de uno grande. |
+| `model` | La palanca más grande. Un modelo pequeño (`claude-haiku-5-5`, `gpt-5.4-mini`, `gemini-3.8-flash`) responde antes y cuesta una fracción de uno grande. |
 | `maxTokens` | Limita cada respuesta. Incluye los tokens de pensamiento de los modelos de razonamiento: si es muy bajo, la respuesta sale vacía. |
 | `timeoutMs` | Sin streaming, el tiempo total de una llamada; con streaming, la pausa máxima entre trozos, así una respuesta larga nunca se corta mientras siga fluyendo. |
 | `context.maxMessages` | Cada turno reenvía la ventana de historial: menos mensajes, prompt más corto. |
@@ -124,7 +124,7 @@ Todos los proveedores hacen streaming. Deja las demás opciones como están.
 OpenAI (`npm install openai`, key en `OPENAI_API_KEY`):
 
 ```js
-aiPlugin({ provider: 'openai', apiKey: process.env.OPENAI_API_KEY, model: 'gpt-5-mini', stream: true })
+aiPlugin({ provider: 'openai', apiKey: process.env.OPENAI_API_KEY, model: 'gpt-5.4-mini', stream: true })
 ```
 
 Gemini (`npm install @google/genai`, key en `GEMINI_API_KEY`):

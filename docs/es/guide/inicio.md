@@ -6,7 +6,7 @@ Telegram sin cambiar el código del bot.
 
 ## Requisitos
 
-- **Node.js 22.12 o superior** ([descargar](https://nodejs.org/)). Compruébalo con `node -v`.
+- **Node.js 22.19 o superior** ([descargar](https://nodejs.org/)). Compruébalo con `node -v`.
 - **npm** (viene con Node) o **pnpm**. Los comandos usan npm; con pnpm,
   escribe `pnpm add`, `pnpm create` y `pnpm exec`. Con pnpm 11, la primera
   instalación de `@botmesh/baileys` se detiene con `ERR_PNPM_IGNORED_BUILDS`;

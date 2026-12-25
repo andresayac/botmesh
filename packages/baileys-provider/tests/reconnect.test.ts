@@ -5,8 +5,11 @@ import { classifyDisconnect, backoffDelay, MAX_RECONNECT_ATTEMPTS } from '../src
 describe('classifyDisconnect', () => {
   it('wipes on invalid-session codes', () => {
     expect(classifyDisconnect(DisconnectReason.loggedOut)).toBe('wipe')
-    expect(classifyDisconnect(DisconnectReason.badSession)).toBe('wipe')
     expect(classifyDisconnect(DisconnectReason.multideviceMismatch)).toBe('wipe')
+  })
+
+  it('keeps the session on 500: Baileys uses it for TLS, parse and unknown stream errors', () => {
+    expect(classifyDisconnect(DisconnectReason.badSession)).toBe('reconnect-backoff')
   })
 
   it('stops (no reconnect) on conflict/replaced and forbidden', () => {

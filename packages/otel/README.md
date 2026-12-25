@@ -12,7 +12,7 @@ pnpm add @botmesh/otel @opentelemetry/api
 pnpm add @opentelemetry/sdk-node @opentelemetry/exporter-trace-otlp-http
 ```
 
-Node.js 22 or later, ESM only. `@opentelemetry/api` (`^1.9`) is an optional peer dependency loaded lazily: without it the package still imports, and `createOtelTracer()` rejects with a message that says what to install. Its type declarations name `@opentelemetry/api` types (`TracerProvider`, `MeterProvider`), so a TypeScript project needs it installed.
+Node.js 22.19 or later, ESM only. `@opentelemetry/api` (`^1.9`) is an optional peer dependency loaded lazily: without it the package still imports, and `createOtelTracer()` rejects with a message that says what to install. Its type declarations name `@opentelemetry/api` types (`TracerProvider`, `MeterProvider`), so a TypeScript project needs it installed.
 
 > **Beta.** botmesh is in beta: a plain install gets the beta, and `@beta` always resolves to the newest one (`latest` is moved by hand after each publish).
 

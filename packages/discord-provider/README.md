@@ -231,7 +231,7 @@ an error thrown by a dispatch handler is logged, never raised into the socket.
 - Only one process should own a bot token's gateway session: with
   `BotConfig.coordination`, the provider only connects on the leader replica
   (`exclusiveSession`).
-- ESM only, Node.js 22 or later.
+- ESM only, Node.js 22.19 or later.
 
 ## Links
 

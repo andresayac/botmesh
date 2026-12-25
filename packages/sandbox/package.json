@@ -20,7 +20,7 @@
     "botmesh-sandbox": "./lib/cli.js"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.19.0"
   },
   "keywords": [
     "botmesh",

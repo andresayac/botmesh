@@ -31,7 +31,7 @@ function webhook(value: Record<string, unknown>, field = 'messages'): GraphWebho
         field,
         value: {
           messaging_product: 'whatsapp',
-          metadata: { display_phone_number: '15550783881', phone_number_id: '106540352242922' },
+          metadata: { display_phone_number: '15550783881', phone_number_id: 'PNID' },
           ...value,
         },
       }],

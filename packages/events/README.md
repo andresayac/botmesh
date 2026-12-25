@@ -8,7 +8,7 @@ Primitives to process asynchronous work reliably: versioned event envelopes, lea
 pnpm add @botmesh/events
 ```
 
-Node.js 22 or later, ESM only. `@botmesh/core` is an optional peer dependency, needed only by `@botmesh/events/durability` (a bot already has it).
+Node.js 22.19 or later, ESM only. `@botmesh/core` is an optional peer dependency, needed only by `@botmesh/events/durability` (a bot already has it).
 
 > **Beta.** botmesh is in beta: a plain install gets the beta, and `@beta` always resolves to the newest one (`latest` is moved by hand after each publish).
 

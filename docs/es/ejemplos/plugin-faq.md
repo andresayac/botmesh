@@ -15,7 +15,7 @@ y limpia lo suyo cuando lo desconectas.
 
 ## Requisitos previos
 
-Node.js 22.12 o superior y un proyecto ESM (`"type": "module"`), como en
+Node.js 22.19 o superior y un proyecto ESM (`"type": "module"`), como en
 [Inicio rápido](/es/guide/inicio#requisitos).
 
 ```bash

@@ -18,7 +18,7 @@ recurren a una plantilla aprobada fuera de la ventana de 24 horas.
 
 ## Requisitos previos
 
-- Node.js 22.12 o superior y un proyecto ESM (`"type": "module"`), como en
+- Node.js 22.19 o superior y un proyecto ESM (`"type": "module"`), como en
   [Inicio rápido](/es/guide/inicio#requisitos).
 - Una app de Meta con el producto WhatsApp: un token de acceso, el id del
   número de teléfono, el app secret y un verify token que eliges tú. Una
@@ -94,11 +94,12 @@ export async function notifyShipped(bot, chatId, order) {
 // 4. El servidor HTTP: el handshake de Meta, webhooks firmados, una ruta interna de aviso y un health check
 export function createWebhookHandler({ provider, bot, adminToken }) {
   return async (req, res) => {
-    const url = new URL(req.url ?? '/', 'http://localhost')
+    const url = URL.parse(req.url ?? '/', 'http://localhost')
     const reply = (status, body = '') => {
       if (status === 413) res.setHeader('connection', 'close')
       res.writeHead(status, { 'content-type': 'text/plain' }).end(body)
     }
+    if (!url) return reply(400) // una ruta que no se puede interpretar, como `GET //`
     try {
       if (url.pathname === '/healthz') return reply(200, 'ok')
       if (url.pathname === '/webhook' && req.method === 'GET') {

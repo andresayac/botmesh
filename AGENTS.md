@@ -4,7 +4,7 @@ Guía para agentes de código (y humanos) que trabajan en este repositorio. Comp
 
 ## Qué es
 
-Framework de bots de mensajería **agnóstico de transporte**, en un **monorepo pnpm** (`packages/*` y `examples/*`). El motor es `@botmesh/core`; los canales (WhatsApp vía Baileys, Cloud API, Evolution API, WPPConnect, Twilio o Gupshup; Messenger, Instagram, Telegram, Discord, GoHighLevel, email y TikTok) son paquetes que implementan `IProvider`. Hay **45 paquetes** en `packages/` y un ejemplo ejecutable en `examples/bakery-ai` (`@botmesh/example-bakery-ai`, privado). Todo es **ESM-only**, **Node >= 22** y está en beta (modo pre `beta` de Changesets): los 36 paquetes públicos están en npm bajo el dist-tag `beta` desde el 2026-10-27 (`@botmesh/core` `2.0.0-beta.4`, el resto `1.0.0-beta.N`), y el mantenedor movió `latest` a esas mismas versiones, así que una instalación sin tag instala la beta. Changesets en modo pre solo publica bajo `beta`; `latest` no se mueve solo y el mantenedor lo mueve a mano tras cada publicación. El resto son privados (la publicación va por Changesets, ver [Publicar una versión](#publicar-una-versión)).
+Framework de bots de mensajería **agnóstico de transporte**, en un **monorepo pnpm** (`packages/*` y `examples/*`). El motor es `@botmesh/core`; los canales (WhatsApp vía Baileys, Cloud API, Evolution API, WPPConnect, Twilio o Gupshup; Messenger, Instagram, Telegram, Discord, GoHighLevel, email y TikTok) son paquetes que implementan `IProvider`. Hay **45 paquetes** en `packages/` y un ejemplo ejecutable en `examples/bakery-ai` (`@botmesh/example-bakery-ai`, privado). Todo es **ESM-only**, **Node >= 22.19** y está en beta (modo pre `beta` de Changesets): los 36 paquetes públicos están en npm bajo el dist-tag `beta` desde el 2026-10-27 (`@botmesh/core` `2.0.0-beta.4`, el resto `1.0.0-beta.N`), y el mantenedor movió `latest` a esas mismas versiones, así que una instalación sin tag instala la beta. Changesets en modo pre solo publica bajo `beta`; `latest` no se mueve solo y el mantenedor lo mueve a mano tras cada publicación. El resto son privados (la publicación va por Changesets, ver [Publicar una versión](#publicar-una-versión)).
 
 Capas (las dependencias van siempre hacia abajo, nunca al revés):
 
@@ -79,7 +79,7 @@ CI (`.github/workflows/ci.yml`) corre `build`, `typecheck`, `test` y `test:scrip
 
 ```
 packages/<pkg>/
-  package.json       # "type": "module", exports → ./lib, engines node >=22, scripts build=tsc / test=vitest run / typecheck=tsc -p tsconfig.test.json
+  package.json       # "type": "module", exports → ./lib, engines node >=22.19.0, scripts build=tsc / test=vitest run / typecheck=tsc -p tsconfig.test.json
   tsconfig.json      # extends ../../tsconfig.base.json, rootDir src, outDir lib
   tsconfig.test.json # noEmit sobre src + tests (lo usa pnpm typecheck)
   src/index.ts       # API pública: todo lo exportado aquí es contrato

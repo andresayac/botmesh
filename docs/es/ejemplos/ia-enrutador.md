@@ -13,7 +13,7 @@ Un bot de una compañía telefónica donde el modelo solo clasifica el texto lib
 
 ## Requisitos
 
-- Node.js 22.12 o superior.
+- Node.js 22.19 o superior.
 - Una API key de Anthropic en la variable de entorno `ANTHROPIC_API_KEY` (u
   otro proveedor de modelos, ver [más abajo](#otros-proveedores-de-modelos)).
 
@@ -184,7 +184,7 @@ ignoran `effort`.
 OpenAI (`npm install openai`, key en `OPENAI_API_KEY`):
 
 ```js
-aiPlugin({ provider: 'openai', apiKey: process.env.OPENAI_API_KEY, model: 'gpt-5-mini', autoReply: false })
+aiPlugin({ provider: 'openai', apiKey: process.env.OPENAI_API_KEY, model: 'gpt-5.4-mini', autoReply: false })
 ```
 
 Gemini (`npm install @google/genai`, key en `GEMINI_API_KEY`):

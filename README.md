@@ -38,7 +38,7 @@ npm run dev                    # chat with the bot in the terminal: no phone, no
 npm start                      # connect the real channel
 ```
 
-Or add it to an existing project (Node >= 22, ESM-only):
+Or add it to an existing project (Node >= 22.19, ESM-only):
 
 ```bash
 npm install @botmesh/core @botmesh/baileys     # WhatsApp (Baileys)

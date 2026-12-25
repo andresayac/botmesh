@@ -16,7 +16,7 @@ two `Bot` instances in one process, one SQLite database.
 
 ## Prerequisites
 
-- Node.js 22.12 or newer and an empty folder with `"type": "module"` in its
+- Node.js 22.19 or newer and an empty folder with `"type": "module"` in its
   `package.json` ([Getting started](/guide/getting-started#_1-install)).
 - A Telegram bot token from [@BotFather](https://t.me/BotFather) and a phone
   with WhatsApp for the bot's number.

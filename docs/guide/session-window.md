@@ -220,6 +220,15 @@ const support = new CloudAPIProvider({ /* ... */ phoneNumberId: 'SUPPORT_ID', se
 sales.sessionWindow === windows.forScope('SALES_ID') // true (memoised)
 ```
 
+Meta sends the webhooks of every number of an app to the same URL. Each
+provider only handles the events of its own `phoneNumberId`, so hand every
+request to all of them:
+
+```ts
+const statuses = [sales, support].map((provider) => provider.ingest(rawBody, req.headers))
+res.writeHead(Math.max(...statuses)).end()
+```
+
 ## Querying a chat
 
 `provider.sessionWindow` is the manager (or `undefined` when `sessionWindow`

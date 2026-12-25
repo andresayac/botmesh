@@ -78,7 +78,7 @@ became this example.
 
 ## Requirements
 
-- Node.js >= 22 and pnpm (this repo's workspace).
+- Node.js >= 22.19 and pnpm (this repo's workspace).
 - An AI model **with tool calling**. The default is a local
   [Ollama](https://ollama.com) (`ollama pull llama3.1`). Any `@botmesh/ai`
   provider or preset works too (see [Using another AI provider](#using-another-ai-provider)).

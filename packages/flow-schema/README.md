@@ -8,7 +8,7 @@
 pnpm add @botmesh/core @botmesh/flow-schema
 ```
 
-Node.js 22 or later, ESM only. It depends on `@botmesh/core` and [`@botmesh/http`](https://www.npmjs.com/package/@botmesh/http) (for the `http` step).
+Node.js 22.19 or later, ESM only. It depends on `@botmesh/core` and [`@botmesh/http`](https://www.npmjs.com/package/@botmesh/http) (for the `http` step).
 
 > **Beta.** botmesh is in beta: a plain install gets the beta, and `@beta` always resolves to the newest one (`latest` is moved by hand after each publish).
 

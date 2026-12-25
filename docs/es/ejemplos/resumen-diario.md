@@ -17,7 +17,7 @@ usuario y un broadcast pausado que respeta los límites de envío.
 
 ## Requisitos previos
 
-Node.js 22.12 o superior y un proyecto ESM (`"type": "module"`), como en
+Node.js 22.19 o superior y un proyecto ESM (`"type": "module"`), como en
 [Inicio rápido](/es/guide/inicio#requisitos).
 
 ```bash

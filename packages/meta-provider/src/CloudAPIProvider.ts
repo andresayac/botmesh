@@ -315,6 +315,9 @@ export class CloudAPIProvider implements IProvider<unknown> {
    * parsed body while `appSecret` is set), 403 bad/missing signature, 503 while the
    * provider is stopped (after `stop()`, until the next `start()`: Meta redelivers it).
    *
+   * Only the events of the configured `phoneNumberId` are emitted: Meta sends those of all
+   * the numbers of an app to one URL, so with several numbers feed every webhook to each provider.
+   *
    * Identity: users are keyed by phone number (wa_id) when known, otherwise by
    * their business-scoped user id (BSUID — username users). Phone ↔ BSUID pairs
    * are learned across webhooks (see `identityMap`). Events are emitted
@@ -331,8 +334,23 @@ export class CloudAPIProvider implements IProvider<unknown> {
       this.logger.warn('Cloud API webhook rejected: body is not a JSON object')
       return parsed.status
     }
-    this.dispatch(extractDrafts(parsed.body, this.logger))
+    this.dispatch(extractDrafts(parsed.body, this.logger, {
+      phoneNumberId: String(this.config.phoneNumberId),
+      onForeign: (id) => this.noteForeignNumber(id),
+    }))
     return 200
+  }
+
+  /** Other numbers of the app already reported (bounded: unsigned webhooks could name any). */
+  private readonly foreignNumbers = new Set<string>()
+
+  private noteForeignNumber(phoneNumberId: string): void {
+    if (this.foreignNumbers.has(phoneNumberId) || this.foreignNumbers.size >= 100) return
+    this.foreignNumbers.add(phoneNumberId)
+    this.logger.warn(
+      { phoneNumberId, configured: this.config.phoneNumberId },
+      'Cloud API webhook for another phone number ignored: feed each webhook to the provider of its number',
+    )
   }
 
   private dispatch(drafts: InboundDraft[]): void {

@@ -21,18 +21,19 @@ export type DisconnectAction =
 /**
  * Decide what to do when the socket closes, from the disconnect status code.
  *
- * - `loggedOut` / `badSession` / `multideviceMismatch` → `wipe`
+ * - `loggedOut` / `multideviceMismatch` → `wipe`
  * - `connectionReplaced` (440, "conflict": another device/instance took the
  *   session) / `forbidden` (403) → `stop` — reconnecting just fights the other
  *   client forever and risks a ban
  * - `restartRequired` (515) → `reconnect-now` (expected during pairing)
  * - everything else (timeouts, transient closes, service unavailable) →
- *   `reconnect-backoff`
+ *   `reconnect-backoff`. That includes 500: its name in Baileys is `badSession`, but it is
+ *   the default code for TLS failures, malformed frames and stream errors without a code,
+ *   so the credentials are usually fine
  */
 export function classifyDisconnect(statusCode: number | undefined): DisconnectAction {
   switch (statusCode) {
     case DisconnectReason.loggedOut:
-    case DisconnectReason.badSession:
     case DisconnectReason.multideviceMismatch:
       return 'wipe'
     case DisconnectReason.connectionReplaced:

@@ -7,6 +7,8 @@ Voice for [`@botmesh/core`](https://www.npmjs.com/package/@botmesh/core) bots: *
 - No SDKs: HTTPS calls through the `secureFetch` of [`@botmesh/http`](https://www.npmjs.com/package/@botmesh/http) (anti-SSRF, timeouts, size limits).
 - Synchronous `install()`; adapters resolve on first use and a non-fatal `warmup()` warns at startup when an API key is missing.
 
+> **OpenAI is shutting these models down.** `gpt-4o-mini-tts`, `tts-1` and `tts-1-hd` stop on **January 6, 2027**, with no replacement on the same endpoint: use ElevenLabs for TTS (with `outputFormat: 'opus_48000_64'` for voice notes on Cloud API and Telegram). `whisper-1`, `gpt-4o-transcribe` and `gpt-4o-mini-transcribe` stop on **February 26, 2027**: Deepgram works today, and support for `gpt-transcribe` is planned. The plugin logs a notice at startup when you use one of them; compatible servers set through `baseUrl` are not affected.
+
 ## Install
 
 ```bash
@@ -24,8 +26,8 @@ import { VOICE_NOTE } from '@botmesh/core'
 import { voicePlugin } from '@botmesh/voice'
 
 bot.plug(voicePlugin({
-  stt: { provider: 'openai', model: 'whisper-1', apiKey: process.env.OPENAI_API_KEY, language: 'en' },
-  tts: { provider: 'openai', voice: 'nova', apiKey: process.env.OPENAI_API_KEY },
+  stt: { provider: 'deepgram', model: 'nova-3', apiKey: process.env.DEEPGRAM_API_KEY, language: 'en' },
+  tts: { provider: 'elevenlabs', voiceId: '21m00Tcm4TlvDq8ikWAM', outputFormat: 'opus_48000_64', apiKey: process.env.ELEVENLABS_API_KEY },
 }))
 
 // A voice note saying "Hello." also triggers this:

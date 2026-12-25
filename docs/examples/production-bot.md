@@ -18,7 +18,7 @@ personal data, graceful shutdown and a Docker image.
 
 ## Prerequisites
 
-Node.js 22.12 or newer, as in [Getting started](/guide/getting-started#requirements). Docker is optional.
+Node.js 22.19 or newer, as in [Getting started](/guide/getting-started#requirements). Docker is optional.
 
 ```bash
 npm install @botmesh/core @botmesh/baileys @botmesh/sqlite-store better-sqlite3 pino
@@ -135,7 +135,7 @@ if (isMainModule(import.meta)) {
   "name": "support-bot",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.12" },
+  "engines": { "node": ">=22.19" },
   "scripts": {
     "start": "node --env-file-if-exists=.env src/bot.js",
     "dev": "botmesh dev src/bot.js"

@@ -12,7 +12,7 @@ Nothing to install up front: MCP clients start it with `npx`.
 npx -y @botmesh/mcp --help
 ```
 
-Node.js 22 or later. It depends on `@botmesh/core` and `@botmesh/flow-schema`. To embed the server in your own host, `pnpm add @botmesh/mcp`.
+Node.js 22.19 or later. It depends on `@botmesh/core` and `@botmesh/flow-schema`. To embed the server in your own host, `pnpm add @botmesh/mcp`.
 
 > **Beta.** botmesh is in beta: a plain install gets the beta, and `@beta` always resolves to the newest one (`latest` is moved by hand after each publish).
 

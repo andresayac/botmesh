@@ -15,7 +15,7 @@ import { z } from 'zod' // opcional: cualquier esquema con safeParse()
 
 bot.plug(aiPlugin({
   provider: 'openai',
-  model: 'gpt-5-mini',
+  model: 'gpt-5.4-mini',
   persona: 'Eres el asistente de Panadería La Espiga.',
   tools: {
     buscar_producto: {

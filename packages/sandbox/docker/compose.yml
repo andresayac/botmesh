@@ -64,8 +64,9 @@ services:
       DEL_INSTANCE: "false"
 
   wppconnect:
-    # Pinned: 1.3.55 (`latest` in Oct 2026) drops the QR callback of a session started through the REST API.
-    image: wppconnect/server-cli:1.3.50
+    # Pinned by digest (the tag is rebuilt). Servers older than 2.10.77 delete or restore sessions without
+    # a valid secret key, and 2.10.82-2.10.83 were compromised releases: check both before changing it.
+    image: wppconnect/server-cli:1.3.103@sha256:2199d865a64c510aa8f87a4e72cd4047733bb22cb6fc5718f38e5230513bc482
     container_name: ${SANDBOX_PREFIX:-botmesh-sandbox}-wppconnect
     ports: ["127.0.0.1:47812:21465"]
     extra_hosts: ["host.docker.internal:host-gateway"]

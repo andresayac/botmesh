@@ -476,7 +476,8 @@ function mediaSourceOf(source: FlowMediaDocumentSource, type: string, policy: Fl
     const loc = source as Extract<FlowMediaDocumentSource, { latitude: number }>
     return { lat: loc.latitude, lng: loc.longitude, ...(loc.name !== undefined ? { name: loc.name } : {}) } satisfies FlowLocation
   }
-  if ('url' in source) return (source as { url: string }).url
+  // Normalized: providers look for a lower-case `http(s)://` and take anything else as a local path.
+  if ('url' in source) return new URL((source as { url: string }).url).href
   if (!isStateSource(source)) throw new TypeError('media step: source must be a url, a stateKey or coordinates')
   const key = source.stateKey
   return (async (_ctx: RuntimeMessage, c: ConversationControls) => ({ url: await stateMediaUrl(c.state[key], key, policy) })) as unknown as FlowMediaSource
@@ -504,7 +505,7 @@ async function sendMedia(ctx: RuntimeMessage, step: Extract<Prepared, { kind: 'm
     await rich.location(loc.latitude, loc.longitude, loc.name)
     return
   }
-  const media: MediaSource = { url: (raw as { url: string }).url }
+  const media: MediaSource = { url: new URL((raw as { url: string }).url).href }
   const caption = step.caption !== undefined ? renderTemplate(step.caption, scope) : undefined
   const send = async () => {
     switch (step.type) {

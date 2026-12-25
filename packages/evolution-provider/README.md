@@ -31,7 +31,7 @@ pnpm add @botmesh/core @botmesh/evolution
 > **Beta.** botmesh is in beta: a plain install gets the beta, and `@beta` always resolves to the newest one (`latest` is moved by hand after each publish).
 
 You also need a running Evolution API v2 server (tested with `v2.3.4`) and an instance
-paired with a WhatsApp number. Node.js 22 or later, ESM only.
+paired with a WhatsApp number. Node.js 22.19 or later, ESM only.
 
 ## Quick example
 

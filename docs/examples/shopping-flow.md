@@ -14,7 +14,7 @@ confirm, enter the address in a reusable sub-flow, or go back and start over.
 
 ## Prerequisites
 
-Node.js 22.12 or newer and a folder with `"type": "module"` (see
+Node.js 22.19 or newer and a folder with `"type": "module"` (see
 [Getting started](/guide/getting-started#requirements)). Then install:
 
 ```bash

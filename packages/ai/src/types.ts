@@ -109,7 +109,7 @@ export interface AIStreamEndInfo {
  * fields fails the excess-property check); plugin options (`persona`, `tools`,
  * `memory`…) are never read by a provider.
  */
-export type AIProviderConfig = Pick<AIConfig, 'model' | 'maxTokens' | 'effort' | 'thinking' | 'baseUrl'>
+export type AIProviderConfig = Pick<AIConfig, 'model' | 'maxTokens' | 'effort' | 'thinking' | 'baseUrl' | 'extraBody'>
 export interface GenerateResult {
   text: string
   model: string
@@ -140,6 +140,13 @@ export interface AIConfig {
    * (including the Azure AI Foundry `/models` inference API) and the presets.
    */
   maxTokensField?: 'max_tokens' | 'max_completion_tokens'
+  /**
+   * OpenAI-compatible providers (`'openai'` and the presets): extra fields of every chat
+   * request, such as `{ reasoning_effort: 'low' }`. They win over the ones a preset sends to
+   * tame its default model's reasoning; `model`, `messages`, `tools`, `stream` and the token
+   * cap cannot be replaced here. Ignored by the other providers.
+   */
+  extraBody?: Record<string, unknown>
   persona?: string
   maxTokens?: number
   effort?: Effort

@@ -169,15 +169,15 @@ const bot = new Bot({
 })
 ```
 
-### e) ESM-only + Node >= 22
+### e) ESM-only + Node >= 22.19
 
 Los paquetes son **ESM puros** (`"type": "module"`, sin build CommonJS). Tu proyecto debe:
 
 - Tener `"type": "module"` en su propio `package.json`, **o**
 - Usar extensión `.mjs`, **o**
-- Estar en Node **>= 22.12**, donde `require('@botmesh/core')` funciona vía el soporte experimental de Node para `require(esm)`.
+- Estar en Node **>= 22.19**, donde `require('@botmesh/core')` funciona vía el soporte experimental de Node para `require(esm)`.
 
-Mínimo soportado: **Node >= 22**. Baileys 7 (un transporte, no el core) también es ESM-only — es una de las razones por las que la v2 no ofrece un build CJS.
+Mínimo soportado: **Node >= 22.19**. Baileys 7 (un transporte, no el core) también es ESM-only — es una de las razones por las que la v2 no ofrece un build CJS.
 
 <!-- Alias anchor: GitHub keeps the accent in the heading slug, VitePress drops it (#reorganizacion-...). Links use the accented one so they work in both. -->
 <a id="reorganización-de-paquetes-core-transportes-stores"></a>

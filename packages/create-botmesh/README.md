@@ -2,7 +2,7 @@
 
 Scaffold a new [@botmesh](https://github.com/andresayac/botmesh) bot project in seconds — no runtime dependencies (only `node:` builtins).
 
-Requires **Node >= 22.12**: generated projects use `node --env-file-if-exists` for `start` (a missing `.env` is fine).
+Requires **Node >= 22.19**: generated projects use `node --env-file-if-exists` for `start` (a missing `.env` is fine).
 
 ## Usage
 
@@ -92,7 +92,7 @@ npm run dev            # chat in the terminal: simulated provider, hot reload
 npm start              # connect the real channel
 ```
 
-The generated project needs Node.js 22.12 or newer (its scripts use `--env-file-if-exists`); the CLI warns when it
+The generated project needs Node.js 22.19 or newer (its scripts use `--env-file-if-exists`); the CLI warns when it
 runs on an older Node, and prints the `copy` form of the command on Windows. The generated `src/*.js` type-check
 cleanly with `checkJs`, so an editor shows no false errors in a fresh project.
 

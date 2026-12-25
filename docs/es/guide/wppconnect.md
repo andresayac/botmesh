@@ -10,6 +10,15 @@ webhooks autenticados con un token en la URL del webhook.
 pnpm add @botmesh/core @botmesh/wppconnect
 ```
 
+::: warning Revisa la versión del servidor
+Usa `wppconnect/server-cli:1.3.103` (servidor 2.10.103) o posterior. Los
+servidores anteriores al 2.10.77 dejan que cualquiera que llegue al puerto borre
+carpetas o restaure sesiones sin el secreto, y las versiones de npm
+`@wppconnect/server` 2.10.82–2.10.83 y `@wppconnect-team/wppconnect` 2.4.1 y
+2.4.3 (15 y 16 de noviembre de 2026) robaban credenciales: si instalaste el
+servidor desde npm esos días, cámbialas. No expongas nunca su puerto a internet.
+:::
+
 ## Uso
 
 ```ts

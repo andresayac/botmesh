@@ -6,7 +6,7 @@
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
   "exports": { ".": { "types": "./lib/index.d.ts", "default": "./lib/index.js" } },
-  "engines": { "node": ">=22" },
+  "engines": { "node": ">=22.19.0" },
   "keywords": ["botmesh", "telegram", "provider", "transport", "bot-api"],
   "author": "Andres Aya",
   "license": "MIT",

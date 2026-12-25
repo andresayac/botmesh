@@ -4,7 +4,7 @@ Thanks for wanting to contribute to `botmesh`. This repo is a transport-agnostic
 
 ## Requirements
 
-- **Node >= 22** (24 LTS recommended).
+- **Node >= 22.19** (24 LTS recommended).
 - **pnpm** (see the version in `packageManager` in `package.json`; install it with `corepack enable`).
 - **Docker**, only if you are going to run the store integration tests.
 

@@ -8,7 +8,7 @@
     ".": { "types": "./lib/index.d.ts", "default": "./lib/index.js" },
     "./internal": { "types": "./lib/internal.d.ts", "default": "./lib/internal.js" }
   },
-  "engines": { "node": ">=22" },
+  "engines": { "node": ">=22.19.0" },
   "keywords": ["botmesh", "instagram", "instagram-dm", "meta", "provider", "transport", "webhook", "chatbot"],
   "author": "Andres Aya", "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/andresayac/botmesh.git", "directory": "packages/instagram-provider" },

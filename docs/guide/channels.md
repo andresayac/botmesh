@@ -126,7 +126,8 @@ const bot = new Bot({ provider })
 await bot.start()
 
 createServer(async (req, res) => {
-  const url = new URL(req.url ?? '/', 'http://localhost')
+  const url = URL.parse(req.url ?? '/', 'http://localhost')
+  if (!url) return void res.writeHead(400).end() // e.g. `GET //`
   if (url.pathname !== '/webhook') return void res.writeHead(404).end()
   if (req.method === 'GET') { // Meta's subscription handshake
     const challenge = provider.verifyChallenge(Object.fromEntries(url.searchParams))

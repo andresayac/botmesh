@@ -13,7 +13,7 @@
     "./package.json": "./package.json"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.19.0"
   },
   "keywords": ["botmesh", "store", "sqlite", "better-sqlite3"],
   "author": "Andres Aya",

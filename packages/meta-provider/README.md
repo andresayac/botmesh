@@ -302,6 +302,8 @@ Sends reject with the typed errors of `@botmesh/core` (mapping in [`@botmesh/gra
 | Webhook `POST`s get `503` | The bot is stopped (`bot.stop()` without a new `bot.start()`). Meta retries the delivery. |
 | The webhook verifies but no message arrives | The app is not subscribed to the `messages` field, or the number is not linked to the app (WhatsApp → API Setup). |
 
+**Messages do not reach the bot and the log says "webhook for another phone number ignored".** The provider only handles the events of its `phoneNumberId`, because Meta sends those of every number of the app to one URL. Check the configured id; with several numbers, create one provider for each and pass every webhook to all of them.
+
 ## Links
 
 - [Channel guide](https://botmesh.afaya.com.co/guide/whatsapp-cloud-api) · [24-hour window](https://botmesh.afaya.com.co/guide/session-window) · [Forms](https://botmesh.afaya.com.co/guide/forms) · [Security](https://botmesh.afaya.com.co/guide/security) · [Troubleshooting](https://botmesh.afaya.com.co/guide/troubleshooting)

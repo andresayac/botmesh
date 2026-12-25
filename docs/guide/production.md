@@ -8,7 +8,7 @@ leave running. Each item links to the page with the details. Work through
 
 ### Runtime
 
-- **Node.js 22 or later**, and your app is ESM (`"type": "module"` in
+- **Node.js 22.19 or later**, and your app is ESM (`"type": "module"` in
   `package.json`, or `.mjs` files). The packages ship no CommonJS build.
 - **A process manager** restarts the bot when it exits: PM2, systemd,
   Docker `restart: unless-stopped` or your orchestrator. See [Deployment](./deploy).

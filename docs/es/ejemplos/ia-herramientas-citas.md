@@ -14,7 +14,7 @@ Un asistente de barbería que reserva, lista y cancela citas llamando a tus func
 
 ## Requisitos
 
-- Node.js 22.12 o superior.
+- Node.js 22.19 o superior.
 - Una API key de Anthropic en la variable de entorno `ANTHROPIC_API_KEY` (u
   otro modelo con tool calling, ver [más abajo](#otros-proveedores-de-modelos)).
 
@@ -212,7 +212,7 @@ etiquetado como *tools*.
 OpenAI (`npm install openai`, key en `OPENAI_API_KEY`):
 
 ```js
-aiPlugin({ provider: 'openai', apiKey: process.env.OPENAI_API_KEY, model: 'gpt-5-mini', persona: PERSONA, tools })
+aiPlugin({ provider: 'openai', apiKey: process.env.OPENAI_API_KEY, model: 'gpt-5.4-mini', persona: PERSONA, tools })
 ```
 
 Gemini (`npm install @google/genai`, key en `GEMINI_API_KEY`):

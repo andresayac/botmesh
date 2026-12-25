@@ -9,7 +9,7 @@ cuando las necesitas.
 
 ### Runtime
 
-- **Node.js 22 o superior**, y tu app es ESM (`"type": "module"` en el
+- **Node.js 22.19 o superior**, y tu app es ESM (`"type": "module"` en el
   `package.json`, o archivos `.mjs`). Los paquetes no traen build de CommonJS.
 - **Un gestor de procesos** reinicia el bot cuando termina: PM2, systemd,
   `restart: unless-stopped` de Docker o tu orquestador. Ver [Despliegue](./deploy).

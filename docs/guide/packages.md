@@ -59,8 +59,7 @@ To start a new project, `npm create botmesh` stamps matching versions for you
 
 ## Requirements
 
-- **Node.js 22 or newer.** Every package declares `"engines": { "node": ">=22" }`.
-  The [quick start](./getting-started#requirements) recommends 22.12 or newer.
+- **Node.js 22.19 or newer.** Every package declares `"engines": { "node": ">=22.19.0" }`.
 - **ESM only.** No package ships CommonJS: use `import` (never `require()`),
   set `"type": "module"` in your `package.json` (or use `.mjs` files) and, with
   TypeScript, `"module": "nodenext"`.

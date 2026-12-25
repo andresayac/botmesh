@@ -32,7 +32,7 @@ what changes; the step-by-step guide with before/after examples is
   for unhandled messages is `bot.onMessage()`.
 - **Group conversations are per participant** by default
   (`conversationScope: 'chat'` restores one per chat).
-- **ESM only, Node.js 22 or newer** (see [Packages and versions](./packages)).
+- **ESM only, Node.js 22.19 or newer** (see [Packages and versions](./packages)).
 - **`.persistent()` flows survive a restart only with a persistent store**
   ([Persistent store](./store)).
 

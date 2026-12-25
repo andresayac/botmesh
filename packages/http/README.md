@@ -10,7 +10,7 @@ Every botmesh transport downloads media through it. Install it yourself only to 
 pnpm add @botmesh/http
 ```
 
-Node.js 22 or later, ESM only. Its only dependency is [undici](https://github.com/nodejs/undici).
+Node.js 22.19 or later, ESM only. Its only dependency is [undici](https://github.com/nodejs/undici).
 
 > **Beta.** botmesh is in beta: a plain install gets the beta, and `@beta` always resolves to the newest one (`latest` is moved by hand after each publish).
 

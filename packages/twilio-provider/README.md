@@ -125,7 +125,7 @@ WhatsApp users identified by a business-scoped user ID (BSUID, e.g. `From=whatsa
 ## Notes
 
 - Timestamps are epoch **milliseconds**.
-- ESM only, Node.js 22 or later.
+- ESM only, Node.js 22.19 or later.
 
 ## Links
 

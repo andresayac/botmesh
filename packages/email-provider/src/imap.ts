@@ -219,6 +219,8 @@ export class ImapIngress {
     if (this.stopped) return
     const delay = Math.min(this.opts.reconnectBaseMs * 2 ** this.attempts, this.opts.reconnectMaxMs)
     this.attempts++
+    // Not unref()ed: with the socket gone this timer may be all that keeps an email-only bot
+    // alive (the process would exit with code 0 instead of reconnecting). stop() clears it.
     this.timer = setTimeout(() => {
       this.timer = undefined
       if (this.stopped) return
@@ -235,7 +237,6 @@ export class ImapIngress {
         this.scheduleReconnect()
       })
     }, delay)
-    this.timer.unref?.()
   }
 
   private requestSync(): void {

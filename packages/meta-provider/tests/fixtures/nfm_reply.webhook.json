@@ -8,7 +8,7 @@
           "field": "messages",
           "value": {
             "messaging_product": "whatsapp",
-            "metadata": { "display_phone_number": "15550783881", "phone_number_id": "106540352242922" },
+            "metadata": { "display_phone_number": "15550783881", "phone_number_id": "PNID" },
             "contacts": [{ "profile": { "name": "Ana" }, "wa_id": "573001234567" }],
             "messages": [
               {

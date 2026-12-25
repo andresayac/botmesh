@@ -10,7 +10,7 @@ Shared **Meta Graph API** helpers for the Meta transports of [`@botmesh/core`](h
 pnpm add @botmesh/graph-core
 ```
 
-Node.js 22 or later, ESM only. It depends only on `@botmesh/core` and Node's built-in `crypto`.
+Node.js 22.19 or later, ESM only. It depends only on `@botmesh/core` and Node's built-in `crypto`.
 
 > **Beta.** botmesh is in beta: a plain install gets the beta, and `@beta` always resolves to the newest one (`latest` is moved by hand after each publish).
 
@@ -21,7 +21,8 @@ import { createServer } from 'node:http'
 import { checkGraphSignature, tryParseGraphBody, verifyChallenge } from '@botmesh/graph-core'
 
 createServer(async (req, res) => {
-  const url = new URL(req.url ?? '/', 'http://localhost')
+  const url = URL.parse(req.url ?? '/', 'http://localhost')
+  if (!url) return void res.writeHead(400).end() // e.g. `GET //`
 
   // GET: subscription handshake
   if (req.method === 'GET') {

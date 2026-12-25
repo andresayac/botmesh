@@ -16,7 +16,7 @@ the bot.
 
 ## Prerequisites
 
-- Node.js 22.12 or newer and an empty folder with `"type": "module"` in its
+- Node.js 22.19 or newer and an empty folder with `"type": "module"` in its
   `package.json` ([Getting started](/guide/getting-started#_1-install)).
 
 ```bash

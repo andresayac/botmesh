@@ -14,7 +14,7 @@ A shop assistant that answers questions with an LLM, stays on topic, declines ev
 
 ## Prerequisites
 
-- Node.js 22.12 or newer.
+- Node.js 22.19 or newer.
 - An Anthropic API key in the `ANTHROPIC_API_KEY` environment variable (or
   another model provider, see [below](#other-model-providers)). Never write
   the key in the code.
@@ -133,7 +133,7 @@ the bot stays the same.
 OpenAI (`npm install openai`, key in `OPENAI_API_KEY`):
 
 ```js
-aiPlugin({ provider: 'openai', apiKey: process.env.OPENAI_API_KEY, model: 'gpt-5-mini', persona: PERSONA })
+aiPlugin({ provider: 'openai', apiKey: process.env.OPENAI_API_KEY, model: 'gpt-5.4-mini', persona: PERSONA })
 ```
 
 Gemini (`npm install @google/genai`, key in `GEMINI_API_KEY`):

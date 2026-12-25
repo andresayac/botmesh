@@ -36,7 +36,7 @@ export function packageJson(name: string, deps: Record<string, string>): string 
     private: true,
     type: 'module',
     description: 'A bot built with @botmesh/core',
-    engines: { node: '>=22.12' },
+    engines: { node: '>=22.19' },
     scripts: {
       // `--env-file-if-exists` (Node >= 22.9) keeps a fresh project runnable before the
       // user copies `.env.example`: a plain `--env-file` aborts with "not found".
@@ -150,7 +150,7 @@ export function readme(name: string, label: string, description: string, notes: 
     '## Run',
     '',
     fence + 'bash',
-    'npm install          # or: pnpm install (Node >= 22.12)',
+    'npm install          # or: pnpm install (Node >= 22.19)',
     'cp .env.example .env # optional: fill in your credentials (`dev` runs without it); Windows cmd: copy .env.example .env',
     'npm run dev          # chat with your bot in the terminal (no phone, hot reload)',
     'npm start            # connect the real provider',

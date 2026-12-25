@@ -313,7 +313,7 @@ left as is. The username comes from `getMe`; if you pass `selfId` (which skips
   Timestamps are emitted as epoch **milliseconds**.
 - Long-poll and webhook share one ingress path; never run two pollers on the
   same token (Telegram returns 409 and the provider stops deliberately).
-- ESM only, Node.js 22 or later.
+- ESM only, Node.js 22.19 or later.
 
 ## Links
 

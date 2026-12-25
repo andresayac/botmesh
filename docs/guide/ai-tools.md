@@ -14,7 +14,7 @@ import { z } from 'zod' // optional: any schema with safeParse()
 
 bot.plug(aiPlugin({
   provider: 'openai',
-  model: 'gpt-5-mini',
+  model: 'gpt-5.4-mini',
   persona: 'You are the assistant of La Espiga Bakery.',
   tools: {
     search_product: {

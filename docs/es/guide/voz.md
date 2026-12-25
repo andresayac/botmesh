@@ -18,6 +18,15 @@ pnpm add @botmesh/voice
   primer uso y un warmup no fatal registra al arrancar una configuración mala
   (falta la API key, proveedor desconocido).
 
+::: warning OpenAI apaga estos modelos
+`gpt-4o-mini-tts`, `tts-1` y `tts-1-hd` dejan de funcionar el **6 de enero de
+2027**, sin sustituto en el mismo endpoint: usa ElevenLabs para el TTS.
+`whisper-1`, `gpt-4o-transcribe` y `gpt-4o-mini-transcribe` dejan de funcionar
+el **26 de febrero de 2027**: Deepgram ya sirve hoy, y está previsto admitir
+`gpt-transcribe`. El plugin lo avisa en el log al arrancar si usas alguno. Los
+servidores compatibles configurados con `baseUrl` no se ven afectados.
+:::
+
 ## Inicio rápido
 
 ```ts
@@ -25,8 +34,8 @@ import { VOICE_NOTE } from '@botmesh/core'
 import { voicePlugin } from '@botmesh/voice'
 
 bot.plug(voicePlugin({
-  stt: { provider: 'openai', model: 'whisper-1', apiKey: process.env.OPENAI_API_KEY },
-  tts: { provider: 'openai', voice: 'nova', apiKey: process.env.OPENAI_API_KEY },
+  stt: { provider: 'deepgram', model: 'nova-3', apiKey: process.env.DEEPGRAM_API_KEY },
+  tts: { provider: 'elevenlabs', voiceId: '21m00Tcm4TlvDq8ikWAM', outputFormat: 'opus_48000_64', apiKey: process.env.ELEVENLABS_API_KEY },
 }))
 
 // Una nota de voz que dice "Hola." también dispara este trigger de texto
@@ -97,7 +106,7 @@ contesta. Para que la IA conteste notas de voz, usa `asText: true`:
 ```ts
 bot.plug(voicePlugin({
   stt: { provider: 'openai', model: 'gpt-4o-mini-transcribe' },
-  tts: { provider: 'openai', voice: 'nova' },
+  tts: { provider: 'elevenlabs', voiceId: '21m00Tcm4TlvDq8ikWAM', outputFormat: 'opus_48000_64' },
   autoTranscribe: { asText: true },
   autoReplyWithVoice: true, // la respuesta de la IA vuelve como nota de voz
 }))

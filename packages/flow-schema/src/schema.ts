@@ -52,6 +52,13 @@ export const FLOW_DOCUMENT_LIMITS = Object.freeze({
   maxPatternAnswerLength: 1000,
 })
 
+/**
+ * `new URL()` also takes `http:/../x`, `https:x` or backslashes. Channels do not read those as
+ * URLs but as local paths (`http:/../x` exists on Windows), so documents need the full form.
+ */
+const HTTP_URL_PATTERN = '^[hH][tT][tT][pP][sS]?://[^/\\\\]'
+const HTTP_URL = new RegExp(HTTP_URL_PATTERN)
+
 /** Identifier pattern for flow ids, state keys, option keys and goto targets. */
 export const FLOW_ID_PATTERN = '^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$'
 
@@ -274,7 +281,7 @@ export const FLOW_DOCUMENT_SCHEMA = deepFreeze({
         type: { enum: ['image', 'video', 'audio', 'voice', 'document', 'sticker', 'location'] },
         source: {
           oneOf: [
-            { type: 'object', required: ['url'], additionalProperties: false, properties: { url: { type: 'string', minLength: 1, maxLength: FLOW_DOCUMENT_LIMITS.maxUrlLength } } },
+            { type: 'object', required: ['url'], additionalProperties: false, properties: { url: { type: 'string', minLength: 1, maxLength: FLOW_DOCUMENT_LIMITS.maxUrlLength, pattern: HTTP_URL_PATTERN } } },
             { type: 'object', required: ['stateKey'], additionalProperties: false, properties: { stateKey: identifier }, description: 'c.state[stateKey] holds an absolute http(s) URL (a string or { url }); anything else, such as a local path, is refused when the step runs.' },
             {
               type: 'object', required: ['latitude', 'longitude'], additionalProperties: false,
@@ -358,7 +365,7 @@ export const FLOW_DOCUMENT_SCHEMA = deepFreeze({
       properties: {
         kind: { const: 'http' },
         method: { enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] },
-        url: { type: 'string', minLength: 1, maxLength: FLOW_DOCUMENT_LIMITS.maxUrlLength, description: 'Absolute http(s) URL. {{ path }} placeholders are allowed only in the path, query or fragment; their values are percent-encoded and a bare "." or ".." value is refused.' },
+        url: { type: 'string', minLength: 1, maxLength: FLOW_DOCUMENT_LIMITS.maxUrlLength, pattern: HTTP_URL_PATTERN, description: 'Absolute http(s) URL. {{ path }} placeholders are allowed only in the path, query or fragment; their values are percent-encoded and a bare "." or ".." value is refused.' },
         headers: { type: 'object', additionalProperties: { type: 'string', maxLength: 1000 }, maxProperties: FLOW_DOCUMENT_LIMITS.maxHeaders },
         body: { description: 'JSON body (not sent with GET). String values may hold {{ path }} placeholders; a string that is exactly one placeholder is replaced by the value itself (null when missing).' },
         stateKey: identifier,
@@ -591,7 +598,7 @@ function checkMedia(step: Record<string, unknown>, path: string, add: Add): void
   if (source.url !== undefined && source.stateKey !== undefined) {
     add(`${path}/source`, 'needs a url or a stateKey, not both')
   } else if (source.url !== undefined) {
-    checkUrl(source.url, `${path}/source/url`, add, true)
+    checkUrl(source.url, `${path}/source/url`, add)
   } else if (source.stateKey !== undefined) {
     checkId(source.stateKey, `${path}/source/stateKey`, add)
   } else {
@@ -748,7 +755,7 @@ function checkAttempts(step: Record<string, unknown>, path: string, add: Add): v
 
 function checkHttp(step: Record<string, unknown>, path: string, add: Add): void {
   if (typeof step.method !== 'string' || !METHODS.has(step.method)) add(`${path}/method`, `must be one of ${[...METHODS].join(', ')}`)
-  checkUrl(step.url, `${path}/url`, add, false)
+  checkUrl(step.url, `${path}/url`, add)
   if (typeof step.url === 'string' && placeholderInAuthority(step.url)) {
     add(`${path}/url`, '{{ path }} placeholders are only allowed in the path, query or fragment (not in the scheme, credentials, host or port)')
   }
@@ -861,7 +868,7 @@ export function unsafePatternReason(source: string): string | undefined {
   return undefined
 }
 
-function checkUrl(v: unknown, path: string, add: Add, media: boolean): void {
+function checkUrl(v: unknown, path: string, add: Add): void {
   if (typeof v !== 'string' || v.length === 0 || chars(v) > FLOW_DOCUMENT_LIMITS.maxUrlLength) {
     add(path, `must be a string of 1-${FLOW_DOCUMENT_LIMITS.maxUrlLength} characters`)
     return
@@ -869,7 +876,7 @@ function checkUrl(v: unknown, path: string, add: Add, media: boolean): void {
   let url: URL
   try { url = new URL(v) } catch { add(path, 'must be an absolute http(s) URL'); return }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') add(path, 'must use http or https')
-  if (media && url.protocol !== 'https:' && url.protocol !== 'http:') add(path, 'must use http or https')
+  else if (!HTTP_URL.test(v)) add(path, 'must start with http:// or https:// followed by a host')
 }
 
 function checkTrigger(trigger: unknown, add: Add): void {

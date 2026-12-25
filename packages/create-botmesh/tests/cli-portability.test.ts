@@ -49,10 +49,11 @@ describe('copying .env.example', () => {
 })
 
 describe('Node version check', () => {
-  it('warns below 22.12 (the generated scripts need --env-file-if-exists)', () => {
-    expect(nodeVersionWarning('22.8.0')).toMatch(/22\.12/)
-    expect(nodeVersionWarning('20.11.1')).toMatch(/22\.12/)
-    expect(nodeVersionWarning('22.12.0')).toBeUndefined()
+  it('warns below 22.19 (undici, used by the channels, does not load before)', () => {
+    expect(nodeVersionWarning('22.8.0')).toMatch(/22\.19/)
+    expect(nodeVersionWarning('20.11.1')).toMatch(/22\.19/)
+    expect(nodeVersionWarning('22.18.0')).toMatch(/22\.19/)
+    expect(nodeVersionWarning('22.19.0')).toBeUndefined()
     expect(nodeVersionWarning('24.1.0')).toBeUndefined()
   })
 })

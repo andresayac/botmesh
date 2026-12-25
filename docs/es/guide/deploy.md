@@ -4,10 +4,10 @@ Cómo ejecutar un bot en producción y mantenerlo conectado. Para la lista
 completa de lo que hay que revisar antes de salir en vivo, mira
 [Pasar a producción](./produccion).
 
-::: tip Solo ESM, Node >= 22
+::: tip Solo ESM, Node >= 22.19
 `@botmesh/core` y los paquetes de transporte son ESM puro, sin build de
 CommonJS. El `package.json` de producción necesita `"type": "module"` (o
-archivos de entrada `.mjs`), y el runtime debe ser **Node.js 22 o superior**.
+archivos de entrada `.mjs`), y el runtime debe ser **Node.js 22.19 o superior**.
 :::
 
 Los ejemplos suponen la estructura que genera `create-botmesh`: el archivo de
