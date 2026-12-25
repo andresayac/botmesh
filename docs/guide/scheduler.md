@@ -89,7 +89,7 @@ bot.schedule('30 2 * * *', { id: 'nightly-report', timeZone: 'Europe/Madrid' }, 
 Zones are validated with `Intl` when the task (or the bot) is created: an
 unknown name throws a `RangeError`. `every` and `delay` reject `timeZone`
 (it only applies to cron fields). `task.timeZone` tells which zone a task uses.
-Nothing changes for a task without a zone.
+A cron task without a zone uses the zone of the process, with the same rules.
 
 Daylight-saving transitions follow one documented policy. The hour field is a
 **wildcard** when it starts with `*` (`*`, `*/2`), as for the day fields:
@@ -243,6 +243,10 @@ function scheduleFollowUp(orderId: string) {
 }
 ```
 
+Forgetting or cancelling a one-shot task on one replica ends it on all of them.
+A recurring task is registered again by the replicas that still have it: remove
+it from the code of every replica first.
+
 A per-entity id that no code registers after a restart is an orphan: it is
 kept and never run.
 
@@ -302,6 +306,10 @@ shared suite (`test-utils/schedule-store-conformance.ts`).
   its lease expires and another replica (or the restarted process) runs the
   same slot again. The stale runner's `signal` aborts and its commit is
   rejected (logged). Make handlers idempotent with `run.occurrenceKey`.
+- **A clean stop loses nothing.** `bot.stop()` aborts `run.signal` and waits up
+  to 5 seconds for the running handlers, which can still send. The occurrence
+  runs again after the restart if the handler failed after the abort, had read
+  `run.signal` (it may have returned early) or did not finish in time.
 - **Only the schedule is stored**, not the handler. A stored id that no
   registered task claims is an **orphan**: it is logged once at start, kept, and
   never run. Remove it with `bot.forgetTask(id)`, which applies the bot's

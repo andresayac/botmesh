@@ -44,6 +44,22 @@ import type { TaskTraceHooks } from './tracing.js'
 const MAX_TIMER_MS = 2 ** 31 - 1
 const MISSED_POLICIES: readonly MissedRunPolicy[] = ['skip', 'run-once', 'catch-up']
 const MAX_BACKOFF_MS = 60_000
+/** How long stop() waits for the handlers still running, so their result is stored. */
+const STOP_GRACE_MS = 5_000
+
+/** Abort reason of a run whose scheduler stopped (as opposed to a lost lease). */
+class SchedulerStoppedError extends Error {
+  constructor() { super('scheduler stopped') }
+}
+
+/**
+ * Did stop() cut the handler short? Yes when it threw after the abort (its requests were
+ * aborted, its sends refused) or when it looked at `run.signal`, since it may have returned
+ * early. A handler that never read the signal and returned did all its work.
+ */
+function interruptedByStop(signal: AbortSignal, failed: boolean, signalRead: boolean): boolean {
+  return signal.reason instanceof SchedulerStoppedError && (failed || signalRead)
+}
 
 interface DurableEntry {
   readonly id: string
@@ -101,6 +117,8 @@ export class DurableScheduler {
   private running = false
   private epoch = 0
   private poll?: ReturnType<typeof setInterval>
+  /** Claimed runs not committed yet (stop() waits for them). */
+  private readonly runs = new Set<Promise<boolean>>()
   private leader?: { token: number; until: number }
   /** The held leadership when {@link lease} is a `Coordinator` (renewed by the coordinator). */
   private leadership?: Leadership
@@ -290,8 +308,9 @@ export class DurableScheduler {
 
   /**
    * Pause: timers stop, running handlers see `signal` abort; stored rows are kept. Returns
-   * a promise (that never rejects) only when the leader lease has to be released, so the
-   * caller can wait for it before closing the lease backend's connection.
+   * a promise (that never rejects) only when a handler is running (awaited up to
+   * {@link STOP_GRACE_MS}, so its result is stored) or the leader lease has to be released:
+   * the caller waits for it before closing the transport, the store and the lease backend.
    */
   stop(): Promise<void> | undefined {
     this.running = false
@@ -301,16 +320,38 @@ export class DurableScheduler {
     for (const entry of this.entries.values()) {
       this.disarm(entry)
       entry.activated = false
-      entry.running?.abort(new Error('scheduler stopped'))
+      entry.running?.abort(new SchedulerStoppedError())
     }
+    const settled = this.settleRuns()
     const leader = this.leader
     this.leader = undefined
     const leadership = this.leadership
     this.leadership = undefined
     const onError = (err: unknown) => { this.logger?.warn?.({ err }, 'scheduler: releasing the leader lease failed') }
-    if (leadership) return leadership.release().catch(onError)
-    if (!leader || !this.lease || isCoordinatorLease(this.lease)) return undefined
-    return this.lease.release(this.leaderKey, this.owner, leader.token).catch(onError)
+    const lease = this.lease
+    const release = leadership
+      ? () => leadership.release()
+      : leader && lease && !isCoordinatorLease(lease)
+        ? () => lease.release(this.leaderKey, this.owner, leader.token)
+        : undefined
+    if (!release) return settled
+    if (!settled) return release().then(() => undefined, onError)
+    return settled.then(release).then(() => undefined, onError)
+  }
+
+  /** Wait (bounded) for the handlers still running and the commit of their occurrence. */
+  private settleRuns(): Promise<void> | undefined {
+    if (this.runs.size === 0) return undefined
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.logger?.warn?.({ running: this.runs.size }, 'scheduler: a durable task is still running after stop(); its occurrence may run again')
+        resolve()
+      }, STOP_GRACE_MS)
+      void Promise.allSettled([...this.runs]).then(() => {
+        clearTimeout(timer)
+        resolve()
+      })
+    })
   }
 
   /** Delete a stored schedule (an orphan, or a registered task, which is cancelled too). */
@@ -465,10 +506,18 @@ export class DurableScheduler {
   /**
    * Run `slots` in order under one claim (its lease renewed throughout), then commit once
    * with `next(now)`. When the run is aborted between slots (stop, lost lease), the first
-   * slot not run is committed instead, so a later claim resumes there. `true` when the
-   * commit went through.
+   * slot not run is committed instead, so a later claim resumes there. A slot whose handler was cut
+   * short by stop() is not done: see {@link interruptedByStop}. `true` when the commit went through.
    */
-  private async runSlots(
+  private runSlots(...args: Parameters<DurableScheduler['runClaimed']>): Promise<boolean> {
+    const run = this.runClaimed(...args)
+    this.runs.add(run)
+    const done = (): void => { this.runs.delete(run) }
+    run.then(done, done)
+    return run
+  }
+
+  private async runClaimed(
     entry: DurableEntry,
     claim: ClaimResult,
     slots: readonly number[],
@@ -488,11 +537,13 @@ export class DurableScheduler {
     let lastRunAt: number | undefined
     let status: 'ok' | 'error' = 'ok'
     let ran = 0
+    let interrupted = false
     try {
       for (const slot of slots) {
         if (ac.signal.aborted || this.entries.get(entry.id) !== entry) break
-        lastRunAt = this.now()
-        status = 'ok'
+        let signalRead = false
+        let failed = false
+        const startedAt = this.now()
         const scheduledAt = new Date(slot)
         const run = () => entry.handler({
           taskId: entry.id,
@@ -500,7 +551,10 @@ export class DurableScheduler {
           occurrenceKey: `${entry.id}@${scheduledAt.toISOString()}`,
           fencingToken: token,
           missed,
-          signal: ac.signal,
+          get signal() {
+            signalRead = true
+            return ac.signal
+          },
         })
         try {
           const tracing = this.tracing
@@ -522,9 +576,15 @@ export class DurableScheduler {
             }, run)
           }
         } catch (err) {
-          status = 'error'
+          failed = true
           this.logger?.error?.({ err, taskId: entry.id }, 'scheduled task failed')
         }
+        if (interruptedByStop(ac.signal, failed, signalRead)) {
+          interrupted = true
+          break
+        }
+        lastRunAt = startedAt
+        status = failed ? 'error' : 'ok'
         ran++
       }
     } finally {
@@ -533,6 +593,12 @@ export class DurableScheduler {
     }
     // Cancelled while running: its row is (being) deleted, nothing to commit.
     if (this.entries.get(entry.id) !== entry) return false
+    if (interrupted && ran === 0) {
+      // Leave the claim as a crash would, but already expired: the next claim (another
+      // replica, or this one after a restart) runs the same occurrence again.
+      await this.store.renew(entry.id, token, this.now())
+      return false
+    }
     const nextRunAt = ran < slots.length ? slots[ran] : next(this.now())
     const patch: CompletePatch = lastRunAt === undefined ? { nextRunAt } : { nextRunAt, lastRunAt, lastStatus: status }
     const ok = await this.store.complete(entry.id, token, patch, this.now())
@@ -567,7 +633,10 @@ export class DurableScheduler {
     const rec = await this.store.get(entry.id)
     if (this.entries.get(entry.id) !== entry) return
     if (!rec) {
-      // Deleted elsewhere while registered here: register it again on the next tick.
+      // Deleted elsewhere while registered here. A one-shot task was run and forgotten (or
+      // cancelled) by another replica: registering it again would repeat it.
+      if (entry.kind === 'once') return this.finish(entry)
+      // A recurring task is registered again on the next tick.
       entry.activated = false
       return
     }
