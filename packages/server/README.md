@@ -110,11 +110,14 @@ const handler = createFetchHandler(ingress) // (Request) => Promise<Response>, 4
 | `maxBodyBytes` | `1048576` (1 MiB) | Largest body accepted (`413`). A route can override it. |
 | `bodyTimeoutMs` | `10000` | Time to receive the whole body (`408`). |
 | `ingestTimeoutMs` | `10000` | Time for `ingest` to settle (`503`). The concurrency slot is held until it really settles. |
-| `maxConcurrent` | `64` | Webhooks being read or ingested at once (`503` beyond it). |
+| `maxConcurrent` | `64` | Webhooks being ingested at once (`503` beyond it). |
+| `maxReading` | `256` | Bodies being received at once. Beyond it the oldest unfinished one is dropped (`408`), so slow connections cannot block the other webhooks. |
 | `healthPath` / `readyPath` | `'/healthz'` / `'/readyz'` | `false` disables the endpoint. |
 | `bot` | none | Any object with `getConnectionState()` (a `Bot`); gates `/readyz`. |
 | `readiness` | none | Extra check (`() => boolean \| Promise<boolean>`); throwing or `false` means not ready. |
 | `logger` | silent | pino-compatible logger (metadata only). |
+
+Without a reverse proxy that buffers requests, also set `server.maxConnections`, `server.headersTimeout` and `server.requestTimeout` on your Node server: the ingress only sees a request once its headers have arrived.
 
 `createNodeHandler(ingress, { drain, onNotFound })` takes the drain bounds described below and a fallback for the paths the ingress does not serve (default `404`).
 

@@ -138,7 +138,8 @@ needs `Buffer` (Node, Bun, Deno, Workers with `nodejs_compat`).
 | `maxBodyBytes` | `1048576` (1 MiB) | Max request body (`413`) |
 | `bodyTimeoutMs` | `10000` | Time to receive the whole body (`408`) |
 | `ingestTimeoutMs` | `10000` | Time for `ingest()` to settle (`503`); the concurrency slot is held until it really settles |
-| `maxConcurrent` | `64` | Webhook requests being read or ingested at once (`503` beyond it) |
+| `maxConcurrent` | `64` | Webhook requests being ingested at once (`503` beyond it) |
+| `maxReading` | `256` | Bodies being received at once; beyond it the oldest unfinished one is dropped (`408`), so slow connections cannot block the other webhooks |
 | `healthPath` | `'/healthz'` | Liveness path; `false` disables it |
 | `readyPath` | `'/readyz'` | Readiness path; `false` disables it |
 | `bot` | — | Any object with `getConnectionState()` (a `Bot`): readiness requires `'ready'` |
@@ -155,8 +156,13 @@ largest delay `setTimeout` honours; a bigger one would fire after 1 ms), a
 function. Every message starts with `@botmesh/server:` and names the option.
 
 The defaults are exported as `DEFAULT_MAX_BODY_BYTES`,
-`DEFAULT_BODY_TIMEOUT_MS`, `DEFAULT_INGEST_TIMEOUT_MS` and
-`DEFAULT_MAX_CONCURRENT`.
+`DEFAULT_BODY_TIMEOUT_MS`, `DEFAULT_INGEST_TIMEOUT_MS`,
+`DEFAULT_MAX_CONCURRENT` and `DEFAULT_MAX_READING`.
+
+Without a reverse proxy that buffers requests, also set
+`server.maxConnections`, `server.headersTimeout` and `server.requestTimeout`
+on your Node server: the ingress only sees a request once its headers have
+arrived.
 
 ### `body: 'buffer'` or `'text'`
 

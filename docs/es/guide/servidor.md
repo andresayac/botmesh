@@ -140,7 +140,8 @@ cosa. El adaptador de Hono necesita `Buffer` (Node, Bun, Deno, Workers con
 | `maxBodyBytes` | `1048576` (1 MiB) | Tamaño máximo del body (`413`) |
 | `bodyTimeoutMs` | `10000` | Tiempo para recibir el body completo (`408`) |
 | `ingestTimeoutMs` | `10000` | Tiempo para que `ingest()` termine (`503`); el hueco de concurrencia se mantiene hasta que termine de verdad |
-| `maxConcurrent` | `64` | Webhooks leyéndose o procesándose a la vez (`503` por encima) |
+| `maxConcurrent` | `64` | Webhooks procesándose a la vez (`503` por encima) |
+| `maxReading` | `256` | Bodies recibiéndose a la vez; por encima se descarta el más antiguo sin terminar (`408`), así las conexiones lentas no bloquean los demás webhooks |
 | `healthPath` | `'/healthz'` | Ruta de liveness; `false` la desactiva |
 | `readyPath` | `'/readyz'` | Ruta de readiness; `false` la desactiva |
 | `bot` | — | Cualquier objeto con `getConnectionState()` (un `Bot`): para estar listo exige `'ready'` |
@@ -158,8 +159,13 @@ función. Todos los mensajes empiezan por `@botmesh/server:` y nombran la
 opción.
 
 Los valores por defecto se exportan como `DEFAULT_MAX_BODY_BYTES`,
-`DEFAULT_BODY_TIMEOUT_MS`, `DEFAULT_INGEST_TIMEOUT_MS` y
-`DEFAULT_MAX_CONCURRENT`.
+`DEFAULT_BODY_TIMEOUT_MS`, `DEFAULT_INGEST_TIMEOUT_MS`,
+`DEFAULT_MAX_CONCURRENT` y `DEFAULT_MAX_READING`.
+
+Sin un proxy inverso que guarde la petición completa antes de pasarla, fija
+también `server.maxConnections`, `server.headersTimeout` y
+`server.requestTimeout` en tu servidor de Node: el ingress solo ve una
+petición cuando ya han llegado sus cabeceras.
 
 ### `body: 'buffer'` o `'text'`
 

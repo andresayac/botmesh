@@ -56,11 +56,17 @@ export interface IngressOptions {
   /** Time allowed for `ingest` to settle; past it the request gets 503. Default 10 000 ms. */
   ingestTimeoutMs?: number
   /**
-   * Max webhook requests being read or ingested at once; beyond it new
-   * requests get 503 + `Retry-After: 1`. A timed-out ingest keeps its slot
+   * Max webhook requests being ingested at once; beyond it new requests get
+   * 503 + `Retry-After: 1`. A timed-out ingest keeps its slot
    * until it actually settles, so the bound holds. Default 64.
    */
   maxConcurrent?: number
+  /**
+   * Max request bodies being received at once, counted apart because their senders
+   * are not authenticated yet. Beyond it the oldest unfinished one is dropped with
+   * 408, so slow connections cannot block the other webhooks. Default 256.
+   */
+  maxReading?: number
   /** Liveness path (always 200 while serving). `false` disables it. Default `'/healthz'`. */
   healthPath?: string | false
   /** Readiness path (200 when ready, else 503). `false` disables it. Default `'/readyz'`. */

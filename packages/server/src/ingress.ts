@@ -5,11 +5,13 @@ export const DEFAULT_MAX_BODY_BYTES = 1024 * 1024
 export const DEFAULT_BODY_TIMEOUT_MS = 10_000
 export const DEFAULT_INGEST_TIMEOUT_MS = 10_000
 export const DEFAULT_MAX_CONCURRENT = 64
+export const DEFAULT_MAX_READING = 256
 
 const noop = () => {}
 const silentLogger: IngressLogger = { warn: noop, error: noop }
 
 const TIMEOUT = Symbol('timeout')
+const EVICTED = Symbol('evicted')
 
 /** Strip a trailing slash (except for `/`). */
 export function normalizePath(path: string): string {
@@ -128,6 +130,7 @@ export function createIngress(options: IngressOptions): Ingress {
   const bodyTimeoutMs = timeoutMs('bodyTimeoutMs', options.bodyTimeoutMs, DEFAULT_BODY_TIMEOUT_MS)
   const ingestTimeoutMs = timeoutMs('ingestTimeoutMs', options.ingestTimeoutMs, DEFAULT_INGEST_TIMEOUT_MS)
   const maxConcurrent = positive('maxConcurrent', options.maxConcurrent, DEFAULT_MAX_CONCURRENT)
+  const maxReading = positive('maxReading', options.maxReading, DEFAULT_MAX_READING)
   const logger = options.logger ?? silentLogger
   const healthPath = options.healthPath === false ? undefined : normalizePath(options.healthPath ?? '/healthz')
   const readyPath = options.readyPath === false ? undefined : normalizePath(options.readyPath ?? '/readyz')
@@ -155,6 +158,9 @@ export function createIngress(options: IngressOptions): Ingress {
   const paths = Object.freeze([...routes.keys(), ...reserved])
 
   let inflight = 0
+  let ingesting = 0
+  /** Bodies being received, oldest first: call one to give up on it. The sender is not authenticated yet. */
+  const reading = new Set<() => void>()
   let closing = false
   const idleWaiters = new Set<() => void>()
   const release = () => {
@@ -209,10 +215,7 @@ export function createIngress(options: IngressOptions): Ingress {
     if (method !== 'POST') return text(405, '', { headers: { allow, 'content-type': 'text/plain; charset=utf-8' } })
 
     if (closing) return text(503, 'shutting down', { headers: { 'retry-after': '1', 'content-type': 'text/plain; charset=utf-8' }, closeConnection: true })
-    if (inflight >= maxConcurrent) {
-      logger.warn({ method, path, status: 503, inflight }, 'webhook rejected: concurrency limit reached')
-      return text(503, 'busy', { headers: { 'retry-after': '1', 'content-type': 'text/plain; charset=utf-8' } })
-    }
+    if (ingesting >= maxConcurrent) return busy(method, path)
     const limit = route.maxBodyBytes ?? maxBodyBytes
     const declared = contentLength(req.headers)
     if (declared !== undefined && declared > limit) {
@@ -222,16 +225,34 @@ export function createIngress(options: IngressOptions): Ingress {
 
     inflight++
     let released = false
-    const done = () => { if (!released) { released = true; release() } }
+    let holdsIngest = false
+    const done = () => {
+      if (released) return
+      released = true
+      if (holdsIngest) ingesting--
+      release()
+    }
     const started = Date.now()
     try {
       let raw: Buffer
       try {
-        raw = await req.readBody(limit, bodyTimeoutMs)
+        const body = await receive(req, limit)
+        if (body === EVICTED) {
+          done()
+          logger.warn({ method, path, status: 408, maxReading }, 'webhook dropped: too many bodies being received and this one was the oldest')
+          return text(408, 'request timeout', { closeConnection: true })
+        }
+        raw = body
       } catch (err) {
         done()
         return bodyFailure(err, method, path, limit)
       }
+      if (ingesting >= maxConcurrent) {
+        done()
+        return busy(method, path)
+      }
+      ingesting++
+      holdsIngest = true
       let result: unknown
       try {
         const query = req.rawQuery ?? req.query.toString()
@@ -267,6 +288,30 @@ export function createIngress(options: IngressOptions): Ingress {
       done()
       throw err
     }
+  }
+
+  /**
+   * Read the body. Past `maxReading` the oldest unfinished one is dropped: real platforms send
+   * theirs in milliseconds, so slow connections evict each other instead of blocking everyone.
+   */
+  async function receive(req: IngressRequest, limit: number): Promise<Buffer | typeof EVICTED> {
+    let evict!: () => void
+    const evicted = new Promise<typeof EVICTED>((resolve) => { evict = () => { reading.delete(evict); resolve(EVICTED) } })
+    if (reading.size >= maxReading) {
+      const [oldest] = reading
+      oldest?.()
+    }
+    reading.add(evict)
+    try {
+      return await Promise.race([req.readBody(limit, bodyTimeoutMs), evicted])
+    } finally {
+      reading.delete(evict)
+    }
+  }
+
+  function busy(method: string, path: string): IngressResponse {
+    logger.warn({ method, path, status: 503, ingesting }, 'webhook rejected: concurrency limit reached')
+    return text(503, 'busy', { headers: { 'retry-after': '1', 'content-type': 'text/plain; charset=utf-8' } })
   }
 
   function bodyFailure(err: unknown, method: string, path: string, limit: number): IngressResponse {
