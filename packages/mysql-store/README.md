@@ -52,7 +52,7 @@ const store = new MysqlStore({ pool })
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `uri` | `string` | `'mysql://localhost:3306/botwa'` | Connection URI (`mysql://` or `mariadb://`). Ignored when `pool` is given. A malformed URI throws a `TypeError` from the constructor that never repeats the URI (it holds the password). |
+| `url` (or `uri`) | `string` | `'mysql://localhost:3306/botwa'` | Connection URI (`mysql://` or `mariadb://`). Ignored when `pool` is given. A malformed URI throws a `TypeError` from the constructor that never repeats the URI (it holds the password). |
 | `host`, `port`, `user`, `password`, `database` | `string` / `number` | none | Discrete connection options. With `uri` they override its matching parts; without it they are the whole config. |
 | `pool` | `MysqlPoolLike \| NativeMysqlPool` | none | An existing pool. The store never creates or closes it; `start()` still creates the tables. |
 | `tablePrefix` | `string` | `''` | Prefix for every table, so several bots share one database. Letters, digits and `_` only, at most 43 characters (MySQL names are limited to 64). |

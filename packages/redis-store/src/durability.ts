@@ -21,7 +21,7 @@
  * ```
  */
 
-import { type DurableKv } from '@botmesh/core'
+import type { DurableKv, LoggerLike } from '@botmesh/core'
 import { KvDurability, type DurableKvEntry, type DurableKvIndex, type DurableTable } from '@botmesh/core/spi'
 import type { RedisLikeClient } from './RedisStore.js'
 import { DURABLE_WRITE_SCRIPT } from './durabilityScripts.js'
@@ -45,7 +45,7 @@ export interface RedisDurabilityOptions {
    * instead of crashing the process; without a logger the errors are dropped. An injected
    * client's errors are the caller's to handle.
    */
-  logger?: { error?: (...args: unknown[]) => void; warn?: (...args: unknown[]) => void }
+  logger?: Partial<LoggerLike>
 }
 
 function score(value: number | null): string {

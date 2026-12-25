@@ -98,6 +98,17 @@ Las dependencias internas se declaran como `"workspace:*"` en los paquetes priva
 - **Errores de envío tipados:** los providers rechazan con las subclases de `ProviderError` del core (`UnsupportedContentError`, `RateLimitedError`, `RecipientUnreachableError`, `PayloadTooLargeError`, `OutsideSessionWindowError`), no con `Error` genérico.
 - **SDKs opcionales con carga lazy:** en `@botmesh/ai`, los SDKs de proveedor (`@anthropic-ai/sdk`, `openai`, `@google/generative-ai`) son `peerDependencies` opcionales y se cargan con `loadModule()`. Nunca los importes al top level. Lo mismo vale para `better-sqlite3` en `sqlite-store`, `pg`/`mysql2`/`mongodb` en los stores SQL/Mongo (peers que solo se cargan al crear su propio pool o cliente; sus tipos nunca aparecen en los `.d.ts` publicados), `imapflow`/`nodemailer` en `@botmesh/email` y `pdf-parse` en `@botmesh/rag`.
 - **`@internal` desaparece de los `.d.ts` publicados** (`stripInternal` en `tsconfig.base.json`): un símbolo o miembro con esa etiqueta es invisible para los demás paquetes tras el build (compilan contra `lib/`) y para los usuarios; no lo uses entre paquetes y no etiquetes así nada que otro paquete importe. `pnpm api-check` (tras `pnpm build`) lo comprueba junto con los tipos sin exportar y los `any` de la API pública; `pnpm pack:smoke` falla si un tarball lleva `@internal`.
+- **Nombres de opciones.** Lo mismo se llama igual en todos los paquetes (lo comprueba `scripts/smoke/option-names.test.mjs`):
+
+  | Opción | Nombre |
+  | --- | --- |
+  | URL base de la API de la plataforma | `baseUrl` (los canales de Meta conservan `graphUrl`) |
+  | Conexión de un store de red | `url`; archivo local, `file` |
+  | Cliente o pool ya creado | `client` / `pool` |
+  | Opciones de red de un canal nuevo | `http` (`ProviderHttpOptions` o `SecureFetchOptions`) |
+  | Logger inyectado | `logger?: LoggerLike`; en stores, `Partial<LoggerLike>` |
+
+  Los nombres anteriores (`connectionString`, `uri`, `apiUrl`, `apiBaseUrl`) siguen como alias; dar los dos con valores distintos es un `TypeError`. No añadas otros.
 - **Comentarios y código en inglés**; los **README** (raíz y de paquete) y **`CONTRIBUTING.md`** van en **inglés** porque son la cara del proyecto en GitHub y en npmjs.com, mientras que las guías del sitio y el `CHANGELOG` están en **español** (el sitio es bilingüe EN/ES).
 - **TDD:** escribe primero el test que falla. Todo cambio de comportamiento lleva su test.
 

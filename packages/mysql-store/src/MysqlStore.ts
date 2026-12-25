@@ -170,28 +170,28 @@ const URI_SHAPE = 'mysql://user:password@host:3306/database'
  * Validate a connection URI without ever echoing it (it usually holds the password): Node's
  * `Invalid URL` error carries the whole input, which a logger would print.
  */
-function checkUri(uri: string): void {
+function checkUri(uri: string, option: 'url' | 'uri'): void {
   let url: URL
   try {
     url = new URL(uri)
   } catch {
     throw new TypeError(
-      `MysqlStore: \`uri\` is not a valid URL (expected ${URI_SHAPE}). ` +
+      `MysqlStore: \`${option}\` is not a valid URL (expected ${URI_SHAPE}). ` +
         'Percent-encode reserved characters in the user name and password (# → %23, @ → %40, / → %2F, : → %3A).',
     )
   }
   if (url.protocol !== 'mysql:' && url.protocol !== 'mariadb:') {
-    throw new TypeError(`MysqlStore: \`uri\` must start with mysql:// (got the scheme ${JSON.stringify(url.protocol)}; expected ${URI_SHAPE})`)
+    throw new TypeError(`MysqlStore: \`${option}\` must start with mysql:// (got the scheme ${JSON.stringify(url.protocol)}; expected ${URI_SHAPE})`)
   }
   if (url.hash !== '') {
-    throw new TypeError('MysqlStore: `uri` contains "#", which ends the URL there. Percent-encode it (# → %23) in the user name or password.')
+    throw new TypeError(`MysqlStore: \`${option}\` contains "#", which ends the URL there. Percent-encode it (# → %23) in the user name or password.`)
   }
   // The authority ends at the first '/' or '?': an unencoded one in the password still parses,
   // with the user name as the host, the start of the password as the port and the rest
   // (including the real '@host') as the database path or the query, which errors would print.
   if (url.pathname.includes('@') || url.search.includes('@')) {
     throw new TypeError(
-      'MysqlStore: `uri` has an "@" after the host, so the user name or password holds an unencoded "/" or "?" ' +
+      `MysqlStore: \`${option}\` has an "@" after the host, so the user name or password holds an unencoded "/" or "?" ` +
         `(expected ${URI_SHAPE}). Percent-encode reserved characters in the user name and password ` +
         '(/ → %2F, ? → %3F, @ → %40, # → %23, : → %3A).',
     )
@@ -217,6 +217,8 @@ export interface MysqlStoreOptions {
    * the matching parts of the URI (`{ uri, password }` keeps the URI's host and database).
    * A malformed URI throws a `TypeError` from the constructor that never repeats the URI.
    */
+  url?: string
+  /** Same as `url`, under mysql2's name for it. */
   uri?: string
   /** Hostname: with or without `uri` (then the discrete options are the whole config). */
   host?: string
@@ -333,7 +335,11 @@ export class MysqlStore implements IStore {
     this.pool = (opts.pool ?? null) as MysqlPoolLike | null
     this.ownsPool = !opts.pool
     this.maxMessagesPerChat = opts.maxMessagesPerChat
-    if (opts.uri !== undefined && !opts.pool) checkUri(opts.uri)
+    if (opts.url !== undefined && opts.uri !== undefined && opts.url !== opts.uri) {
+      throw new TypeError('MysqlStore: `url` and `uri` are the same option; set only `url`')
+    }
+    const uri = opts.url ?? opts.uri
+    if (uri !== undefined && !opts.pool) checkUri(uri, opts.url !== undefined ? 'url' : 'uri')
     // Discrete options override the matching parts of `uri` (mysql2 merges `{ uri, ...rest }`),
     // so `{ uri: process.env.MYSQL_URL, password: secret }` keeps the URI's host and database.
     const discrete: Exclude<MysqlPoolConfig, string> = {}
@@ -341,8 +347,8 @@ export class MysqlStore implements IStore {
       if (opts[key] != null) Object.assign(discrete, { [key]: opts[key] })
     }
     this.connection = Object.keys(discrete).length === 0
-      ? (opts.uri ?? 'mysql://localhost:3306/botwa')
-      : opts.uri !== undefined ? { uri: opts.uri, ...discrete } : discrete
+      ? (uri ?? 'mysql://localhost:3306/botwa')
+      : uri !== undefined ? { uri, ...discrete } : discrete
     this.logger = opts.logger
     const p = opts.tablePrefix ?? ''
     if (!/^[A-Za-z0-9_]*$/.test(p)) {

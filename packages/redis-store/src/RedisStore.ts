@@ -31,6 +31,7 @@ import type {
   AIMessage,
   FlowCheckpoint,
   IStore,
+  LoggerLike,
   MessageRef,
   StoreListOptions,
   StoredChat,
@@ -223,7 +224,7 @@ export interface RedisStoreOptions {
    * receives the warning of a legacy-layout `start()` on a prefix marked as migrated to
    * the cluster layout.
    */
-  logger?: { error?: (...args: unknown[]) => void; warn?: (...args: unknown[]) => void }
+  logger?: Partial<LoggerLike>
 }
 
 /** node-redis' default reconnect backoff: 0, 50, 100 … capped at 500 ms. */

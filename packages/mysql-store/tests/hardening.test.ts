@@ -262,3 +262,14 @@ describe('MysqlStore — stop() during start()', () => {
     await expect(store.getChat('x')).rejects.toThrow(/call start\(\) first/)
   })
 })
+
+describe('MysqlStore — `url` and `uri` are one option', () => {
+  const connection = (opts: ConstructorParameters<typeof MysqlStore>[0]) => (new MysqlStore(opts) as unknown as { connection: unknown }).connection
+  it('accepts either, names the one given in errors, and rejects two different values', () => {
+    expect(connection({ url: 'mysql://db/bot' })).toBe('mysql://db/bot')
+    expect(connection({ uri: 'mysql://db/bot' })).toBe('mysql://db/bot')
+    expect(connection({ url: undefined, uri: 'mysql://db/bot' })).toBe('mysql://db/bot')
+    expect(() => new MysqlStore({ url: 'nope' })).toThrow(/`url` is not a valid URL/)
+    expect(() => new MysqlStore({ url: 'mysql://root:S3CRET@a/x', uri: 'mysql://b/x' })).toThrow(/^MysqlStore: `url` and `uri` are the same option; set only `url`$/)
+  })
+})

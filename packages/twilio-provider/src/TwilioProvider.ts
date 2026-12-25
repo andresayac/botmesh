@@ -105,10 +105,13 @@ export class TwilioProvider implements IProvider<TwilioWebhookParams> {
     if (config.webhookUrl && !/^https?:\/\/[^/?#]+/i.test(config.webhookUrl)) {
       throw new Error('TwilioProvider `webhookUrl` must be the absolute public URL Twilio calls (https://host/path), exactly as set in the console.')
     }
+    if (config.baseUrl !== undefined && config.apiBaseUrl !== undefined && config.baseUrl !== config.apiBaseUrl) {
+      throw new TypeError('TwilioProvider: `baseUrl` and `apiBaseUrl` are the same option; set only `baseUrl`')
+    }
     // `??` per field: an explicit `undefined` (e.g. an unset env var) keeps the default.
     this.config = {
       ...config,
-      apiBaseUrl: config.apiBaseUrl ?? 'https://api.twilio.com',
+      apiBaseUrl: config.baseUrl ?? config.apiBaseUrl ?? 'https://api.twilio.com',
       messagingBaseUrl: config.messagingBaseUrl ?? 'https://messaging.twilio.com',
     }
     this.logger = config.logger ?? pino({ level: config.debug ? 'debug' : 'error' })

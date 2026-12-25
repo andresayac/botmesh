@@ -48,14 +48,14 @@ código que antes, en memoria y en un solo proceso.
 | `FileDurability.open(ruta)` | `@botmesh/core` | Sí | No (un archivo de lock rechaza un segundo proceso vivo, y un segundo `open()` en el mismo proceso hasta `close()`) |
 | `store.durability()` de un `SQLiteStore` (`SQLiteDurability`) | `@botmesh/sqlite-store` | Sí | Procesos en un mismo host que comparten el archivo |
 | `RedisDurability({ client \| url \| cluster, prefix })` | `@botmesh/redis-store` | Sí (con la persistencia de Redis activada) | Sí, con enrutado fijo por chat o `coordination` (ver [Varias réplicas](#varias-replicas)) |
-| `PostgresDurability({ pool \| connectionString, tablePrefix, logger })` | `@botmesh/postgres-store` | Sí | Sí, como Redis |
+| `PostgresDurability({ pool \| url, tablePrefix, logger })` | `@botmesh/postgres-store` | Sí | Sí, como Redis |
 | `eventsDurability({ journal })` | `@botmesh/events/durability` | Con un `FileEventJournal` abierto con `{ lock: true }` o un `SharedFileEventJournal` | Con un `SharedFileEventJournal` (procesos en un mismo host; ver [más abajo](#un-journal-de-botmesh-events)) |
 
 SQLite guarda los journals en la tabla `durable` del archivo del store, creada
 con el resto del esquema. PostgreSQL crea una tabla, `{tablePrefix}durable`, de forma idempotente al
 arrancar. Redis usa claves bajo `{prefix}:{durable:inbox:<scope>}` y
 `{prefix}:{durable:outbox:<scope>}`. Ninguno toca las tablas ni las claves propias del store.
-Con `connectionString`, PostgreSQL crea (y al parar cierra) su propio pool, y una conexión
+Con `url` (o `connectionString`), PostgreSQL crea (y al parar cierra) su propio pool, y una conexión
 que el servidor corta mientras está ociosa (reinicio, failover) se informa a `logger.error`
 y se sustituye en la siguiente consulta. Un `pool` inyectado es tuyo: dale un listener
 `pool.on('error', …)`, porque node-postgres tumba el proceso si nadie escucha.

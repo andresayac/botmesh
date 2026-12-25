@@ -342,7 +342,7 @@ export class TikTokProvider implements IProvider<unknown> {
   /* HTTP ------------------------------------------------------------------ */
 
   private apiUrl(path: string): string {
-    const base = (this.config.apiBaseUrl ?? 'https://business-api.tiktok.com/open_api').replace(/\/$/, '')
+    const base = (this.config.baseUrl ?? 'https://business-api.tiktok.com/open_api').replace(/\/$/, '')
     return `${base}/${this.config.apiVersion ?? 'v1.3'}/${path}`
   }
 

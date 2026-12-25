@@ -47,12 +47,12 @@ before, in memory and in a single process.
 | `FileDurability.open(path)` | `@botmesh/core` | Yes | No (a lock file refuses a second live process, and a second open in the same process until `close()`) |
 | `store.durability()` of a `SQLiteStore` (`SQLiteDurability`) | `@botmesh/sqlite-store` | Yes | Processes on one host sharing the file |
 | `RedisDurability({ client \| url \| cluster, prefix })` | `@botmesh/redis-store` | Yes (with Redis persistence on) | Yes, with sticky per-chat routing or `coordination` (see [Several replicas](#several-replicas)) |
-| `PostgresDurability({ pool \| connectionString, tablePrefix, logger })` | `@botmesh/postgres-store` | Yes | Yes, like Redis |
+| `PostgresDurability({ pool \| url, tablePrefix, logger })` | `@botmesh/postgres-store` | Yes | Yes, like Redis |
 | `eventsDurability({ journal })` | `@botmesh/events/durability` | With a `FileEventJournal` opened with `{ lock: true }` or a `SharedFileEventJournal` | With a `SharedFileEventJournal` (processes on one host; see [below](#an-botmesh-events-journal)) |
 
 SQLite keeps the journals in the `durable` table of the store's file, created
 with the rest of the schema. PostgreSQL creates one table, `{tablePrefix}durable`, idempotently on start.
-With `connectionString` it creates (and later ends) its own pool, and a connection the
+With `url` (or `connectionString`) it creates (and later ends) its own pool, and a connection the
 server drops while idle (restart, failover) is reported to `logger.error` and replaced on
 the next query. An injected `pool` is yours: give it a `pool.on('error', …)` listener,
 because node-postgres crashes the process when nobody listens.

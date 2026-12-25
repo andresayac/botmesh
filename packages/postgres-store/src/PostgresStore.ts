@@ -53,7 +53,7 @@ import { legacyMessageKey, messageKey } from '@botmesh/core/spi'
 import { PostgresUserData } from './userData.js'
 import { PostgresScheduleStore } from './schedules.js'
 import { jsonbSafeString, toJsonb } from './jsonb.js'
-import { createPgPool } from './driver.js'
+import { connectionUrl, createPgPool } from './driver.js'
 import { assertTablePrefix } from './prefix.js'
 
 /**
@@ -99,6 +99,8 @@ export interface PostgresStoreOptions {
    * PostgreSQL connection URL. Default: 'postgres://localhost:5432/botwa'.
    * Ignored when `pool` is given.
    */
+  url?: string
+  /** Same as `url`, under node-postgres' name for it. */
   connectionString?: string
   /**
    * Identifier prefix applied to every table name (e.g. 'mybot_' →
@@ -190,7 +192,7 @@ export class PostgresStore implements IStore {
     if (opts.purgeBatchSize != null && !(Number.isInteger(opts.purgeBatchSize) && opts.purgeBatchSize > 0)) {
       throw new RangeError(`PostgresStore: purgeBatchSize must be a positive integer, got ${opts.purgeBatchSize}`)
     }
-    this.connectionString = opts.connectionString ?? 'postgres://localhost:5432/botwa'
+    this.connectionString = connectionUrl('PostgresStore', opts)
     this.maxMessagesPerChat = opts.maxMessagesPerChat
     const prefix = opts.tablePrefix ?? ''
     assertTablePrefix('PostgresStore', prefix)

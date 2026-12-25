@@ -145,3 +145,16 @@ describe('PostgresDurableKv.stop()', () => {
     expect(error).toHaveBeenCalledWith(expect.objectContaining({ err: expect.any(Error) }), expect.stringMatching(/end pool/))
   })
 })
+
+describe('`url` and `connectionString` are one option', () => {
+  it.each([['PostgresStore', PostgresStore], ['PostgresDurability', PostgresDurability]] as const)('%s', async (_name, Class) => {
+    for (const opts of [{ url: 'postgres://db/a' }, { connectionString: 'postgres://db/a' }]) {
+      const backend = new Class(opts)
+      await backend.start()
+      expect(MockPool.all.at(-1)!.config).toEqual({ connectionString: 'postgres://db/a' })
+      await backend.stop()
+    }
+    await expect((async () => { await new Class({ url: 'postgres://a:S3CRET@a', connectionString: 'postgres://b' }).start() })())
+      .rejects.toThrow(/`url` and `connectionString` are the same option; set only `url`$/)
+  })
+})

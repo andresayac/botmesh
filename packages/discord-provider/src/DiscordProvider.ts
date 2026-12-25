@@ -204,13 +204,16 @@ export class DiscordProvider implements IProvider<unknown> {
       throw new TypeError("DiscordProvider: allowedMentions must be Discord's allowed_mentions object, e.g. { parse: ['users'] } (parse: 'users' | 'roles' | 'everyone'; users/roles: id arrays)")
     }
     this.allowedMentions = config.allowedMentions ? structuredClone(config.allowedMentions) : DEFAULT_ALLOWED_MENTIONS
+    if (config.baseUrl !== undefined && config.apiUrl !== undefined && config.baseUrl !== config.apiUrl) {
+      throw new TypeError('DiscordProvider: `baseUrl` and `apiUrl` are the same option; set only `baseUrl`')
+    }
     // `??` per field: an explicit `undefined` (an unset env var) keeps the default.
     this.config = {
       ...config,
       token,
       intents: config.intents ?? DEFAULT_INTENTS,
       gatewayUrl: config.gatewayUrl ?? 'wss://gateway.discord.gg',
-      apiUrl: config.apiUrl ?? 'https://discord.com/api',
+      apiUrl: config.baseUrl ?? config.apiUrl ?? 'https://discord.com/api',
       apiVersion: config.apiVersion ?? 'v10',
       reconnectDelayMs: config.reconnectDelayMs ?? 500,
     }

@@ -49,6 +49,14 @@ export interface PgPool {
   on(event: 'error', listener: (err: Error) => void): unknown
 }
 
+/** The connection URL of `opts`: `url`, or `connectionString` (the driver's own name for it). */
+export function connectionUrl(owner: string, opts: { url?: string; connectionString?: string }): string {
+  if (opts.url !== undefined && opts.connectionString !== undefined && opts.url !== opts.connectionString) {
+    throw new TypeError(`${owner}: \`url\` and \`connectionString\` are the same option; set only \`url\``)
+  }
+  return opts.url ?? opts.connectionString ?? 'postgres://localhost:5432/botwa'
+}
+
 /** A new node-postgres `Pool` for `connectionString` (loads the driver on first use). */
 export async function createPgPool(connectionString: string): Promise<PgPool> {
   const mod = await loadDriver<Partial<PgModule> & { default?: Partial<PgModule> }>('pg')

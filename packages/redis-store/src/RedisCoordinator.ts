@@ -56,6 +56,7 @@ import {
   type Coordinator,
   type CoordinatorEvents,
   type LeaseLossReason,
+  type LoggerLike,
 } from '@botmesh/core'
 import {
   type AcquireTurnOptions,
@@ -122,7 +123,7 @@ export interface RedisCoordinatorOptions {
    * failovers) of a coordinator-created client: an own client always has an `'error'`
    * listener, so a dropped connection is retried instead of crashing the process.
    */
-  logger?: { warn?: (obj: object, msg?: string) => void }
+  logger?: Partial<LoggerLike>
 }
 
 /** `confirmed`: performance.now() at which the last call that granted or renewed this lease was SENT. */

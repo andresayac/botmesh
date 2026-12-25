@@ -23,19 +23,21 @@
 import type { DurableKv, LoggerLike } from '@botmesh/core'
 import { KvDurability, type DurableKvEntry, type DurableKvIndex, type DurableTable } from '@botmesh/core/spi'
 import type { NativePostgresPool, PostgresPoolLike } from './PostgresStore.js'
-import { createPgPool } from './driver.js'
+import { connectionUrl, createPgPool } from './driver.js'
 import { assertTablePrefix } from './prefix.js'
 
 export interface PostgresDurabilityOptions {
   /** An existing pool (shared with `PostgresStore`, or a fake in tests). The backend never ends it. */
   pool?: PostgresPoolLike | NativePostgresPool
   /** Used to create a pool when `pool` is not given. Default `postgres://localhost:5432/botwa`. */
+  url?: string
+  /** Same as `url`, under node-postgres' name for it. */
   connectionString?: string
   /** Table-name prefix (plain SQL identifier prefix, at most 42 characters). Default `''` → table `durable`. */
   tablePrefix?: string
   /**
    * Receives the connection errors of idle clients of a pool this backend creates
-   * (`connectionString`, no `pool`), which the pool replaces on the next query, and a
+   * (`url`, no `pool`), which the pool replaces on the next query, and a
    * failure to end that pool on `stop()`.
    * An injected pool's 'error' events are the caller's to handle (node-postgres crashes
    * the process without a listener).
@@ -113,7 +115,7 @@ export class PostgresDurableKv implements DurableKv {
   }
 
   private async createOwnPool(): Promise<PostgresPoolLike> {
-    const pool = await createPgPool(this.opts.connectionString ?? 'postgres://localhost:5432/botwa')
+    const pool = await createPgPool(connectionUrl('PostgresDurability', this.opts))
     // pg emits 'error' on the pool when an IDLE client loses its connection (server
     // restart, failover, pg_terminate_backend). With no listener that is an uncaught
     // exception that took the whole bot down; the pool already discards the dead client.

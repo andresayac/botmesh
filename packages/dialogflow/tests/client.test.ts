@@ -99,6 +99,14 @@ describe('DialogflowClient — URLs', () => {
     )
   })
 
+  it('takes the API base URL as `baseUrl` or `apiBaseUrl`, not two different ones', () => {
+    const url = (over: object) => new DialogflowClient({ credentials, http: new FakeGoogle().http, ...over }).sessionUrl('s1')
+    expect(url({ baseUrl: 'https://p.test' })).toMatch(/^https:\/\/p\.test\/v2\//)
+    expect(url({ apiBaseUrl: 'https://p.test' })).toBe(url({ baseUrl: 'https://p.test' }))
+    expect(url({ baseUrl: 'https://p.test', cx: { agentId: 'a', location: 'global' } })).toMatch(/^https:\/\/p\.test\/v3\//)
+    expect(() => url({ baseUrl: 'https://a.test', apiBaseUrl: 'https://b.test' })).toThrow(TypeError)
+  })
+
   it('requires a project id and complete CX coordinates', () => {
     const { project_id: _p, ...noProject } = credentials
     expect(() => new DialogflowClient({ credentials: noProject })).toThrow(/projectId/)

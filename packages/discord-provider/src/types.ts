@@ -55,6 +55,8 @@ export interface DiscordProviderConfig {
   /** Gateway base URL. Default 'wss://gateway.discord.gg'. */
   gatewayUrl?: string | undefined
   /** REST base URL (without version). Default 'https://discord.com/api'. */
+  baseUrl?: string | undefined
+  /** Same as `baseUrl` (its name before it was shared by every channel). */
   apiUrl?: string | undefined
   /** REST API version. Default 'v10'. */
   apiVersion?: string | undefined

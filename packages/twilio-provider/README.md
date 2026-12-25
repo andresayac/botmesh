@@ -96,7 +96,7 @@ WhatsApp users identified by a business-scoped user ID (BSUID, e.g. `From=whatsa
 | `webhookPath` | — | Alternative to `webhookUrl`: rebuild the URL from `X-Forwarded-*`/`Host` (only behind your own proxy). |
 | `statusCallback` | — | Status callback URL sent with every message (delivery receipts). |
 | `allowUnsignedWebhooks` | `false` | Skip signature checks. Isolated local development only. |
-| `apiBaseUrl` / `messagingBaseUrl` | `https://api.twilio.com` / `https://messaging.twilio.com` | Endpoints (a proxy or a local simulator). |
+| `baseUrl` (or `apiBaseUrl`) / `messagingBaseUrl` | `https://api.twilio.com` / `https://messaging.twilio.com` | Endpoints (a proxy or a local simulator). |
 | `http` | `@botmesh/http` defaults | `secureFetch` options for every request (`timeoutMs`, `maxBytes`, ...). |
 | `selfId` | — | The bot's own id (a sender number). |
 | `logger` | pino, `error` level | Any `LoggerLike`. `debug: true` is deprecated: pass a logger. |
