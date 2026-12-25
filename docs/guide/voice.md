@@ -9,7 +9,7 @@ provider that delivers `voice` / `audio` messages.
 pnpm add @botmesh/voice
 ```
 
-- STT: OpenAI (`whisper-1`, `gpt-4o-transcribe`, `gpt-4o-mini-transcribe`, and
+- STT: OpenAI (`gpt-transcribe`, the older `whisper-1` and `gpt-4o-*-transcribe`, and
   compatible servers) and Deepgram (`nova-3`).
 - TTS: OpenAI (`gpt-4o-mini-tts`, `tts-1`, `tts-1-hd`) and ElevenLabs.
 - No SDKs: plain HTTPS through `secureFetch` from `@botmesh/http` (SSRF guard,
@@ -22,7 +22,7 @@ pnpm add @botmesh/voice
 `gpt-4o-mini-tts`, `tts-1` and `tts-1-hd` stop on **January 6, 2027**, with no
 replacement on the same endpoint: use ElevenLabs for TTS. `whisper-1`,
 `gpt-4o-transcribe` and `gpt-4o-mini-transcribe` stop on **February 26, 2027**:
-Deepgram works today, and support for `gpt-transcribe` is planned. The plugin
+use `gpt-transcribe` (the default) or Deepgram. The plugin
 logs a notice at startup when you use one of them. Compatible servers set
 through `baseUrl` are not affected.
 :::
@@ -184,7 +184,7 @@ bot.when(VOICE_NOTE, async (ctx) => {
 
 ```ts
 // STT
-{ provider: 'openai', apiKey, model: 'whisper-1', language, prompt, temperature, baseUrl, organization }
+{ provider: 'openai', apiKey, model: 'gpt-transcribe', language, prompt, keywords, temperature, baseUrl, organization }
 { provider: 'deepgram', apiKey, model: 'nova-3', language, smartFormat: true, query: { keyterm: 'BotMesh' }, baseUrl }
 
 // TTS
@@ -194,7 +194,7 @@ bot.when(VOICE_NOTE, async (ctx) => {
 
 | Adapter | Default model | API key fallback |
 |---|---|---|
-| OpenAI STT | `whisper-1` | `OPENAI_API_KEY` |
+| OpenAI STT | `gpt-transcribe` (`whisper-1` with another `baseUrl`) | `OPENAI_API_KEY` |
 | Deepgram STT | `nova-3` (detects the language when no hint is given) | `DEEPGRAM_API_KEY` |
 | OpenAI TTS | `gpt-4o-mini-tts`, voice `alloy`, format `opus` | `OPENAI_API_KEY` |
 | ElevenLabs TTS | `eleven_multilingual_v2`, format `mp3_44100_128` (needs a `voiceId`) | `ELEVENLABS_API_KEY` |

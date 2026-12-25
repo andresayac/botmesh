@@ -9,7 +9,7 @@ cualquier provider que entregue mensajes `voice` / `audio`.
 pnpm add @botmesh/voice
 ```
 
-- STT: OpenAI (`whisper-1`, `gpt-4o-transcribe`, `gpt-4o-mini-transcribe` y
+- STT: OpenAI (`gpt-transcribe`, los antiguos `whisper-1` y `gpt-4o-*-transcribe` y
   servidores compatibles) y Deepgram (`nova-3`).
 - TTS: OpenAI (`gpt-4o-mini-tts`, `tts-1`, `tts-1-hd`) y ElevenLabs.
 - Sin SDKs: HTTPS directo con `secureFetch` de `@botmesh/http` (anti-SSRF,
@@ -22,8 +22,8 @@ pnpm add @botmesh/voice
 `gpt-4o-mini-tts`, `tts-1` y `tts-1-hd` dejan de funcionar el **6 de enero de
 2027**, sin sustituto en el mismo endpoint: usa ElevenLabs para el TTS.
 `whisper-1`, `gpt-4o-transcribe` y `gpt-4o-mini-transcribe` dejan de funcionar
-el **26 de febrero de 2027**: Deepgram ya sirve hoy, y está previsto admitir
-`gpt-transcribe`. El plugin lo avisa en el log al arrancar si usas alguno. Los
+el **26 de febrero de 2027**: usa `gpt-transcribe` (el valor por defecto)
+o Deepgram. El plugin lo avisa en el log al arrancar si usas alguno. Los
 servidores compatibles configurados con `baseUrl` no se ven afectados.
 :::
 
@@ -189,7 +189,7 @@ bot.when(VOICE_NOTE, async (ctx) => {
 
 ```ts
 // STT
-{ provider: 'openai', apiKey, model: 'whisper-1', language, prompt, temperature, baseUrl, organization }
+{ provider: 'openai', apiKey, model: 'gpt-transcribe', language, prompt, keywords, temperature, baseUrl, organization }
 { provider: 'deepgram', apiKey, model: 'nova-3', language, smartFormat: true, query: { keyterm: 'BotMesh' }, baseUrl }
 
 // TTS
@@ -199,7 +199,7 @@ bot.when(VOICE_NOTE, async (ctx) => {
 
 | Adapter | Modelo por defecto | API key por defecto |
 |---|---|---|
-| OpenAI STT | `whisper-1` | `OPENAI_API_KEY` |
+| OpenAI STT | `gpt-transcribe` (`whisper-1` con otro `baseUrl`) | `OPENAI_API_KEY` |
 | Deepgram STT | `nova-3` (detecta el idioma si no hay pista) | `DEEPGRAM_API_KEY` |
 | OpenAI TTS | `gpt-4o-mini-tts`, voz `alloy`, formato `opus` | `OPENAI_API_KEY` |
 | ElevenLabs TTS | `eleven_multilingual_v2`, formato `mp3_44100_128` (necesita un `voiceId`) | `ELEVENLABS_API_KEY` |
