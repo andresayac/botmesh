@@ -7,8 +7,8 @@
 
 import { declaredSize } from './mediaDownload.js'
 import { normalizeMessageContent, toNumber, type WAMessage, type WAMessageKey, type proto } from '@whiskeysockets/baileys'
-import { type ChatInfo, type ChatKind, type InboundLocation, type InboundMessage, type MediaRef, type MessageType, type QuotedRef, type SenderInfo } from '@botmesh/core'
-import { toInboundLocation } from '@botmesh/core/spi'
+import { type ChatInfo, type ChatKind, type InboundContact, type InboundLocation, type InboundMessage, type MediaRef, type MessageType, type QuotedRef, type SenderInfo } from '@botmesh/core'
+import { toInboundContacts, toInboundLocation } from '@botmesh/core/spi'
 import { isPnUser, isLidUser, normalize } from './jid.js'
 import { canonicalKey, type IdentityStore } from './identity.js'
 
@@ -139,6 +139,7 @@ export function toInbound(message: WAMessage, identity: IdentityStore): InboundM
   let body = ''
   let type: MessageType = 'unknown'
   let location: InboundLocation | undefined
+  let contacts: InboundContact[] | undefined
   // Unwrap disappearing-mode, view-once and document-with-caption envelopes.
   const m: proto.IMessage = normalizeMessageContent(message.message) ?? {}
 
@@ -165,6 +166,8 @@ export function toInbound(message: WAMessage, identity: IdentityStore): InboundM
   else if (m.contactMessage || m.contactsArrayMessage) {
     type = 'contact'
     body = m.contactMessage?.displayName ?? m.contactsArrayMessage?.displayName ?? ''
+    const cards = m.contactMessage ? [m.contactMessage] : m.contactsArrayMessage?.contacts ?? []
+    contacts = toInboundContacts(cards.map((c) => ({ name: c.displayName, vcard: c.vcard, userIdOf: (waId) => `${waId}@s.whatsapp.net` })))
   }
   else if (m.pollCreationMessage || m.pollCreationMessageV2 || m.pollCreationMessageV3) {
     // V3 is the single-select poll, V2 the community-announcement one.
@@ -228,6 +231,7 @@ export function toInbound(message: WAMessage, identity: IdentityStore): InboundM
     quoted,
     media,
     ...(location ? { location } : {}),
+    ...(contacts ? { contacts } : {}),
     raw: message,
   }
 }

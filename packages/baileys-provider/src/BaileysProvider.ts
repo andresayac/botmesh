@@ -60,6 +60,7 @@ import {
 import type { BaileysAuthState, BaileysNativeMessage, BaileysSocket, PollStore } from './types.js'
 import { contextInfoOf, editedMessageOf, editProtocolKey, isSystemMessage, toInbound } from './toInbound.js'
 import { parseBaileysMediaRef, serializeBaileysMediaRef } from './mediaRef.js'
+import { isRevoke, statusOfReceipt, statusOfUpdate } from './receipts.js'
 import { toCallEvent } from './toCallEvent.js'
 import { toOutbound } from './toOutbound.js'
 import type { RemoteMediaConfig } from './MediaProcessor.js'
@@ -119,6 +120,13 @@ export interface BaileysProviderConfig {
    * sends the edit; any other edit is dropped.
    */
   editedMessages?: 'deliver' | 'ignore'
+  /**
+   * Delivery and read receipts of the bot's messages (`bot.on('status')`, and `status` of the
+   * stored message). `'direct'` (default) reports 1:1 chats; `'all'` adds one event per member
+   * and message in groups, which in a big group is a lot; `'off'` reports neither. A send
+   * WhatsApp refuses after accepting it is always reported, as `failed`.
+   */
+  receipts?: 'off' | 'direct' | 'all'
   /**
    * Messages people sent while the bot was disconnected, which WhatsApp hands over on
    * reconnect. `'deliver'` (default) processes them like any other message if they are at most
@@ -244,6 +252,9 @@ export function mapSendError(err: unknown, chatId: ChatId): ProviderError {
   return wrapped
 }
 
+const GROUP_ADMINS_TTL_MS = 60_000
+const MAX_GROUP_ADMINS = 500
+
 /** How old a message received while disconnected may be with `offlineMessages: 'deliver'`. */
 const OFFLINE_MAX_AGE_MS = 24 * 60 * 60_000
 
@@ -283,6 +294,8 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
   private pairingCodeRequested = false
   private lidCache = new Map<string, string>()
   private msgCache = new Map<string, WAMessage>()
+  /** Admins of the groups where a deletion had to be checked ({@link adminsOf}). */
+  private groupAdmins = new Map<string, { at: number; jids: Promise<string[]> }>()
   /** Polls seen by this process (sent or received), so their votes can be decrypted. */
   private polls = new PollTracker(POLL_CACHE_MAX)
   /** One pending {@link PollStore} read per poll id, shared by concurrent votes. */
@@ -317,6 +330,9 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
     this.reconnectPolicy = resolveReconnectPolicy(config.reconnect)
     if (config.editedMessages !== undefined && config.editedMessages !== 'deliver' && config.editedMessages !== 'ignore') {
       throw new TypeError(`BaileysProvider: editedMessages must be 'deliver' or 'ignore', got ${JSON.stringify(config.editedMessages)}`)
+    }
+    if (config.receipts !== undefined && !['off', 'direct', 'all'].includes(config.receipts)) {
+      throw new TypeError(`BaileysProvider: receipts must be 'off', 'direct' or 'all', got ${JSON.stringify(config.receipts)}`)
     }
     const offline = config.offlineMessages ?? 'deliver'
     if (offline !== 'deliver' && offline !== 'drop' && (typeof offline !== 'object' || offline === null)) {
@@ -623,6 +639,8 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
     // Baileys 7 never fills `messages.update[].update.pollUpdates` (its vote
     // decryption is commented out); votes are decrypted from the upsert instead.
     if (e['messages.reaction']) await step('messages.reaction', () => this.onReactions(e['messages.reaction']!))
+    if (e['messages.update']) await step('messages.update', () => this.onMessagesUpdate(e['messages.update']!))
+    if (e['message-receipt.update']) await step('message-receipt.update', () => this.onGroupReceipts(e['message-receipt.update']!))
     if (e['call']) await step('call', () => this.onCalls(e['call']!))
     if (e['group-participants.update']) await step('group-participants.update', () => this.onGroupParticipants(e['group-participants.update']!))
     if (e['presence.update']) await step('presence.update', () => this.onPresence(e['presence.update']!))
@@ -871,6 +889,77 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
         },
       })
     }
+  }
+
+  /** Receipts of the bot's 1:1 messages, sends WhatsApp refused, and deletions for everyone. */
+  private async onMessagesUpdate(updates: BaileysEventMap['messages.update']): Promise<void> {
+    for (const { key, update } of updates) {
+      const id = key.id
+      if (!id || !this.acceptsChat((key as IdentityKey).remoteJidAlt ?? key.remoteJid ?? '')) continue
+      if (isRevoke(update)) {
+        await this.onRevoke(key, id)
+        continue
+      }
+      const reported = key.fromMe ? statusOfUpdate(update) : undefined
+      if (!reported || (this.config.receipts === 'off' && reported.status !== 'failed')) continue
+      await this.seedIdentity(key)
+      const { chatId, isGroup } = canonicalKey(key, this.identity)
+      this.fan({ kind: 'status', status: { ref: { id, chatId, native: key }, ...reported, ...(isGroup ? {} : { recipient: chatId }) } })
+    }
+  }
+
+  /** Per-member receipts of the bot's group messages (`receipts: 'all'`). */
+  private async onGroupReceipts(receipts: BaileysEventMap['message-receipt.update']): Promise<void> {
+    if (this.config.receipts !== 'all') return
+    for (const { key, receipt } of receipts) {
+      const reported = key.id && key.fromMe && this.acceptsChat(key.remoteJid ?? '') ? statusOfReceipt(receipt) : undefined
+      if (!reported) continue
+      const chatId = await this.canonicalId(key.remoteJid)
+      const recipient = await this.canonicalId(receipt.userJid)
+      this.fan({ kind: 'status', status: { ref: { id: key.id!, chatId, native: key }, ...reported, ...(recipient ? { recipient } : {}) } })
+    }
+  }
+
+  /**
+   * A message deleted for everyone. `key` names the deleted message by id, with the chat and the
+   * participant of whoever deleted it. WhatsApp leaves it to clients to check they may: core
+   * accepts the author, and this provider vouches for group admins.
+   */
+  private async onRevoke(key: WAMessageKey, id: string): Promise<void> {
+    await this.seedIdentity(key)
+    const { chatId, senderId, isGroup, rawParticipant } = canonicalKey(key, this.identity)
+    const ref = { id, chatId, native: key }
+    if (key.fromMe) {
+      this.fan({ kind: 'message-deleted', deletion: { ref, timestamp: Date.now() } })
+      return
+    }
+    const revoker = this.jidCandidates(rawParticipant, (key as IdentityKey).participantAlt, senderId)
+    const byAdmin = isGroup && !this.overlaps(this.cachedAuthor(key, id), revoker) && (await this.adminsOf(chatId)).some((jid) => revoker.includes(jid))
+    this.fan({ kind: 'message-deleted', deletion: { ref, deletedBy: senderId, ...(byAdmin ? { byAdmin } : {}), timestamp: Date.now() } })
+  }
+
+  /** JID forms of who wrote a group message this process has seen (empty when it has not). */
+  private cachedAuthor(key: WAMessageKey, id: string): string[] {
+    const cached = this.msgCache.get(`${normalize(key.remoteJid ?? '')}:${id}`)
+    if (!cached?.key) return []
+    if (cached.key.fromMe) return this.self().jids
+    return this.jidCandidates(cached.key.participant, (cached.key as IdentityKey).participantAlt, cached.participant)
+  }
+
+  /** JID forms of a group's admins, asked at most once a minute per group; empty when WhatsApp does not answer. */
+  private async adminsOf(groupId: string): Promise<string[]> {
+    const known = this.groupAdmins.get(groupId)
+    if (known && Date.now() - known.at < GROUP_ADMINS_TTL_MS) return known.jids
+    const jids = Promise.resolve(this.sock?.groupMetadata(groupId)).then(
+      (meta) => (meta?.participants ?? []).filter((p) => p.admin).flatMap((p) => this.jidCandidates(p.id, p.phoneNumber, p.lid)),
+      (err: unknown) => {
+        this.logger.debug({ err }, 'could not read the admins of a group to check a deletion')
+        return []
+      },
+    )
+    if (this.groupAdmins.size >= MAX_GROUP_ADMINS) this.groupAdmins.clear()
+    this.groupAdmins.set(groupId, { at: Date.now(), jids })
+    return jids
   }
 
   private async onCalls(calls: BaileysEventMap['call']): Promise<void> {
