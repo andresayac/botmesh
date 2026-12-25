@@ -135,6 +135,12 @@ export interface DurableEngineDeps {
   split?(chatId: string, content: OutboundContent): string[] | undefined
 }
 
+/** The provider's wait for an event (see `core/bot/acceptance.ts`). */
+export interface InboundAcceptance {
+  accept(): void
+  refuse(reason: 'stopped' | 'failed', cause?: unknown): void
+}
+
 /** A send prepared by {@link DurableEngine.prepareSend}. */
 export interface DurableSend {
   /** The idempotency key (final once {@link prior} resolved: a diverged replay gets a new one). */
@@ -406,9 +412,10 @@ export class DurableEngine implements DurabilityControl {
   /**
    * Live path for one admitted message/interaction. Resolves `false` when the event must
    * be forgotten by the in-memory deduper (journal unavailable, or the bot stopped before
-   * running it), `true` otherwise. Rejects with the pipeline's error.
+   * running it), `true` otherwise. Rejects with the pipeline's error. `acceptance` is settled
+   * as soon as the event is journaled (or refused by the journal), before it runs.
    */
-  async admit(event: InboundEvent, handle: () => Promise<boolean>): Promise<boolean> {
+  async admit(event: InboundEvent, handle: () => Promise<boolean>, acceptance?: InboundAcceptance): Promise<boolean> {
     const payload = encodeInboundWithMedia(event, this.deps.media, this.deps.logger)
     if (!this.running || payload === undefined) return (await handle()) !== false
     const chatId = event.kind === 'message' ? event.message.chatId : event.kind === 'interaction' ? event.interaction.chatId : ''
@@ -443,9 +450,35 @@ export class DurableEngine implements DurabilityControl {
       this.deps.reportError(error)
       if (this.failOpen) return (await slot.run(handle)) !== false
       slot.cancel()
+      acceptance?.refuse('failed', error)
       return false
     }
+    acceptance?.accept()
     return this.process(record, handle, false, slot)
+  }
+
+  /** The journal takes records (from `resume()` until the transport stopped). */
+  get isOpen(): boolean { return this.running }
+
+  /**
+   * Journal an event that arrives while the bot stops, without running it: the next start
+   * (or another replica) processes it. `false` when it cannot be journaled as JSON.
+   */
+  async keep(event: InboundEvent): Promise<boolean> {
+    const payload = encodeInboundWithMedia(event, this.deps.media, this.deps.logger)
+    if (payload === undefined) return false
+    const chatId = event.kind === 'message' ? event.message.chatId : event.kind === 'interaction' ? event.interaction.chatId : ''
+    const { id, idempotencyKey } = this.recordId(event)
+    const now = this.now()
+    const kept = await this.inbox.append({
+      id, ...(idempotencyKey ? { idempotencyKey } : {}),
+      partitionKey: this.partitionOf(chatId),
+      kind: event.kind === 'interaction' ? 'interaction' : 'message',
+      payload,
+      receivedAt: now,
+    }, now)
+    if (kept.status === 'appended') this.counters.inboundJournaled++
+    return true
   }
 
   /** Reserve the next turn of `partitionKey`'s queue; it waits until `run` or `cancel` is called. */

@@ -44,6 +44,10 @@ export interface LifecycleState {
   sendsOpen: boolean
   /** Inbound events are processed (false before `start()` and from the first line of `stop()`). */
   acceptingInbound: boolean
+  /** Set while `start()` runs: resolves `true` once inbound is accepted, `false` when it failed. */
+  starting?: Promise<boolean>
+  /** `stop({ drain: true })` is waiting: messages already queued still get their turn. */
+  draining: boolean
   /**
    * Paced replies may still go out once their wait ends. Opened by `start()`, closed by
    * `stop()` after the optional drain — a reply waiting on its typing indicator past that
@@ -70,6 +74,7 @@ export function createLifecycleState(): LifecycleState {
     isStarted: false,
     sendsOpen: false,
     acceptingInbound: false,
+    draining: false,
     pacedSendsOpen: false,
     connState: 'closed',
     connReported: false,

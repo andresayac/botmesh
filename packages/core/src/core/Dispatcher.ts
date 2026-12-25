@@ -54,7 +54,7 @@ export interface DispatcherDeps {
    */
   firstContact?: (ctx: DispatchContext) => Promise<boolean>
   /**
-   * Checked when a queued job's turn comes: `false` (the bot stopped meanwhile) drops the
+   * Checked when a queued job's turn comes (still open during a drain): `false` drops the
    * message or event without running anything. Omitted → always open.
    */
   isOpen?: () => boolean

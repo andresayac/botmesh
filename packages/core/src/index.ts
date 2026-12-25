@@ -39,6 +39,7 @@ export type {
   SubjectDataExport,
   SubjectDeletionResult,
   StopOptions,
+  BotStoppingEvent,
   ConversationTarget,
 } from './core/Bot.js'
 
@@ -311,6 +312,8 @@ export type { JsonValue } from './core/json.js'
 export type { BroadcastOptions, BroadcastFailure, BroadcastProgress } from './ops/broadcast.js'
 export type { TriggerOptions, TriggerResult, TriggerSkipReason, TriggerRaw } from './ops/trigger.js'
 export type { BotMetricsSnapshot, ConversationCounters, ConversationStartedEvent, ConversationEndedEvent } from './ops/metrics.js'
+export { stopOnSignals } from './ops/signals.js'
+export type { StopOnSignalsOptions } from './ops/signals.js'
 export { toPrometheus, PROMETHEUS_CONTENT_TYPE } from './ops/prometheus.js'
 export type { PrometheusOptions } from './ops/prometheus.js'
 

@@ -23,7 +23,7 @@ const MAIN_VALUES = [
   'SendDeferredError', 'TRACE_ATTR', 'TimeoutError', 'UnsupportedContentError', 'UserDataError', 'VIDEO', 'VOICE_NOTE',
   'WELCOME', 'addKeyword', 'defineBot', 'definePlugin', 'describeFlows', 'describeTrigger', 'flow', 'isBotFactory',
   'isCompiledFlow', 'isFlowMediaKind', 'isMainModule', 'isPlugin', 'isTypeTrigger', 'isWelcomeTrigger', 'lintFlows',
-  'loadMediaOf', 'parseDuration', 'slashCommandsPlugin', 'splitMessage', 'streamText', 'toPrometheus', 'typeTrigger',
+  'loadMediaOf', 'parseDuration', 'slashCommandsPlugin', 'splitMessage', 'stopOnSignals', 'streamText', 'toPrometheus', 'typeTrigger',
   'userOf', 'validateConfig',
 ] as const
 
@@ -83,8 +83,9 @@ describe('@botmesh/core entry layout', () => {
       expect((internal as Record<string, unknown>)[name], name).toBeUndefined()
     }
     // New in /spi (never on the main entry): the row check a backend runs when restoring a KV snapshot,
+    // the provider side of inbound acceptance, the interrupted-work marker,
     // and the flow-interpreter hooks (also kept in /internal) that @botmesh/flow-schema runs nested steps with.
-    expect(keysOf(spi)).toEqual([...MOVED_TO_SPI, 'assertKvMutation', 'pauseControls', 'runFormStep'].sort())
+    expect(keysOf(spi)).toEqual([...MOVED_TO_SPI, 'assertKvMutation', 'InboundFeed', 'InboundNotAcceptedError', 'ingestStatus', 'markInboundInterrupted', 'pauseControls', 'runFormStep'].sort())
     expect(spi.pauseControls).toBe(internal.pauseControls)
     expect(spi.runFormStep).toBe(internal.runFormStep)
   })

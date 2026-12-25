@@ -359,8 +359,15 @@ export interface PollVote {
  * ad-hoc string-keyed emitter (`rawMessage`, `messageUpdate`, `reaction`, ...).
  */
 /**
- * Listener passed to {@link IProvider.onEvent}: receives every normalized inbound
- * event. May be async; providers do not await it unless they document so.
+ * Listener passed to {@link IProvider.onEvent}: receives every normalized inbound event.
+ *
+ * ACCEPTANCE: a returned promise settles when the event was accepted, never when its handlers
+ * finish. The bot returns one for messages and interactions: it resolves once the event is
+ * journaled (with durability) or stored and queued, and rejects with `InboundNotAcceptedError`
+ * (`@botmesh/core/spi`) when the bot is not running or could not record it. A provider waits
+ * for it before confirming the delivery to its platform (a webhook answers 503 on a refusal, a
+ * poller keeps its offset), so the platform delivers it again. `InboundFeed` and
+ * `ingestStatus` of `@botmesh/core/spi` implement this.
  *
  * @category Provider
  */
@@ -843,8 +850,9 @@ export interface IProvider<TRaw = unknown> {
    * webhook, Discord interaction endpoint). The host HTTP server calls this with
    * the raw body (and, optionally, the request headers for signature checks); the
    * provider normalizes and emits via onEvent. May return a value the host can
-   * use as the HTTP status (e.g. 200 accepted / 403 bad signature). Socket-first
-   * providers (Baileys, Discord gateway) omit it.
+   * use as the HTTP status, or a promise of it: 200 once the bot accepted the events
+   * (see {@link InboundListener}), 403 bad signature, 503 when the platform must deliver
+   * again. Always `await` it. Socket-first providers (Baileys, Discord gateway) omit it.
    */
   ingest?(rawEvent: unknown, headers?: Record<string, string | string[] | undefined>): unknown
 

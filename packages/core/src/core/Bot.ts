@@ -130,10 +130,11 @@ export interface BotEvents {
   started: void
   /**
    * Emitted once per `stop()` of a running bot, right after inbound is closed and BEFORE the
-   * drain and the transport stop: cancel long work here (model calls, downloads) while the
-   * transport can still deliver what is in flight. A throwing listener is reported on `'error'`.
+   * drain and the transport stop. Cancel long work here (model calls, downloads): at once, or,
+   * when `drain` is true, once `signal` aborts, so the replies being prepared still go out.
+   * A throwing listener is reported on `'error'`.
    */
-  stopping: void
+  stopping: BotStoppingEvent
   /** Emitted once `stop()` finishes. */
   stopped: void
   /** Emitted by the Dispatcher for an unrecognized `/xyz` command. */
@@ -182,6 +183,18 @@ export interface BotEvents {
 }
 
 /**
+ * Payload of the `'stopping'` event.
+ *
+ * @category Bot
+ */
+export interface BotStoppingEvent {
+  /** The bot is waiting for the work in progress (`stop({ drain: true })`). */
+  drain: boolean
+  /** Aborts when the drain ends (finished or timed out); without a drain, right after this event. */
+  signal: AbortSignal
+}
+
+/**
  * Listener arguments of a {@link BotEvents} entry (none for `void` events).
  *
  * @category Bot
@@ -194,7 +207,10 @@ export type BotEventArgs<K extends keyof BotEvents> = BotEvents[K] extends void 
  * @category Bot
  */
 export interface StopOptions {
-  /** Wait for in-flight sends to complete before stopping (default `false`). */
+  /**
+   * Finish what the bot already accepted before stopping (default `false`): handlers preparing
+   * their reply, messages queued behind them, conversation steps running and sends in flight.
+   */
   drain?: boolean
   /** Max time to wait for the drain before forcing the stop: a duration (`'5s'`) or ms. Default `10000`. */
   timeout?: string | number
@@ -381,7 +397,8 @@ export class Bot extends EventEmitter {
 
   /**
    * Stop the bot. By default aborts conversations and tears down immediately.
-   * @param opts.drain - Wait for in-flight sends to complete before stopping (default false).
+   * @param opts.drain - Finish the messages already accepted (handlers running, queued messages,
+   *   conversation steps, sends in flight) before stopping (default false).
    * @param opts.timeout - Max time to wait for drain before forcing stop: a duration
    *   (`'5s'`, same grammar as every other duration option) or ms (default 10000).
    */

@@ -294,8 +294,8 @@ export function composeBot(host: ComposeHost, inputConfig: BotConfig, fields: Co
     runtime: k.runtime,
     commandPrefix: config.commandPrefix,
     firstContact: (ctx) => k.welcome.isFirstContact(ctx),
-    // A message queued before stop() is dropped when its turn comes after it.
-    isOpen: () => k.state.acceptingInbound,
+    // A message queued before stop() is dropped when its turn comes after it (a drain runs it).
+    isOpen: () => k.state.acceptingInbound || k.state.draining,
     turns: k.coordination?.turns,
     ...(k.tracing ? { tracing: k.tracing } : {}),
     logger: logger.child({ module: 'dispatcher' }),
@@ -370,7 +370,7 @@ export function composeBot(host: ComposeHost, inputConfig: BotConfig, fields: Co
   return {
     kernel,
     ready,
-    lifecycle: new Lifecycle(kernel, defaultLifecycleSteps(kernel)),
+    lifecycle: new Lifecycle(kernel, defaultLifecycleSteps(kernel), () => inbound.started()),
     outbound,
     routes: new RouteRegistrar(kernel),
     plugins: new PluginHost(kernel),
