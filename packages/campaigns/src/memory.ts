@@ -8,7 +8,7 @@
 import { randomUUID } from 'node:crypto'
 import { assertTenantId } from '@botmesh/tenant-kv'
 import type { CampaignStore } from './store.js'
-import { UnknownDeliveryError, type Delivery, type ReserveInput, type ReservationOutcome, type SettleOutcome } from './types.js'
+import { UnknownDeliveryError, type Delivery, type RecipientRecord, type ReserveInput, type ReservationOutcome, type SettleOutcome } from './types.js'
 
 export const DEFAULT_RESERVATION_TTL_MS = 15 * 60 * 1000
 /** Settled deliveries tracked per recipient (the oldest are forgotten). */
@@ -132,6 +132,15 @@ export function applySettle(state: RecipientState, deliveryId: string, outcome: 
   return deliveryOf(state, deliveryId)
 }
 
+/** The exportable view of a state document. */
+export function recordOf(state: RecipientState): RecipientRecord {
+  return {
+    campaignId: state.campaignId,
+    sent: state.sent,
+    deliveries: Object.values(state.deliveries).map((d) => ({ ...d })).sort((a, b) => a.at - b.at),
+  }
+}
+
 const stateKey = (tenantId: string, campaignId: string, recipientId: string): string =>
   `${tenantId}\u0000${campaignId}\u0000${recipientId}`
 
@@ -165,5 +174,33 @@ export class MemoryCampaignStore implements CampaignStore {
     assertTenantId(campaignId, 'campaignId')
     assertTenantId(recipientId, 'recipientId')
     return this.states.get(stateKey(tenantId, campaignId, recipientId))?.sent ?? 0
+  }
+
+  private of(tenantId: string, match: (state: RecipientState) => boolean): Array<[string, RecipientState]> {
+    assertTenantId(tenantId)
+    return [...this.states].filter(([, state]) => state.tenantId === tenantId && match(state))
+  }
+
+  async campaigns(tenantId: string): Promise<string[]> {
+    return [...new Set(this.of(tenantId, () => true).map(([, state]) => state.campaignId))]
+  }
+
+  async exportRecipient(tenantId: string, recipientId: string): Promise<RecipientRecord[]> {
+    assertTenantId(recipientId, 'recipientId')
+    return this.of(tenantId, (state) => state.recipientId === recipientId).map(([, state]) => recordOf(state))
+  }
+
+  async eraseRecipient(tenantId: string, recipientId: string): Promise<number> {
+    assertTenantId(recipientId, 'recipientId')
+    const found = this.of(tenantId, (state) => state.recipientId === recipientId)
+    for (const [key] of found) this.states.delete(key)
+    return found.length
+  }
+
+  async deleteCampaign(tenantId: string, campaignId: string): Promise<boolean> {
+    assertTenantId(campaignId, 'campaignId')
+    const found = this.of(tenantId, (state) => state.campaignId === campaignId)
+    for (const [key] of found) this.states.delete(key)
+    return found.length > 0
   }
 }

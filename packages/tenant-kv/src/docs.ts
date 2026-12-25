@@ -69,6 +69,11 @@ export interface DocListOptions {
   limit?: number
   /** Only ids whose score is `<= max` (default +∞). */
   max?: number
+  /**
+   * An unreadable document: reject the whole listing (default), or skip it and report it here.
+   * `ids()` never reads the documents, so it always includes them.
+   */
+  onCorrupt?: (error: CorruptDocumentError) => void
 }
 
 const TABLE_PREFIX = 'product'
@@ -189,20 +194,30 @@ export class DocTable<T> {
    * document deleted between the index read and its fetch is skipped.
    */
   async list(options: DocListOptions = {}): Promise<T[]> {
+    const docs: T[] = []
+    for (const id of await this.ids(options)) {
+      const entry = await this.kv.get(this.table, id)
+      if (!entry) continue
+      try {
+        docs.push(this.decode(id, entry.value))
+      } catch (error) {
+        if (!options.onCorrupt || !(error instanceof CorruptDocumentError)) throw error
+        options.onCorrupt(error)
+      }
+    }
+    return docs
+  }
+
+  /** The ids {@link list} would read, without reading the documents: an unreadable one is included. */
+  async ids(options: Omit<DocListOptions, 'onCorrupt'> = {}): Promise<string[]> {
     const index = options.index === 'active' ? 'done' : 'due'
     const limit = options.limit ?? DEFAULT_LIMIT
     if (!(Number.isInteger(limit) || limit === Number.POSITIVE_INFINITY) || limit < 0) {
-      throw new RangeError('list(): limit must be a non-negative integer')
+      throw new RangeError('limit must be a non-negative integer')
     }
     if (limit === 0) return []
     // Real backends (SQL LIMIT, Redis ZRANGE … LIMIT) only take integers: "no limit" is the largest safe one.
-    const ids = await this.kv.range(this.table, index, options.max ?? Number.POSITIVE_INFINITY, Number.isFinite(limit) ? limit : Number.MAX_SAFE_INTEGER)
-    const docs: T[] = []
-    for (const id of ids) {
-      const entry = await this.kv.get(this.table, id)
-      if (entry) docs.push(this.decode(id, entry.value))
-    }
-    return docs
+    return this.kv.range(this.table, index, options.max ?? Number.POSITIVE_INFINITY, Number.isFinite(limit) ? limit : Number.MAX_SAFE_INTEGER)
   }
 }
 

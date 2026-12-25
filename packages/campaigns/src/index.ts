@@ -43,6 +43,7 @@ export type {
   Campaign,
   CampaignRecipient,
   Delivery,
+  RecipientRecord,
   ReservationOutcome,
   ReserveInput,
   SettleOutcome,
