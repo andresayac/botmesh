@@ -146,7 +146,7 @@ const store = new RedisStore({ client: cluster, prefix: 'mybot' }) // store.layo
 ```
 
 - Every script declares all its keys, and they share one hash slot. Listings read bucket indexes, never `KEYS`/`SCAN`. `TRYAGAIN`/`CLUSTERDOWN` and unfollowed redirects are retried with backoff.
-- **Migrating existing data** (offline): `migrateToClusterLayout({ source, target?, prefix, dryRun?, deleteSource? })` copies a legacy keyspace into the cluster layout (resumable, TTLs kept, fencing tokens only grow). `inspectKeyspace({ client, prefix })` counts keys per layout. Roll back with `direction: 'cluster-to-legacy'`.
+- **Migrating existing data** (offline): `migrateToClusterLayout({ source, target?, prefix, dryRun?, deleteSource?, copy? })` copies a legacy keyspace into the cluster layout (resumable, TTLs kept, fencing tokens only grow). Delete the old keys later with `deleteSource: true, copy: false`. `inspectKeyspace({ client, prefix })` counts keys per layout. Roll back with `direction: 'cluster-to-legacy'`.
 - A cluster-layout store on a single node refuses to start over legacy data unless `allowLegacyData: true`; switch every replica at once.
 - Key-builder internals are in `@botmesh/redis-store/internal`, with **no semver guarantee** (for tooling that inspects a keyspace).
 

@@ -29,8 +29,10 @@
  * pass are carried back (see {@link MigrateKeyspaceOptions.mirror}). Its source may be a
  * single node or a Redis Cluster client; its target is a single node.
  *
- * The source is never modified unless `deleteSource` (a separate, explicit pass), except
- * the layout marker, which a complete rollback removes.
+ * The source is never modified unless `deleteSource`, except the layout marker, which a
+ * complete rollback removes. Deleting the source later, once the bots have used the target, is
+ * a separate pass that must not copy (`copy: false`): copying again would bring back the
+ * records deleted since.
  */
 import { type StoredMessage } from '@botmesh/core'
 import { legacyMessageKey, messageKey } from '@botmesh/core/spi'
@@ -88,8 +90,17 @@ export interface MigrateKeyspaceOptions {
    * deleted since would come back. Pass `false` for a copy-only rollback.
    */
   mirror?: boolean
-  /** After copying, delete the source keys whose names changed (default false). */
+  /** Delete the source keys whose names changed (default false), after copying them unless `copy: false`. */
   deleteSource?: boolean
+  /**
+   * `false`: copy nothing, only delete the source keys (needs `deleteSource`). It is the
+   * clean-up pass once the data has moved, and it also finishes a deletion that was cut short.
+   * It refuses to run before a complete pass of the same direction.
+   *
+   * Default `true`. `deleteSource` on a target already in use needs this option spelled out,
+   * because copying again brings back every record deleted from the target since.
+   */
+  copy?: boolean
   /** Run although a coordinator heartbeat or a pending ticket shows a live fleet (default false). */
   allowLive?: boolean
   /** Commands in flight at once (default 16). */
@@ -220,7 +231,10 @@ export async function migrateToClusterLayout(opts: MigrateKeyspaceOptions): Prom
   const targetPrefix = opts.targetPrefix ?? prefix
   assertLayoutPrefix(prefix, fromLayout, 'migrateToClusterLayout (prefix)')
   assertLayoutPrefix(targetPrefix, toLayout, 'migrateToClusterLayout (targetPrefix)')
-  const mirror = opts.mirror ?? direction === 'cluster-to-legacy'
+  const copy = opts.copy ?? true
+  if (!copy && !opts.deleteSource) throw new RangeError('migrateToClusterLayout: copy: false only makes sense with deleteSource: true')
+  if (!copy && (opts.mirror || opts.overwrite)) throw new RangeError('migrateToClusterLayout: mirror and overwrite do not apply to copy: false')
+  const mirror = opts.mirror ?? (copy && direction === 'cluster-to-legacy')
   if (mirror && direction !== 'cluster-to-legacy') throw new RangeError("migrateToClusterLayout: mirror is only supported by the rollback (direction 'cluster-to-legacy')")
   if (mirror && opts.overwrite === false) throw new RangeError('migrateToClusterLayout: mirror replaces target records (overwrite: false needs mirror: false)')
   // A cluster client is adapted: EVAL routed by its first key, TRYAGAIN/CLUSTERDOWN retried.
@@ -229,6 +243,8 @@ export async function migrateToClusterLayout(opts: MigrateKeyspaceOptions): Prom
   const target = isRedisClusterClient(rawTarget) ? withClusterRetry(rawTarget) : rawTarget
   const sameKeyspace = (opts.target === undefined || opts.target === opts.source) && targetPrefix === prefix
   const dryRun = opts.dryRun === true
+  /** Walk the source without writing: a dry run, or a pass that only deletes. */
+  const noWrites = dryRun || !copy
   const overwrite = opts.overwrite ?? mirror
   const limit = Math.max(1, Math.floor(opts.concurrency ?? 16))
   const include = new Set(opts.include ?? ALL_NAMESPACES)
@@ -260,6 +276,25 @@ export async function migrateToClusterLayout(opts: MigrateKeyspaceOptions): Prom
   const to = { store: storeKeys(targetPrefix, toLayout), sched: scheduleKeys(targetPrefix, toLayout), ud: userDataKeys(targetPrefix, toLayout), co: coordKeys(targetPrefix, toLayout) }
   const toCluster = toLayout === 'cluster'
 
+  // --- is this pass safe? ------------------------------------------------------
+  if (toCluster) {
+    const inUse = str(await target.get(to.store.meta())) !== null
+    if (!copy && !inUse) {
+      throw new Error(`migrateToClusterLayout: prefix "${targetPrefix}" was never fully migrated (no layout marker on the target); copy the data before deleting the source`)
+    }
+    if (opts.deleteSource && opts.copy === undefined && inUse) {
+      throw new Error(`migrateToClusterLayout: prefix "${targetPrefix}" already uses the cluster layout: pass copy: false to only delete the legacy keys, or copy: true to copy them again (records deleted since would come back)`)
+    }
+  } else {
+    const inUse = str(await source.get(from.store.meta())) !== null
+    if (!copy && inUse) {
+      throw new Error(`migrateToClusterLayout: prefix "${p}" still uses the cluster layout; roll it back before deleting its keys`)
+    }
+    if (mirror && !inUse) {
+      throw new Error(`migrateToClusterLayout: prefix "${p}" has no cluster layout to mirror (wrong prefix, or already rolled back): mirroring it would delete the legacy data. To delete leftover cluster-layout keys pass copy: false with deleteSource: true; for a copy-only rollback pass mirror: false`)
+    }
+  }
+
   /** Mirror: the target keys this run copied (or found up to date), per namespace; every other one is stale. */
   const keep = Object.fromEntries(ALL_NAMESPACES.map((n) => [n, new Set<string>()])) as Record<KeyspaceNamespace, Set<string>>
 
@@ -268,7 +303,7 @@ export async function migrateToClusterLayout(opts: MigrateKeyspaceOptions): Prom
     if (pttl === -2) return // vanished meanwhile
     keep[ns].add(key)
     const px = pttl > 0 ? pttl : undefined
-    if (dryRun) {
+    if (noWrites) {
       report.copied[ns]++
       return
     }
@@ -307,7 +342,7 @@ export async function migrateToClusterLayout(opts: MigrateKeyspaceOptions): Prom
         report.skippedExisting.schedules++
         return
       }
-      if (dryRun) {
+      if (noWrites) {
         report.copied.schedules++
         return
       }
@@ -343,7 +378,7 @@ export async function migrateToClusterLayout(opts: MigrateKeyspaceOptions): Prom
     await pool(keys, limit, async (key) => {
       if (stale) {
         if (await stale(key)) report.pruned[ns]++
-      } else if (dryRun) {
+      } else if (noWrites) {
         report.pruned[ns]++
       } else {
         const n = Number(await target.del(key)) // read before adding: concurrent workers
@@ -363,7 +398,7 @@ export async function migrateToClusterLayout(opts: MigrateKeyspaceOptions): Prom
       return false // not a schedule record: left alone
     }
     if (rec.deleted === true) return false
-    if (dryRun) return true
+    if (noWrites) return true
     const marker = JSON.stringify({ id: rec.id, deleted: true, fencingToken: fencingTokenOf(raw) })
     return Number(await target.eval(MERGE_CAS_SCRIPT, { keys: [key], arguments: ['1', raw, marker] })) === 1
   }
@@ -452,7 +487,7 @@ export async function migrateToClusterLayout(opts: MigrateKeyspaceOptions): Prom
           const targetItem = to.store.msgItem(chatId, member)
           keep.messages.add(targetItem)
           copiedMembers.add(member)
-          if (dryRun) {
+          if (noWrites) {
             report.copied.messages++
             done.push(itemKey)
             continue
@@ -467,7 +502,7 @@ export async function migrateToClusterLayout(opts: MigrateKeyspaceOptions): Prom
           // Members the source log no longer has (deleted or pruned messages).
           const extra = (await target.zRange(targetSet, 0, -1)).map(String).filter((m) => !copiedMembers.has(m))
           if (extra.length) {
-            if (!dryRun) await target.zRem(targetSet, extra)
+            if (!noWrites) await target.zRem(targetSet, extra)
             report.pruned.messages += extra.length
           }
         }
@@ -543,7 +578,7 @@ export async function migrateToClusterLayout(opts: MigrateKeyspaceOptions): Prom
         const rec = await readWithTtl(source, l.key)
         if (!rec) return
         if (l.fence) {
-          if (dryRun) report.copied.locks++
+          if (noWrites) report.copied.locks++
           else {
             await target.eval(MAX_COUNTER_SCRIPT, { keys: [to.store.lockFence(l.name)], arguments: [rec.value] })
             report.copied.locks++
@@ -580,7 +615,7 @@ export async function migrateToClusterLayout(opts: MigrateKeyspaceOptions): Prom
       await pool(terms, limit, async (t) => {
         const raw = str(await source.get(t.key))
         if (raw === null || !/^\d+$/.test(raw)) return // a leadership lease of a name ending in ':term', not a counter
-        if (!dryRun) await target.eval(MAX_COUNTER_SCRIPT, { keys: [to.co.lead(t.name).term], arguments: [raw] })
+        if (!noWrites) await target.eval(MAX_COUNTER_SCRIPT, { keys: [to.co.lead(t.name).term], arguments: [raw] })
         report.copied.coordination++
         done.push(t.key)
       })
@@ -621,7 +656,7 @@ export async function migrateToClusterLayout(opts: MigrateKeyspaceOptions): Prom
         try { entries = await readZset(source, key) } catch { continue }
         const targetKey = targetPrefix + key.slice(p.length)
         keep.durability.add(targetKey)
-        if (dryRun) continue
+        if (noWrites) continue
         if (mirror) await target.del(targetKey) // the index is replaced, not merged
         if (entries.length) await target.zAdd(targetKey, entries, overwrite ? undefined : { NX: true })
       }
@@ -639,13 +674,15 @@ export async function migrateToClusterLayout(opts: MigrateKeyspaceOptions): Prom
   }
 
   // The marker means "this prefix is fully migrated": only a complete run sets or clears it.
-  if (!dryRun && complete) {
+  if (!noWrites && complete) {
     if (toCluster) {
       await target.set(to.store.meta(), LAYOUT_MARKER, { NX: true })
       report.layoutMarker = 'written'
-    } else if (Number(await target.del(to.store.meta())) > 0) {
-      // Rolled back: a cluster-layout store must not start over the restored legacy data.
-      report.layoutMarker = 'removed'
+    } else {
+      // Rolled back: a cluster-layout store must not start over the restored legacy data, and
+      // no later pass may mirror a source that is stale or half deleted.
+      const removed = Number(await target.del(to.store.meta())) + (sameKeyspace ? 0 : Number(await source.del(from.store.meta())))
+      if (removed > 0) report.layoutMarker = 'removed'
     }
   }
 
@@ -655,12 +692,12 @@ export async function migrateToClusterLayout(opts: MigrateKeyspaceOptions): Prom
       const n = await source.del(key)
       report.deletedSource += n
     })
-    if (fromLayout === 'cluster' && complete) {
-      const n = await source.del(from.store.meta())
-      report.deletedSource += n
-    }
   }
 
+  if (!copy) {
+    report.copied = counts()
+    report.skippedExisting = counts()
+  }
   report.durationMs = Date.now() - started
   return report
 }

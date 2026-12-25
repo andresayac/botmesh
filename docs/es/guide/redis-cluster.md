@@ -164,8 +164,16 @@ hace en frío.
 3. Arranca los bots con el layout cluster (`layout: 'cluster'` en el nodo único,
    o un cliente cluster). Tras una migración en el sitio puedes mover los datos
    al cluster con tus herramientas habituales.
-4. Cuando lo hayas verificado, borra las claves de origen con
-   `migrateToClusterLayout({ source, prefix, deleteSource: true })`.
+4. Cuando lo hayas verificado, borra las claves de origen sin volver a copiarlas
+   (añade `target` si migraste a otro servidor):
+
+   ```ts
+   await migrateToClusterLayout({ source, prefix: 'mybot', deleteSource: true, copy: false })
+   ```
+
+   `copy: false` es importante: otra copia haría reaparecer los chats,
+   checkpoints y datos de usuario borrados desde el paso 2. Sin él,
+   `deleteSource` sobre un prefijo que ya usa el layout cluster lanza un error.
 
 Qué hace el helper:
 
@@ -209,13 +217,23 @@ volvería a aparecer. Un schedule que solo existe en el layout legacy pasa a ser
 un marcador de borrado que conserva su token de fencing; los fences de locks y
 los terms de liderazgo solo suben. Lánzala antes con `dryRun: true` para ver
 los conteos. Pasa `mirror: false` para una vuelta atrás que solo copia (las
-claves legacy existentes ganan).
+claves legacy existentes ganan). El reflejo exige el marcador de layout en el
+origen: con un prefijo equivocado, o en una segunda vuelta atrás, lanza un error
+en lugar de vaciar los datos legacy.
 
 Una vuelta atrás completa también borra el marcador de layout, así que un store
 con layout cluster arrancado por error rechaza los datos legacy restaurados.
 Antes de volver a migrar hacia el layout cluster, borra las claves con layout
-cluster (vuelve atrás con `deleteSource: true`); si no, los registros cluster
-viejos ganarán en la siguiente pasada de ida.
+cluster; si no, los registros cluster viejos ganarán en la siguiente pasada de
+ida:
+
+```ts
+await migrateToClusterLayout({
+  source, prefix: 'mybot', direction: 'cluster-to-legacy', deleteSource: true, copy: false,
+})
+```
+
+La misma llamada termina un `deleteSource` que se cortó a medias.
 
 ## Límites
 
