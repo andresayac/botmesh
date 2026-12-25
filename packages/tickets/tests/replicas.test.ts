@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MemoryKv } from '@botmesh/core/spi'
-import { TicketDesk, TicketContentionError, durableKvTicketStorage, memoryTicketStorage, type TicketKeyValue } from '../src/index.js'
+import { createTestBot } from '@botmesh/core/testing'
+import { TicketDesk, TicketContentionError, durableKvTicketStorage, memoryTicketStorage, ticketsPlugin, type TicketKeyValue } from '../src/index.js'
 
 /** A storage whose reads yield to the event loop, so two desks really interleave. */
 function slowShared(base: TicketKeyValue): TicketKeyValue {
@@ -152,5 +153,49 @@ describe('TicketDesk — a failed create leaves no open ticket outside the index
     expect(await fresh.list()).toEqual([])
     const t = await fresh.create({ chatId: 'c', subject: 's' })
     expect(await fresh.list()).toEqual([expect.objectContaining({ id: t.id, status: 'open' })])
+  })
+})
+
+describe('TicketDesk.erase', () => {
+  for (const [name, make] of [
+    ['one replica', () => { const { get, set } = memoryTicketStorage(); return { get, set } as TicketKeyValue }],
+    ['shared storage', () => memoryTicketStorage()],
+  ] as const) {
+    it(`${name}: erases open and closed tickets of the chat, and nothing of it is left in storage`, async () => {
+      const storage = make()
+      const written = new Map<string, string>()
+      const spy: TicketKeyValue = {
+        get: (k) => storage.get(k),
+        set: async (k, v) => { await storage.set(k, v); written.set(k, v) },
+        ...(storage.setIf ? { setIf: async (k: string, e: string | undefined, v: string) => { const ok = await storage.setIf!(k, e, v); if (ok) written.set(k, v); return ok } } : {}),
+      }
+      const desk = new TicketDesk({ storage: spy })
+      const first = await desk.create({ chatId: 'ana', subject: 'cédula 123' })
+      await desk.close(first.id, { reason: 'ok' })
+      await desk.create({ chatId: 'ana', subject: 'cédula 123 otra vez' })
+      const other = await desk.create({ chatId: 'luis', subject: 'x' })
+      expect(await desk.erase('ana')).toBe(2)
+      expect(await desk.erase('ana')).toBe(0)
+      expect([...written.values()].join()).not.toContain('123')
+      expect((await desk.list()).map((t) => t.id)).toEqual([other.id])
+      expect(await desk.get(first.id)).toBeUndefined()
+      const next = await desk.create({ chatId: 'ana', subject: 'nuevo' })
+      expect(next).toMatchObject({ id: '4', created: true })
+      expect((await new TicketDesk({ storage: spy }).list()).map((t) => t.id)).toEqual(['3', '4'])
+    })
+  }
+
+  it('bot.deleteSubject() erases the tickets and exportSubject() returns them', async () => {
+    const { bot, provider } = await createTestBot()
+    bot.plug(ticketsPlugin())
+    let desk!: TicketDesk
+    bot.onMessage((ctx) => { desk = ctx.tools.tickets as TicketDesk })
+    provider.incoming('hola', { from: 'dm-1', sender: 'ana' })
+    await new Promise((r) => setTimeout(r, 20))
+    await desk.create({ chatId: 'dm-1', subject: 'ayuda' })
+    expect((await bot.exportSubject('ana')).plugins.tickets).toMatchObject([{ subject: 'ayuda' }])
+    expect((await bot.deleteSubject('ana')).plugins).toEqual({ tickets: 1 })
+    expect(await desk.list()).toEqual([])
+    await bot.stop()
   })
 })
