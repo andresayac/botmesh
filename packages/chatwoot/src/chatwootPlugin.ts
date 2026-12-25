@@ -584,8 +584,10 @@ export function chatwootPlugin(config: ChatwootPluginConfig): ChatwootPlugin {
     req.on('error', (error) => { report(error, 'webhook:request'); reply(400, 'bad request') })
     req.on('end', () => {
       if (aborted) return
-      const query = new URL(req.url ?? '/', 'http://localhost').searchParams
-      void handleWebhook({ rawBody: Buffer.concat(chunks), headers: req.headers, query }).then((r) => reply(r.status, r.body))
+      // `POST //` is not a parseable target: answer it, an exception here would end the process.
+      const url = URL.parse(req.url ?? '/', 'http://localhost')
+      if (!url) return reply(400, 'bad request')
+      void handleWebhook({ rawBody: Buffer.concat(chunks), headers: req.headers, query: url.searchParams }).then((r) => reply(r.status, r.body))
     })
   }
 

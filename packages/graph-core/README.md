@@ -21,7 +21,8 @@ import { createServer } from 'node:http'
 import { checkGraphSignature, tryParseGraphBody, verifyChallenge } from '@botmesh/graph-core'
 
 createServer(async (req, res) => {
-  const url = new URL(req.url ?? '/', 'http://localhost')
+  const url = URL.parse(req.url ?? '/', 'http://localhost')
+  if (!url) return void res.writeHead(400).end() // e.g. `GET //`
 
   // GET: subscription handshake
   if (req.method === 'GET') {

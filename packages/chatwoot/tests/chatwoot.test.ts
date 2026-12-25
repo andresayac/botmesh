@@ -556,6 +556,8 @@ describe('chatwootPlugin — webhookHandler on a real keep-alive connection', ()
     })
     try {
       expect(await call('GET', '/chatwoot', '{"probe":true}')).toBe(405)
+      // A target `new URL()` cannot parse is a client error, not an exception that ends the process.
+      expect(await call('POST', '//', '{}')).toBe(400)
       expect(await call('POST', '/chatwoot', '{}')).toBe(401)
       expect(await call('POST', '/chatwoot?token=hook-token', 'x'.repeat(500))).toBe(413)
       expect(await call('POST', '/chatwoot?token=hook-token', JSON.stringify({ event: 'ping' }))).toBe(200)
