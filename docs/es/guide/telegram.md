@@ -67,6 +67,11 @@ const hooked = new TelegramProvider({
   un reinicio se descarta. Los canales no admiten encuestas con votantes públicos:
   una encuesta a un canal se reintenta una vez como anónima (sin votos) y ese canal
   recibe encuestas anónimas desde entonces.
+- **Temas**: en un foro, las respuestas van al tema del mensaje y cada tema lleva su
+  propia conversación ([Hilos y temas](/es/guide/mensajes#hilos-y-temas)).
+  `ctx.threadId` es el `message_thread_id`, o `dm:<id>` en los mensajes directos de un
+  canal. Un flujo persistente que estaba abierto en un tema antes de esta versión no
+  se reanuda allí: la persona lo empieza de nuevo.
 - **Servidor Bot API propio (self-hosted)**: apunta `baseUrl` a él. Si va por
   HTTP plano o en una red privada, las descargas de media necesitan además
   `mediaDownload: { allowHttp: true, allowPrivateHosts: true }` (y un `maxBytes`

@@ -291,7 +291,8 @@ const bot = new Bot({ provider, conversationScope: 'chat' })
 ```
 
 El handoff, `groupMode` y el evento `'message'` siguen siendo por chat en
-ambos casos.
+ambos casos. En un chat con temas (los foros de Telegram) hay una conversación por
+tema: consulta [Hilos y temas](/es/guide/mensajes#hilos-y-temas).
 
 ## Dedupe de entrada
 

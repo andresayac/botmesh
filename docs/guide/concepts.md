@@ -286,7 +286,9 @@ conversation per group:
 const bot = new Bot({ provider, conversationScope: 'chat' })
 ```
 
-Handoff, `groupMode` and the `'message'` event stay per chat either way.
+Handoff, `groupMode` and the `'message'` event stay per chat either way. In a chat
+with topics (Telegram forums) there is one conversation per topic: see
+[Threads and topics](/guide/messages#threads-and-topics).
 
 ## Inbound dedupe
 

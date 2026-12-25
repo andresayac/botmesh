@@ -75,6 +75,7 @@ que dos bots pueden compartir una base de datos.
 | `environmentId` | `'default'` | Espacio del entorno (`'prod'`, `'staging'`…). |
 | `botId` | `session`, si no el id del provider | Id estable del bot. |
 | `connectionId` | `session`, si no `'default'` | Id de la cuenta o conexión del provider. |
+| `deletedMessages` | `'erase'` | Qué pasa con la copia guardada de un mensaje que su autor borra: `'erase'` elimina el contenido, `'keep'` solo lo marca ([detalle](/es/guide/mensajes#mensajes-borrados)). |
 | `persistRaw` | `false` | Guarda también el payload nativo del provider. Desactivado para guardar menos datos personales. |
 
 Cambiar cualquiera de ellos más adelante hace que el bot busque en otro

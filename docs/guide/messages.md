@@ -288,6 +288,63 @@ bot.conversation('delivery', async (c) => {
 })
 ```
 
+## Receive a contact
+
+A shared contact arrives as `ctx.type === 'contact'` with its cards on
+`ctx.sharedContacts`: `{ name?, phones, userId? }[]`. `phones` keeps the format
+of the card, and `userId` is the contact's id on this channel when the card
+carries it, so you can write to it with `bot.send()`:
+
+```ts
+bot.onType('contact', async (ctx) => {
+  for (const contact of ctx.sharedContacts ?? []) {
+    await ctx.reply(`${contact.name ?? 'Contact'}: ${contact.phones.join(', ') || 'no phone'}`)
+  }
+})
+```
+
+Baileys, Cloud API, Evolution API, WPPConnect, Gupshup and Telegram fill it, and the
+stored message keeps it (`StoredMessage.contacts`). Provider authors map their
+payload with `toInboundContacts()` from `@botmesh/core/spi`, which reads vCards too.
+
+## Threads and topics
+
+In a chat with topics (Telegram forums), a message carries its topic in
+`ctx.threadId`. Everything the handler or the conversation sends goes back to that
+topic, and the same person can hold a separate conversation in each one. From
+outside a handler, name the topic:
+
+```ts
+await bot.send(chatId, 'New ticket', { threadId: '77' })
+```
+
+Channels without topics ignore `threadId`. A Discord thread is a chat of its own,
+with its own `ctx.from`, so it needs nothing.
+
+## Deleted messages
+
+When someone deletes a message for everyone, the bot emits `'message-deleted'` and
+**erases its content from the store**: text, location, contacts, quote and native
+payload. The row stays, with its author, type and `deletedAt`.
+
+```ts
+bot.on('message-deleted', ({ ref, deletedBy, message }) => {
+  // message → the stored message as it was, if the store had it
+  console.log(`${deletedBy ?? 'someone'} deleted ${ref.id}`, message?.type)
+})
+```
+
+- `deletedMessages: 'keep'` in `BotConfig` keeps the content and only sets `deletedAt`.
+- A deletion that names someone other than the author is ignored, unless the channel
+  checked that they are an admin of the group. Baileys checks it; with Evolution and
+  WPPConnect, an admin who deletes another member's message is not reported.
+- Discord does not say who deleted a message, so `deletedBy` is missing there. It is
+  also missing when the bot's own account deleted it.
+- Baileys, Evolution API, WPPConnect, Instagram and Discord report deletions. The
+  others, Telegram included, do not tell bots about them.
+- What the AI plugin remembers of the conversation is separate: see
+  [Memory](/guide/ai-memory-rag).
+
 ## Poll votes
 
 `ctx.poll(question, options, multiSelect?)` sends a native poll. Votes

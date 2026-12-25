@@ -74,6 +74,7 @@ schedules, durable journals, traces), so two bots can share one database.
 | `environmentId` | `'default'` | Environment namespace (`'prod'`, `'staging'`…). |
 | `botId` | `session`, else the provider id | Stable bot id. |
 | `connectionId` | `session`, else `'default'` | Provider account or connection id. |
+| `deletedMessages` | `'erase'` | What happens to the stored copy of a message its author deletes: `'erase'` removes its content, `'keep'` only marks it ([details](/guide/messages#deleted-messages)). |
 | `persistRaw` | `false` | Also store the provider's native payloads. Off to keep less personal data. |
 
 Changing any of them later makes the bot look in a new namespace: existing

@@ -30,7 +30,7 @@ const provider = new BaileysProvider({ session: 'my-bot' })
   `choose()` o `ctx.poll()`.
 - El rate limiting anti-baneo de envíos está activado por defecto
   (`rateLimit`).
-- Las reacciones y los borrados llegan como eventos, nunca como mensajes,
+- Las reacciones y los [borrados](/es/guide/mensajes#mensajes-borrados) llegan como eventos, nunca como mensajes,
   así que un handler comodín o un `ask` abierto no los toman como texto.
   Una **edición de texto** llega como mensaje con el texto nuevo y el
   `ref.id` original, como en Telegram: `isEditedMessage(ctx)` (de
@@ -38,6 +38,9 @@ const provider = new BaileysProvider({ session: 'my-bot' })
   ediciones. Solo el autor de un mensaje que el proceso ha visto puede
   editarlo: la edición de un mensaje ajeno, de uno del bot o de un original
   que ya no está en caché se descarta.
+- `bot.on('status')` avisa cuando un mensaje del bot se entrega y se lee en un chat
+  1:1, y cuando WhatsApp rechaza uno (`failed`). `receipts: 'all'` añade un evento por
+  miembro en los grupos; `'off'` deja solo los fallos.
 - Lo que la gente escribió **mientras el bot estaba desconectado** se procesa al
   reconectar si tiene menos de 24 horas. `offlineMessages: { maxAge: '2h' }` cambia el
   límite y `'drop'` lo ignora todo.

@@ -64,6 +64,11 @@ const hooked = new TelegramProvider({
   a restart is dropped. Channels do not allow public-voter polls: a poll to a
   channel is retried once as anonymous (no votes) and that channel gets anonymous
   polls from then on.
+- **Topics**: in a forum, replies go to the topic of the message, and each topic keeps
+  its own conversation ([Threads and topics](/guide/messages#threads-and-topics)).
+  `ctx.threadId` is the `message_thread_id`, or `dm:<id>` in the direct messages of a
+  channel. A persistent flow that was open in a topic before this version is not
+  resumed there: the person starts it again.
 - **Self-hosted Bot API server**: set `baseUrl` to it. On plain HTTP or a
   private network, media downloads also need `mediaDownload: { allowHttp: true,
   allowPrivateHosts: true }` (plus a larger `maxBytes`). Run the server without

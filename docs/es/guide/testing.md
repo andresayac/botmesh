@@ -90,6 +90,7 @@ Los helpers lanzan `TestKitError` con un mensaje accionable. `expectReply` y
 También puedes manejar el mock directamente: `provider.incoming(text, { from, sender, ... })`,
 `provider.incomingMedia(kind, bytes, opts)`, `provider.interaction(data, { kind })`
 (pulsar botones y listas), `provider.incomingLocation(location, opts)`,
+`provider.incomingDeletion(ref, { deletedBy })`,
 `provider.reaction(emoji, { to })` y `provider.call({ id, from, status })` (para los
 [triggers `CALL`](./triggers#call)). `provider.journal` guarda en orden los mensajes
 e interacciones entrantes y los envíos (con su `ref`), acotado por `maxJournal`
