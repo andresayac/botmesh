@@ -335,6 +335,11 @@ export class EvolutionProvider implements IProvider<unknown> {
     return { v: 1, data }
   }
 
+  /** The other ids known for a person (LID and phone number), for `bot.deleteSubject()` / `exportSubject()`. */
+  userAliases(userId: UserId): UserId[] {
+    return this.identity.aliasesOf(userId)
+  }
+
   /** Rebuild a journaled Evolution key. @throws {ProviderError} on an invalid or unknown-version value. */
   rehydrateMediaRef(stored: SerializedMediaRef, ref: Omit<MediaRef, 'token'>): MediaRef {
     const data = stored?.v === 1 && isRecord(stored.data) ? stored.data : undefined

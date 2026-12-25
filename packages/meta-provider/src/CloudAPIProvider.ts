@@ -505,6 +505,11 @@ export class CloudAPIProvider implements IProvider<unknown> {
     return buffer
   }
 
+  /** The other ids known for a person (phone number and BSUID), for `bot.deleteSubject()` / `exportSubject()`. */
+  userAliases(userId: UserId): Promise<UserId[]> {
+    return this.identity.aliasesOf(userId)
+  }
+
   /**
    * Durable inbox: the Cloud API media id. Meta keeps inbound media for about 30 days; a replay
    * after that fails with the usual download error. No credentials are stored.

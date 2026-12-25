@@ -472,3 +472,12 @@ describe('CloudAPIProvider — outbound to a BSUID', () => {
     expect(body.context).toEqual({ message_id: 'wamid.1' })
   })
 })
+
+describe('userAliases (data-subject requests)', () => {
+  it('links phone and BSUID, from the stored map too', async () => {
+    const identityMap = new MemoryIdentityMap({ entries: [[BSUID, PHONE]] })
+    const provider = new CloudAPIProvider({ ...baseCfg, identityMap })
+    expect(await provider.userAliases(BSUID)).toEqual([PHONE])
+    expect(await provider.userAliases('57300')).toEqual([])
+  })
+})

@@ -70,6 +70,8 @@ class LruMap<K, V> {
 
   get size(): number { return this.map.size }
 
+  entries(): IterableIterator<[K, V]> { return this.map.entries() }
+
   get(key: K): V | undefined {
     const value = this.map.get(key)
     if (value !== undefined) {
@@ -231,6 +233,21 @@ export class IdentityResolver {
     return isPromiseLike(stored)
       ? stored.then(onStored, (err: unknown) => this.lookupFailed(party, key, err))
       : onStored(stored)
+  }
+
+  /** The other identifiers known for a person: what this session saw, plus the phone stored for a BSUID. */
+  async aliasesOf(userId: string): Promise<string[]> {
+    const key = isBsuid(userId) ? B : P
+    const stored = key === B ? asPhone(await this.map.get(userId)) : undefined
+    const canonical = this.pins.get(key + userId)?.id ?? (stored !== undefined ? this.pins.get(P + stored)?.id ?? stored : userId)
+    const aliases = new Set([canonical, ...(stored !== undefined ? [stored] : [])])
+    for (const [pin, { id, phone }] of this.pins.entries()) {
+      if (id !== canonical) continue
+      aliases.add(pin.slice(B.length))
+      if (phone !== undefined) aliases.add(phone)
+    }
+    aliases.delete(userId)
+    return [...aliases]
   }
 
   /** Learn a phone ↔ BSUID pair seen outside a resolvable event (e.g. a lone contact). */

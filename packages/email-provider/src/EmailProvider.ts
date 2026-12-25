@@ -54,6 +54,7 @@ import {
   type SendOptions,
   type SendResult,
   type SerializedMediaRef,
+  type SubjectRef,
   type UserId,
   type JsonValue,
 } from '@botmesh/core'
@@ -640,6 +641,20 @@ export class EmailProvider implements IProvider<EmailRaw> {
     if (Number.isInteger(token.uid) && (token.uid as number) >= 0) data.uid = token.uid as number
     if (typeof token.uidValidity === 'string' && token.uidValidity !== '' && token.uidValidity.length <= 64) data.uidValidity = token.uidValidity
     return { v: 1, data }
+  }
+
+  /** Forget the threads of a person: their address, subject and Message-ID chain (`bot.deleteSubject()`). */
+  async eraseSubject({ ids, chatIds }: SubjectRef): Promise<number> {
+    const { store } = this.tracker
+    let erased = 0
+    for (const chatId of new Set([...chatIds, ...ids])) {
+      if (store.deleteThread) {
+        if (await store.deleteThread(chatId)) erased++
+      } else if (await store.getThread(chatId)) {
+        throw new Error('the configured threadStore has no deleteThread(): this thread was not erased')
+      }
+    }
+    return erased
   }
 
   /** Rebuild a journaled attachment reference. @throws {ProviderError} on an invalid or unknown-version value. */

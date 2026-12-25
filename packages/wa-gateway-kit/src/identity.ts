@@ -25,6 +25,8 @@ export interface IdentityPersistence {
   get(alias: string): string | undefined
   /** Called whenever `alias` is linked to a (new) canonical id. */
   set(alias: string, canonical: string): void
+  /** Every alias stored for `canonical` (optional: data-subject requests then cover the persisted ones). */
+  aliases?(canonical: string): string[]
 }
 
 /** Strip the multi-device suffix (`5730:12@s.whatsapp.net` → `5730@s.whatsapp.net`) and whitespace. Idempotent. */
@@ -108,6 +110,17 @@ export class WaIdentityStore {
   has(alias: unknown): boolean {
     const jid = normalizeJid(alias)
     return jid !== undefined && this.get(jid) !== undefined
+  }
+
+  /** Every other id linked to the same person as `id`, canonical id included. */
+  aliasesOf(id: unknown): string[] {
+    const jid = normalizeJid(id)
+    if (!jid) return []
+    const canonical = this.get(jid) ?? jid
+    const aliases = new Set([canonical, ...(this.persistence?.aliases?.(canonical) ?? [])])
+    for (const [alias, target] of this.canonicalOf) if (target === canonical) aliases.add(alias)
+    aliases.delete(jid)
+    return [...aliases]
   }
 
   get size(): number {

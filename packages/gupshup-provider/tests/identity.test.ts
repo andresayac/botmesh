@@ -54,6 +54,14 @@ describe('Gupshup users without a phone', () => {
     expect(after.senders()).toEqual([PHONE])
   })
 
+  it('userAliases() links the phone and the BSUID both ways', async () => {
+    const t = make()
+    await t.provider.ingest(message({ phone: PHONE, user_id: BSUID }))
+    expect(t.provider.userAliases(PHONE)).toEqual([BSUID])
+    expect(t.provider.userAliases(BSUID)).toEqual([PHONE])
+    expect(t.provider.userAliases('573009999999')).toEqual([])
+  })
+
   it('names the recipient of a status that only carries userId', async () => {
     const t = make()
     await t.provider.ingest({ type: 'message-event', payload: { gsId: 'g1', type: 'delivered', userId: BSUID } })

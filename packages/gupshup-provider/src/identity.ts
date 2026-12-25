@@ -35,6 +35,16 @@ export class GupshupIdentity {
     return id
   }
 
+  /** The other ids known for a person (phone and BSUID). */
+  aliasesOf(userId: string): string[] {
+    const stored = isBsuid(userId) ? this.map?.get(userId) : undefined
+    const canonical = this.pins.get(userId) ?? stored ?? userId
+    const aliases = new Set([canonical, ...(stored ? [stored] : [])])
+    for (const [key, id] of this.pins) if (id === canonical) aliases.add(key)
+    aliases.delete(userId)
+    return [...aliases]
+  }
+
   private pin(key: string, id: string): void {
     this.pins.delete(key)
     this.pins.set(key, id)

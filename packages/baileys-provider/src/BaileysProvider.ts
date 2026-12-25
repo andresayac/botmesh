@@ -507,6 +507,21 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
   }
 
   /**
+   * The LID of a phone number and the reverse, from what this session learned (and, while
+   * connected, WhatsApp's own mapping), for `bot.deleteSubject()` / `exportSubject()`.
+   */
+  async userAliases(userId: UserId): Promise<UserId[]> {
+    const known = this.identity.alias(userId)
+    if (known) return [known]
+    if (userId.endsWith('@lid')) {
+      const pn = await this.getPNForLID(userId)
+      return pn ? [pn] : []
+    }
+    const lid = await this.sock?.signalRepository.lidMapping.getLIDForPN(userId).catch(() => null)
+    return lid ? [normalize(lid) || lid] : []
+  }
+
+  /**
    * Rebuild the token of a replayed media message: the original `WAMessage` while it is still
    * in this process's message cache, otherwise one holding only the journaled media content.
    * Expired CDN media is re-requested from the sender's phone on download, as for live media.

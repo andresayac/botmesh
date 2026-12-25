@@ -71,6 +71,11 @@ export interface EmailThreadStore {
   getChatIdForMessage(messageId: string): Promise<ChatId | undefined>
   setChatIdForMessage(messageId: string, chatId: ChatId): Promise<void>
   /**
+   * Optional: forget a thread and the Message-IDs that lead to it (`bot.deleteSubject()`).
+   * Resolves with whether there was one. Without it the erasure is reported as failed.
+   */
+  deleteThread?(chatId: ChatId): Promise<boolean>
+  /**
    * Optional: the IMAP UID cursor of a mailbox (`key` is `<bot address>/<mailbox>`).
    * When the store keeps it, a restarted provider resumes after the last UID it
    * processed instead of re-scanning UNSEEN mail, so `markSeen: false` never replays.
@@ -116,6 +121,10 @@ export class MemoryThreadStore implements EmailThreadStore {
   }
   async setChatIdForMessage(messageId: string, chatId: ChatId): Promise<void> {
     this.put(this.index, messageId, chatId)
+  }
+  async deleteThread(chatId: ChatId): Promise<boolean> {
+    for (const [messageId, target] of this.index) if (target === chatId) this.index.delete(messageId)
+    return this.threads.delete(chatId)
   }
   async getMailboxCursor(key: string): Promise<EmailMailboxCursor | undefined> {
     const c = this.cursors.get(key)
@@ -167,6 +176,16 @@ export function cursorThreadStore(
     },
     async setChatIdForMessage(messageId, chatId) {
       await set(`${prefix}msg:${hashKey(messageId)}`, chatId)
+    },
+    async deleteThread(chatId) {
+      const state = await this.getThread(chatId)
+      if (!state) return false
+      // Cursors cannot be listed: the thread's own chain names the index entries to clear.
+      for (const id of new Set([...(state.references ?? []), ...(state.lastMessageId ? [state.lastMessageId] : [])])) {
+        for (const key of [id, outboundKey(id)]) if (await get(`${prefix}msg:${hashKey(key)}`)) await set(`${prefix}msg:${hashKey(key)}`, '')
+      }
+      await set(`${prefix}thread:${hashKey(chatId)}`, '')
+      return true
     },
     async getMailboxCursor(key) {
       const raw = await get(`${prefix}imap:${hashKey(key)}`)

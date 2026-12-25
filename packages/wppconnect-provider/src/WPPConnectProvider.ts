@@ -445,6 +445,11 @@ export class WPPConnectProvider implements IProvider<unknown> {
     return { ref: { id, chatId, native: isRecord(msg) ? { id, to: msg.to } : undefined }, raw: result }
   }
 
+  /** The other ids known for a person (LID and phone number), for `bot.deleteSubject()` / `exportSubject()`. */
+  userAliases(userId: UserId): UserId[] {
+    return this.identity.aliasesOf(userId)
+  }
+
   /** Durable media: the WPPConnect message id is enough to call `download-media` again. */
   serializeMediaRef(ref: MediaRef): SerializedMediaRef | undefined {
     const messageId = (ref.token as { messageId?: unknown } | undefined)?.messageId

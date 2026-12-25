@@ -254,6 +254,11 @@ export class GupshupProvider implements IProvider<GupshupCallback> {
 
   /* Capability-gated actions ---------------------------------------------- */
 
+  /** The other ids known for a person (phone number and BSUID), for `bot.deleteSubject()` / `exportSubject()`. */
+  userAliases(userId: UserId): UserId[] {
+    return this.identity.aliasesOf(userId)
+  }
+
   /**
    * Durable media: Gupshup hands a hosted attachment URL, journaled only while it is an
    * http(s) URL of a sane length (the download revalidates the host through the HTTP

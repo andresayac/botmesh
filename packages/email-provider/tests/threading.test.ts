@@ -76,3 +76,21 @@ describe('thread stores', () => {
     expect(await again.getThread('nope')).toBeUndefined()
   })
 })
+
+describe('deleteThread', () => {
+  it.each([
+    ['MemoryThreadStore', () => new MemoryThreadStore()],
+    ['cursorThreadStore', () => cursorThreadStore(new MemoryStore())],
+  ] as const)('%s forgets the thread and the Message-IDs that lead to it', async (_name, make) => {
+    const t = new ThreadTracker({ store: make(), mode: 'thread' })
+    const chat = await t.resolveInbound(msg(['From: Ana <ana@x.test>', 'Message-ID: <m1@x.test>', 'Subject: Pedido']), 'ana@x.test')
+    await t.recordOutbound(chat, 'bot-1@acme.test')
+    const other = await t.resolveInbound(msg(['From: luis@x.test', 'Message-ID: <l1@x.test>']), 'luis@x.test')
+    expect(await t.store.deleteThread!(chat)).toBe(true)
+    expect(await t.store.deleteThread!(chat)).toBe(false)
+    expect(await t.store.getThread(chat)).toBeUndefined()
+    for (const id of ['m1@x.test', 'bot-1@acme.test']) expect(await t.store.getChatIdForMessage(id)).toBeUndefined()
+    expect(await t.store.getThread(other)).toBeDefined()
+    expect(await t.store.getChatIdForMessage('l1@x.test')).toBe(other)
+  })
+})
