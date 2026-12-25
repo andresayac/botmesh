@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto'
 import { afterEach, describe, expect, it } from 'vitest'
-import { Bot } from '@botmesh/core'
+import { Bot, MemoryDurability } from '@botmesh/core'
 import { CloudAPIProvider } from '@botmesh/meta'
 import { TelegramProvider } from '@botmesh/telegram'
 import { createIngress, createNodeHandler } from '../src/index.js'
@@ -71,5 +71,29 @@ describe('end-to-end with real providers', () => {
     expect((await fetch(`${running.url}/tg`, { method: 'POST', body: update, headers: { 'x-telegram-bot-api-secret-token': 'tg-secret' } })).status).toBe(200)
     expect((await fetch(`${running.url}/tg`, { method: 'POST', body: update, headers: { 'x-telegram-bot-api-secret-token': 'nope' } })).status).toBe(401)
     expect(updates).toEqual(['message'])
+  })
+
+  it('answers 503 while the journal is down or the bot is stopped, so Meta delivers the message again', async () => {
+    const provider = new CloudAPIProvider({ accessToken: 't', phoneNumberId: 'PNID', verifyToken: 'vt', appSecret: APP_SECRET })
+    bot = new Bot({ provider, durability: { journal: new MemoryDurability() } })
+    bot.on('error', () => {})
+    const seen: string[] = []
+    bot.onMessage((ctx) => { seen.push(ctx.body) })
+    running = await listen(createNodeHandler(createIngress({ routes: [{ path: '/webhook', provider }] })))
+    const body = cloudTextWebhook('hola')
+    const signature = 'sha256=' + createHmac('sha256', APP_SECRET).update(Buffer.from(body, 'utf8')).digest('hex')
+    const post = async () => (await fetch(`${running!.url}/webhook`, { method: 'POST', body, headers: { 'x-hub-signature-256': signature } })).status
+
+    expect(await post()).toBe(503) // not started yet
+    await bot.start()
+    const inbox = bot.durability!.inbox
+    const append = inbox.append.bind(inbox)
+    inbox.append = async () => { throw new Error('journal down') }
+    expect(await post()).toBe(503)
+    inbox.append = append
+    expect(await post()).toBe(200)
+    expect(await post()).toBe(200) // a repeated delivery is recognised
+    for (let i = 0; i < 50 && seen.length === 0; i++) await tick(10)
+    expect(seen).toEqual(['hola'])
   })
 })

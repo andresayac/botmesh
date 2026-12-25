@@ -40,7 +40,7 @@ describe('TwilioProvider — fuzzed webhooks', () => {
       const body = formOf(params && typeof params === 'object' ? params : {})
       const signature = computeTwilioSignature('tok', URL_, parseFormParams(body))
       let status = 0
-      expect(() => { status = provider.ingest(Buffer.from(body), { 'x-twilio-signature': signature }) }, `seed ${seed}`).not.toThrow()
+      expect(() => { status = provider.ingest(Buffer.from(body), { 'x-twilio-signature': signature }) as number }, `seed ${seed}`).not.toThrow()
       expect(status, `seed ${seed}`).toBe(200)
       for (const e of events) expect(eventProblem(e), `seed ${seed}`).toBeUndefined()
     }
@@ -53,7 +53,7 @@ describe('TwilioProvider — fuzzed webhooks', () => {
       const body = pick(r, [randomBytes(r), JSON.stringify(mutate(r, pick(r, FIXTURES))), mutate(r, pick(r, FIXTURES)), int(r, 5), null])
       const headers = r() < 0.5 ? { 'x-twilio-signature': randomString(r), 'content-type': pick(r, ['application/json', 'text/plain', '']) } : undefined
       let status = 0
-      expect(() => { status = provider.ingest(body, headers) }, `seed ${seed}`).not.toThrow()
+      expect(() => { status = provider.ingest(body, headers) as number }, `seed ${seed}`).not.toThrow()
       expect([400, 403], `seed ${seed}`).toContain(status)
       expect(events.filter((e) => e.kind !== 'connection'), `seed ${seed}`).toEqual([])
     }
@@ -65,7 +65,7 @@ describe('TwilioProvider — fuzzed webhooks', () => {
       const { provider, events } = harness(true)
       let status = 0
       const body = mutate(r, pick(r, FIXTURES))
-      expect(() => { status = provider.ingest(body) }, `seed ${seed}`).not.toThrow()
+      expect(() => { status = provider.ingest(body) as number }, `seed ${seed}`).not.toThrow()
       expect([200, 400], `seed ${seed}`).toContain(status)
       for (const e of events) expect(eventProblem(e), `seed ${seed}`).toBeUndefined()
     }

@@ -46,8 +46,8 @@ app.get('/webhook', (req, res) => {
   else res.send(challenge)
 })
 // express.raw keeps the exact bytes Meta signed: never parse the body before ingest()
-app.post('/webhook', express.raw({ type: 'application/json', limit: '1mb' }), (req, res) => {
-  res.sendStatus(provider.ingest(req.body, req.headers))
+app.post('/webhook', express.raw({ type: 'application/json', limit: '1mb' }), async (req, res) => {
+  res.sendStatus(await provider.ingest(req.body, req.headers))
 })
 app.listen(3000)
 ```

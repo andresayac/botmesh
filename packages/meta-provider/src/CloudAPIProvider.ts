@@ -37,7 +37,7 @@ import type {
   UserId,
 } from '@botmesh/core'
 import { ProviderError, UnsupportedContentError, type FormDefinition } from '@botmesh/core'
-import { assertFormDefinition } from '@botmesh/core/spi'
+import { InboundFeed, assertFormDefinition, ingestStatus } from '@botmesh/core/spi'
 import { flowRefOf, toFlowJson, toFlowMessage, type FlowJsonOptions, type FlowRef } from './flows.js'
 import type { CloudAPIProviderConfig } from './types.js'
 import { GraphClient } from './graphClient.js'
@@ -165,7 +165,7 @@ export class CloudAPIProvider implements IProvider<unknown> {
   private readonly config: Required<Pick<CloudAPIProviderConfig, 'apiVersion' | 'graphUrl'>> & Omit<CloudAPIProviderConfig, 'phoneNumberId'> & { phoneNumberId: string }
   private readonly logger: LoggerLike
   private readonly graph: GraphClient
-  private listeners = new Set<(e: InboundEvent) => void | Promise<void>>()
+  private readonly feed = new InboundFeed({ error: (obj, msg) => this.logger.error(obj, msg) })
   private readonly identity: IdentityResolver
   /** 24 h window manager (undefined unless `sessionWindow` is configured). */
   readonly sessionWindow: SessionWindowManager | undefined
@@ -231,23 +231,21 @@ export class CloudAPIProvider implements IProvider<unknown> {
   /* Events ---------------------------------------------------------------- */
 
   onEvent(listener: (e: InboundEvent) => void | Promise<void>): () => void {
-    this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
+    return this.feed.onEvent(listener)
   }
   /** The last connection state this provider emitted was `'ready'` (presence hints are skipped otherwise). */
   private presenceReady = false
 
-  private fan(e: InboundEvent): void {
+  /** Emit one event; the promise (if any) settles when the bot accepted it, see `InboundFeed`. */
+  private fan(e: InboundEvent): Promise<void> | undefined {
     if (e.kind === 'connection') this.presenceReady = e.update.state === 'ready'
     this.observe(e)
-    for (const listener of this.listeners) {
-      try {
-        void Promise.resolve(listener(e))
-          .catch((error) => this.logger.error({ err: error, eventKind: e.kind }, 'provider event listener failed'))
-      } catch (error) {
-        this.logger.error({ err: error, eventKind: e.kind }, 'provider event listener failed')
-      }
-    }
+    return this.feed.emit(e)
+  }
+
+  /** Emit an event nobody has to accept (connection changes, statuses, votes). */
+  private announce(e: InboundEvent): void {
+    this.fan(e)?.catch(() => {})
   }
 
   /** Feed window/usage bookkeeping from an inbound event before listeners see it. */
@@ -282,7 +280,7 @@ export class CloudAPIProvider implements IProvider<unknown> {
   /** No socket to open — the transport is webhook-driven. */
   async start(): Promise<void> {
     this.stopped = false
-    this.fan({ kind: 'connection', update: { state: 'ready' } })
+    this.announce({ kind: 'connection', update: { state: 'ready' } })
     this.logger.debug('CloudAPIProvider ready — wire your webhook to ingest()')
   }
   /** Emits `closed` after any webhook batch still waiting on an async identity lookup. */
@@ -290,7 +288,7 @@ export class CloudAPIProvider implements IProvider<unknown> {
     this.stopped = true
     this.presenceReady = false
     while (this.pending) await this.pending
-    this.fan({ kind: 'connection', update: { state: 'closed' } })
+    this.announce({ kind: 'connection', update: { state: 'closed' } })
   }
 
   /* Webhook --------------------------------------------------------------- */
@@ -311,9 +309,10 @@ export class CloudAPIProvider implements IProvider<unknown> {
    * signature check will fail on legitimate requests. When `appSecret` is set
    * and a non-string body is received, a warning is logged.
    *
-   * Returns the HTTP status to answer: 200 accepted, 400 not a JSON object (or a
-   * parsed body while `appSecret` is set), 403 bad/missing signature, 503 while the
-   * provider is stopped (after `stop()`, until the next `start()`: Meta redelivers it).
+   * Returns the HTTP status to answer, or a promise of it (always `await` it): 200 once the
+   * bot accepted the events, 400 not a JSON object (or a parsed body while `appSecret` is
+   * set), 403 bad/missing signature, 503 when they were not accepted (the bot is stopped, its
+   * store or journal is down), so Meta delivers it again.
    *
    * Only the events of the configured `phoneNumberId` are emitted: Meta sends those of all
    * the numbers of an app to one URL, so with several numbers feed every webhook to each provider.
@@ -324,7 +323,7 @@ export class CloudAPIProvider implements IProvider<unknown> {
    * synchronously, unless an async `identityMap` lookup is needed; then they are
    * emitted once it settles, preserving webhook order.
    */
-  ingest(body: unknown, headers?: Record<string, string | string[] | undefined>): number {
+  ingest(body: unknown, headers?: Record<string, string | string[] | undefined>): number | Promise<number> {
     // Stopped: nothing may reach the bot. 503 makes Meta redeliver after a restart.
     if (this.stopped) return 503
     const sig = checkGraphSignature({ body, headers, appSecret: this.config.appSecret, logger: this.logger })
@@ -334,11 +333,11 @@ export class CloudAPIProvider implements IProvider<unknown> {
       this.logger.warn('Cloud API webhook rejected: body is not a JSON object')
       return parsed.status
     }
-    this.dispatch(extractDrafts(parsed.body, this.logger, {
+    const emitted = this.dispatch(extractDrafts(parsed.body, this.logger, {
       phoneNumberId: String(this.config.phoneNumberId),
       onForeign: (id) => this.noteForeignNumber(id),
     }))
-    return 200
+    return isPromiseLike(emitted) ? emitted.then((accepted) => ingestStatus(accepted), () => 503) : ingestStatus(emitted)
   }
 
   /** Other numbers of the app already reported (bounded: unsigned webhooks could name any). */
@@ -353,38 +352,34 @@ export class CloudAPIProvider implements IProvider<unknown> {
     )
   }
 
-  private dispatch(drafts: InboundDraft[]): void {
-    if (drafts.length === 0) return
-    if (this.pending) {
-      this.enqueue(() => resolveDrafts(drafts, this.identity, this.logger))
-      return
-    }
+  /** Emit the events of one webhook; what comes back is their acceptance, once emitted. */
+  private dispatch(drafts: InboundDraft[]): MaybePromise<Array<Promise<void> | undefined>> {
+    if (drafts.length === 0) return []
+    if (this.pending) return this.enqueue(() => resolveDrafts(drafts, this.identity, this.logger))
     let result: MaybePromise<InboundEvent[]>
     try {
       result = resolveDrafts(drafts, this.identity, this.logger)
     } catch (err) {
       this.logger.error({ err }, 'CloudAPIProvider failed to resolve webhook identities')
-      return
+      return Promise.reject(err)
     }
-    if (isPromiseLike(result)) {
-      this.enqueue(result)
-      return
-    }
-    for (const event of result) this.fan(event)
+    if (isPromiseLike(result)) return this.enqueue(result)
+    return result.map((event) => this.fan(event))
   }
 
   /**
    * Chain a batch behind any in-flight one so events keep webhook order. A
    * promise is only passed when nothing is in flight; handlers attach at once.
    */
-  private enqueue(next: Promise<InboundEvent[]> | (() => MaybePromise<InboundEvent[]>)): void {
+  private enqueue(next: Promise<InboundEvent[]> | (() => MaybePromise<InboundEvent[]>)): Promise<Array<Promise<void> | undefined>> {
     const resolved = typeof next === 'function' ? (this.pending ?? Promise.resolve()).then(next) : next
-    const run: Promise<void> = resolved
-      .then((events) => { for (const event of events) this.fan(event) })
-      .catch((err: unknown) => this.logger.error({ err }, 'CloudAPIProvider failed to resolve webhook identities'))
+    const emitted = resolved.then((events) => events.map((event) => this.fan(event)))
+    const run: Promise<void> = emitted
+      .then(() => undefined, (err: unknown) => this.logger.error({ err }, 'CloudAPIProvider failed to resolve webhook identities'))
     this.pending = run
     const forget = () => { if (this.pending === run) this.pending = undefined }
     void run.then(forget, forget)
+    return emitted
   }
 
   /* Outbound -------------------------------------------------------------- */

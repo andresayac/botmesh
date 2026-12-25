@@ -26,7 +26,7 @@ describe('GoHighLevelProvider — fuzzed webhooks', () => {
       if (payload && typeof payload === 'object' && !Array.isArray(payload) && r() < 0.7) (payload as Record<string, unknown>)['locationId'] = LOCATION
       const raw = JSON.stringify(payload) ?? 'null'
       let status = 0
-      expect(() => { status = provider.ingest(Buffer.from(raw), { 'x-ghl-signature': K.signEd(raw) }) }, `seed ${seed}`).not.toThrow()
+      expect(() => { status = provider.ingest(Buffer.from(raw), { 'x-ghl-signature': K.signEd(raw) }) as number }, `seed ${seed}`).not.toThrow()
       expect([200, 400], `seed ${seed}`).toContain(status)
       for (const e of events) expect(eventProblem(e), `seed ${seed}`).toBeUndefined()
     }
@@ -49,7 +49,7 @@ describe('GoHighLevelProvider — fuzzed webhooks', () => {
       const body = pick(r, [randomBytes(r), JSON.stringify(mutate(r, pick(r, FIXTURES))), mutate(r, pick(r, FIXTURES)), int(r, 3), null])
       const headers = pick(r, [undefined, { 'x-ghl-signature': randomString(r) }, { 'x-wh-signature': randomString(r) }, { 'x-ghl-signature': ['a', 'b'] }])
       let status = 0
-      expect(() => { status = provider.ingest(body, headers) }, `seed ${seed}`).not.toThrow()
+      expect(() => { status = provider.ingest(body, headers) as number }, `seed ${seed}`).not.toThrow()
       expect([400, 401], `seed ${seed}`).toContain(status)
       expect(events.filter((e) => e.kind !== 'connection'), `seed ${seed}`).toEqual([])
     }

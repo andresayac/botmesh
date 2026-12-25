@@ -38,8 +38,8 @@ await bot.start()
 
 const app = express()
 // RAW body: the signature covers the parameters exactly as Twilio sent them.
-app.post('/twilio/webhook', express.raw({ type: '*/*' }), (req, res) => {
-  const status = provider.ingest(req.body, req.headers)
+app.post('/twilio/webhook', express.raw({ type: '*/*' }), async (req, res) => {
+  const status = await provider.ingest(req.body, req.headers)
   res.status(status).type('text/xml').send('<Response/>')
 })
 app.listen(3000)

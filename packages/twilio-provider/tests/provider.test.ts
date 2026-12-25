@@ -78,7 +78,7 @@ describe('TwilioProvider — per-chat text format', () => {
     await bot.start()
     for (const params of [WA_TEXT, SMS_TEXT]) {
       const { body, headers } = signed(params)
-      expect(provider.ingest(body, headers)).toBe(200)
+      expect(await provider.ingest(body, headers)).toBe(200)
       await new Promise((r) => setTimeout(r, 10))
     }
     await bot.stop()
@@ -95,104 +95,104 @@ describe('TwilioProvider — config defaults', () => {
 })
 
 describe('TwilioProvider — webhook signature', () => {
-  it('accepts a correctly signed raw form body', () => {
+  it('accepts a correctly signed raw form body', async () => {
     const { provider, events } = make()
     const { body, headers } = signed(WA_TEXT)
-    expect(provider.ingest(body, headers)).toBe(200)
+    expect(await provider.ingest(body, headers)).toBe(200)
     expect(events).toHaveLength(1)
   })
 
-  it('accepts a Buffer body and an already-parsed object body', () => {
+  it('accepts a Buffer body and an already-parsed object body', async () => {
     const { provider, events } = make()
     const { body, headers } = signed(WA_TEXT)
-    expect(provider.ingest(Buffer.from(body), headers)).toBe(200)
-    expect(provider.ingest({ ...WA_TEXT }, headers)).toBe(200)
+    expect(await provider.ingest(Buffer.from(body), headers)).toBe(200)
+    expect(await provider.ingest({ ...WA_TEXT }, headers)).toBe(200)
     expect(events).toHaveLength(2)
   })
 
-  it('rejects forged, tampered or unsigned requests with 403 and emits nothing', () => {
+  it('rejects forged, tampered or unsigned requests with 403 and emits nothing', async () => {
     const { provider, events } = make()
     const { body, headers } = signed(WA_TEXT)
-    expect(provider.ingest(body.replace('hola', 'hack'), headers)).toBe(403)
-    expect(provider.ingest(body, {})).toBe(403)
-    expect(provider.ingest(body, { 'X-Twilio-Signature': 'AAAA' })).toBe(403)
+    expect(await provider.ingest(body.replace('hola', 'hack'), headers)).toBe(403)
+    expect(await provider.ingest(body, {})).toBe(403)
+    expect(await provider.ingest(body, { 'X-Twilio-Signature': 'AAAA' })).toBe(403)
     expect(events).toHaveLength(0)
   })
 
-  it('verifies against the EXACT configured URL (another path does not validate)', () => {
+  it('verifies against the EXACT configured URL (another path does not validate)', async () => {
     const { provider } = make()
     const { body, headers } = signed(WA_TEXT, 'https://bot.example.com/other')
-    expect(provider.ingest(body, headers)).toBe(403)
+    expect(await provider.ingest(body, headers)).toBe(403)
   })
 
-  it('ingestRequest verifies against the URL the host passes (query included)', () => {
+  it('ingestRequest verifies against the URL the host passes (query included)', async () => {
     const { provider, events } = make(undefined, { webhookUrl: undefined })
     const url = 'https://bot.example.com/t/tenant-1?x=1'
     const { body, headers } = signed(WA_TEXT, url)
-    expect(provider.ingestRequest({ url, body, headers })).toBe(200)
-    expect(provider.ingestRequest({ url: 'https://bot.example.com/t/tenant-2?x=1', body, headers })).toBe(403)
+    expect(await provider.ingestRequest({ url, body, headers })).toBe(200)
+    expect(await provider.ingestRequest({ url: 'https://bot.example.com/t/tenant-2?x=1', body, headers })).toBe(403)
     expect(events).toHaveLength(1)
   })
 
-  it('rebuilds the URL from webhookPath + Host / X-Forwarded-* headers', () => {
+  it('rebuilds the URL from webhookPath + Host / X-Forwarded-* headers', async () => {
     const { provider } = make(undefined, { webhookUrl: undefined, webhookPath: '/twilio/webhook' })
     const { body, headers } = signed(WA_TEXT)
-    expect(provider.ingest(body, { ...headers, host: 'internal:3000', 'x-forwarded-host': 'bot.example.com', 'x-forwarded-proto': 'https' })).toBe(200)
+    expect(await provider.ingest(body, { ...headers, host: 'internal:3000', 'x-forwarded-host': 'bot.example.com', 'x-forwarded-proto': 'https' })).toBe(200)
   })
 
-  it('without any URL to verify against, rejects (403) instead of trusting the body', () => {
+  it('without any URL to verify against, rejects (403) instead of trusting the body', async () => {
     const { provider } = make(undefined, { webhookUrl: undefined })
     const { body, headers } = signed(WA_TEXT)
-    expect(provider.ingest(body, headers)).toBe(403)
+    expect(await provider.ingest(body, headers)).toBe(403)
   })
 
-  it('JSON body: a URL-only signature without bodySHA256 never authenticates the body (403)', () => {
+  it('JSON body: a URL-only signature without bodySHA256 never authenticates the body (403)', async () => {
     const { provider, events } = make(undefined, { webhookUrl: undefined })
     const sig = computeTwilioSignature(TOKEN, HOOK, {})
     const forged = JSON.stringify({ ...WA_TEXT, Body: 'forged' })
-    expect(provider.ingestRequest({ url: HOOK, body: forged, headers: { 'x-twilio-signature': sig, 'content-type': 'application/json' } })).toBe(403)
-    expect(provider.ingestRequest({ url: HOOK, body: JSON.stringify({ ...WA_TEXT, MessageSid: 'SMother' }), headers: { 'x-twilio-signature': sig } })).toBe(403)
+    expect(await provider.ingestRequest({ url: HOOK, body: forged, headers: { 'x-twilio-signature': sig, 'content-type': 'application/json' } })).toBe(403)
+    expect(await provider.ingestRequest({ url: HOOK, body: JSON.stringify({ ...WA_TEXT, MessageSid: 'SMother' }), headers: { 'x-twilio-signature': sig } })).toBe(403)
     expect(events).toHaveLength(0)
   })
 
-  it('ingest(): a JSON body signed over the bare webhookUrl is rejected (403)', () => {
+  it('ingest(): a JSON body signed over the bare webhookUrl is rejected (403)', async () => {
     const { provider, events } = make()
     const sig = computeTwilioSignature(TOKEN, HOOK, {})
     const forged = JSON.stringify({ ...WA_TEXT, Body: 'forged' })
-    expect(provider.ingest(forged, { 'x-twilio-signature': sig, 'content-type': 'application/json' })).toBe(403)
+    expect(await provider.ingest(forged, { 'x-twilio-signature': sig, 'content-type': 'application/json' })).toBe(403)
     expect(events).toHaveLength(0)
   })
 
-  it('ingest(): a real JSON webhook (bodySHA256 appended to webhookUrl) verifies against the configured URL', () => {
+  it('ingest(): a real JSON webhook (bodySHA256 appended to webhookUrl) verifies against the configured URL', async () => {
     const { provider, events } = make()
     const body = JSON.stringify(WA_TEXT)
     const hash = createHash('sha256').update(body).digest('hex')
     const sig = computeTwilioSignature(TOKEN, `${HOOK}?bodySHA256=${hash}`, {})
-    expect(provider.ingest(body, { 'x-twilio-signature': sig, 'content-type': 'application/json' })).toBe(200)
+    expect(await provider.ingest(body, { 'x-twilio-signature': sig, 'content-type': 'application/json' })).toBe(200)
     // Same signature, different body → the derived hash no longer matches what was signed.
-    expect(provider.ingest(JSON.stringify({ ...WA_TEXT, Body: 'forged' }), { 'x-twilio-signature': sig, 'content-type': 'application/json' })).toBe(403)
+    expect(await provider.ingest(JSON.stringify({ ...WA_TEXT, Body: 'forged' }), { 'x-twilio-signature': sig, 'content-type': 'application/json' })).toBe(403)
     expect(events).toHaveLength(1)
   })
 
-  it('ingestRequest(): a JSON webhook with bodySHA256 in the URL is accepted', () => {
+  it('ingestRequest(): a JSON webhook with bodySHA256 in the URL is accepted', async () => {
     const { provider, events } = make(undefined, { webhookUrl: undefined })
     const body = JSON.stringify(WA_TEXT)
     const hash = createHash('sha256').update(body).digest('hex')
     const url = `https://bot.example.com/t/1?x=1&bodySHA256=${hash}`
     const sig = computeTwilioSignature(TOKEN, url, {})
-    expect(provider.ingestRequest({ url, body, headers: { 'x-twilio-signature': sig, 'content-type': 'application/json' } })).toBe(200)
+    expect(await provider.ingestRequest({ url, body, headers: { 'x-twilio-signature': sig, 'content-type': 'application/json' } })).toBe(200)
     expect(events).toHaveLength(1)
   })
 
-  it('allowUnsignedWebhooks skips verification (local dev only)', () => {
+  it('allowUnsignedWebhooks skips verification (local dev only)', async () => {
     const { provider, events } = make(undefined, { allowUnsignedWebhooks: true })
-    expect(provider.ingest(form(WA_TEXT))).toBe(200)
+    expect(await provider.ingest(form(WA_TEXT))).toBe(200)
     expect(events).toHaveLength(1)
   })
 
-  it('returns 400 for an unreadable body', () => {
+  it('returns 400 for an unreadable body', async () => {
     const { provider } = make()
-    expect(provider.ingest(42, {})).toBe(400)
+    expect(await provider.ingest(42, {})).toBe(400)
   })
 })
 
@@ -290,10 +290,10 @@ describe('TwilioProvider — inbound normalization', () => {
     expect(b.status).toMatchObject({ status: 'failed', error: { code: 63016, message: 'Outside the allowed window' } })
   })
 
-  it('bookkeeping statuses (queued/sending) emit nothing', () => {
+  it('bookkeeping statuses (queued/sending) emit nothing', async () => {
     const { provider, events } = make()
     const { body, headers } = signed({ ...STATUS_DELIVERED, MessageStatus: 'queued', SmsStatus: 'queued' })
-    expect(provider.ingest(body, headers)).toBe(200)
+    expect(await provider.ingest(body, headers)).toBe(200)
     expect(events).toHaveLength(0)
   })
 
@@ -548,7 +548,7 @@ describe('TwilioProvider — BSUID (business-scoped user id) chats', () => {
       ? { json: { success: true } }
       : { status: 201, json: { sid: 'SMout', status: 'queued' } })
     const { body, headers } = signed(WA_BSUID_TEXT)
-    expect(provider.ingest(body, headers)).toBe(200)
+    expect(await provider.ingest(body, headers)).toBe(200)
     const e = events.find((x) => x.kind === 'message')
     expect(e?.kind === 'message' && e.message).toMatchObject({
       chatId: 'whatsapp:CO.2132056440717202',

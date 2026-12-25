@@ -19,7 +19,7 @@ function setup() {
   const bot = new Bot({ provider })
   bot.use(flow('order').ask('¿Cuántas? 🍞', 'qty').say((_ctx, c) => `Listo: ${String(c.state.qty)} 🥖`))
   let sid = 0
-  const post = (from: string, body: string): number => {
+  const post = (from: string, body: string): number | Promise<number> => {
     const form = new URLSearchParams({ MessageSid: `SM${(++sid).toString(16).padStart(32, '0')}`, From: from, To: 'whatsapp:+14155238886', Body: body, NumMedia: '0' }).toString()
     return provider.ingest(form, { 'x-twilio-signature': computeTwilioSignature('tok', HOOK, parseFormParams(form)) })
   }
@@ -40,7 +40,7 @@ describe('TwilioProvider + Bot end to end', () => {
     const t = setup()
     await t.bot.start()
     const chats = Array.from({ length: 60 }, (_, i) => `whatsapp:+5730000${String(i).padStart(4, '0')}`)
-    for (const c of chats) expect(t.post(c, 'order')).toBe(200)
+    for (const c of chats) expect(await t.post(c, 'order')).toBe(200)
     await until(() => chats.every((c) => t.sentTo(c).length === 1))
     chats.forEach((c, i) => t.post(c, `${i} 👍🏽`))
     await until(() => chats.every((c) => t.sentTo(c).length === 2))

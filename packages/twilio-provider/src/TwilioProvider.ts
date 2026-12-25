@@ -14,8 +14,8 @@
  *   smsFrom: '+15017122661',
  *   webhookUrl: 'https://bot.example.com/twilio/webhook',
  * })
- * app.post('/twilio/webhook', express.raw({ type: '*\/*' }), (req, res) => {
- *   res.status(provider.ingest(req.body, req.headers)).type('text/xml').send('<Response/>')
+ * app.post('/twilio/webhook', express.raw({ type: '*\/*' }), async (req, res) => {
+ *   res.status(await provider.ingest(req.body, req.headers)).type('text/xml').send('<Response/>')
  * })
  * ```
  */
@@ -36,6 +36,7 @@ import type {
   UserId,
 } from '@botmesh/core'
 import { PayloadTooLargeError, ProviderError } from '@botmesh/core'
+import { InboundFeed, ingestStatus } from '@botmesh/core/spi'
 import { BoundedMap, fetchTyped, header, rawText, request, retryAfterMs, type HeaderBag } from './http.js'
 import { channelOf, parseInbound } from './parseInbound.js'
 import { bodySha256, paramsFromObject, parseFormParams, verifyTwilioSignature, type TwilioParams } from './signature.js'
@@ -73,7 +74,7 @@ export class TwilioProvider implements IProvider<TwilioWebhookParams> {
 
   private readonly config: TwilioProviderConfig & { apiBaseUrl: string; messagingBaseUrl: string }
   private readonly logger: LoggerLike
-  private readonly listeners = new Set<(e: InboundEvent<TwilioWebhookParams>) => void | Promise<void>>()
+  private readonly feed = new InboundFeed<TwilioWebhookParams>({ error: (obj, msg) => this.logger.error(obj, msg) })
   /** chatId → the business address that received the chat's last message (reply sender). */
   private readonly replyFrom = new BoundedMap<ChatId, string>()
   /** chatId → SID + arrival time of the chat's last inbound message (WhatsApp typing indicator). */
@@ -122,32 +123,30 @@ export class TwilioProvider implements IProvider<TwilioWebhookParams> {
   /* Events ---------------------------------------------------------------- */
 
   onEvent(listener: (e: InboundEvent<TwilioWebhookParams>) => void | Promise<void>): () => void {
-    this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
+    return this.feed.onEvent(listener)
   }
 
   /** The last connection state this provider emitted was `'ready'` (presence hints are skipped otherwise). */
   private presenceReady = false
 
-  private fan(e: InboundEvent<TwilioWebhookParams>): void {
+  /** Emit one event; the promise (if any) settles when the bot accepted it, see `InboundFeed`. */
+  private fan(e: InboundEvent<TwilioWebhookParams>): Promise<void> | undefined {
     if (e.kind === 'connection') this.presenceReady = e.update.state === 'ready'
-    for (const listener of this.listeners) {
-      try {
-        void Promise.resolve(listener(e))
-          .catch((error) => this.logger.error({ err: error, eventKind: e.kind }, 'provider event listener failed'))
-      } catch (error) {
-        this.logger.error({ err: error, eventKind: e.kind }, 'provider event listener failed')
-      }
-    }
+    return this.feed.emit(e)
+  }
+
+  /** Emit an event nobody has to accept (connection changes, statuses, votes). */
+  private announce(e: InboundEvent<TwilioWebhookParams>): void {
+    this.fan(e)?.catch(() => {})
   }
 
   async start(): Promise<void> {
-    this.fan({ kind: 'connection', update: { state: 'ready' } })
+    this.announce({ kind: 'connection', update: { state: 'ready' } })
   }
 
   async stop(): Promise<void> {
     this.presenceReady = false
-    this.fan({ kind: 'connection', update: { state: 'closed' } })
+    this.announce({ kind: 'connection', update: { state: 'closed' } })
   }
 
   /* Webhook --------------------------------------------------------------- */
@@ -155,7 +154,9 @@ export class TwilioProvider implements IProvider<TwilioWebhookParams> {
   /**
    * Feed a webhook POST whose URL is the configured `webhookUrl` (or rebuilt
    * from `webhookPath` + Host headers). Pass the RAW body. Returns the HTTP
-   * status to answer: 200 accepted, 400 unreadable, 403 bad/missing signature.
+   * status to answer, or a promise of it (always `await` it): 200 accepted, 400
+   * unreadable, 403 bad/missing signature, 503 when the bot did not accept it (stopped,
+   * or its store is down; Twilio then calls your fallback URL, if you set one).
    *
    * `requestUrl` is the path + query of the request as received (`req.url`;
    * `@botmesh/server` passes it). Only the `webhookPath` mode reads it, and
@@ -163,7 +164,7 @@ export class TwilioProvider implements IProvider<TwilioWebhookParams> {
    * (`?tenant=a`), while the public path stays `webhookPath` (proxies may
    * rewrite it). A configured `webhookUrl` is always used as is.
    */
-  ingest(rawEvent: unknown, headers?: HeaderBag, requestUrl?: string): number {
+  ingest(rawEvent: unknown, headers?: HeaderBag, requestUrl?: string): number | Promise<number> {
     const url = this.config.webhookUrl || this.urlFromHeaders(headers, requestUrl)
     return this.handleWebhook({ url: url ?? '', body: rawEvent, ...(headers ? { headers } : {}) }, true)
   }
@@ -173,7 +174,7 @@ export class TwilioProvider implements IProvider<TwilioWebhookParams> {
    * dynamic paths). For JSON webhooks that URL must include the
    * `bodySHA256` query parameter Twilio added; without it the request is 403.
    */
-  ingestRequest(req: TwilioIngestRequest): number {
+  ingestRequest(req: TwilioIngestRequest): number | Promise<number> {
     return this.handleWebhook(req, false)
   }
 
@@ -183,7 +184,7 @@ export class TwilioProvider implements IProvider<TwilioWebhookParams> {
    * body the way Twilio does; the signature then covers that hash, so a
    * different body cannot reuse it.
    */
-  private handleWebhook(req: TwilioIngestRequest, deriveBodyHash: boolean): number {
+  private handleWebhook(req: TwilioIngestRequest, deriveBodyHash: boolean): number | Promise<number> {
     const raw = rawText(req.body)
     let params: TwilioParams
     let jsonBody = false
@@ -233,8 +234,7 @@ export class TwilioProvider implements IProvider<TwilioWebhookParams> {
       if (parsed.inbound.to) this.replyFrom.set(parsed.inbound.chatId, parsed.inbound.to)
       this.lastInbound.set(parsed.inbound.chatId, { sid: parsed.inbound.messageSid, at: Date.now() })
     }
-    for (const event of parsed.events) this.fan(event)
-    return 200
+    return ingestStatus(parsed.events.map((event) => this.fan(event)))
   }
 
   private urlFromHeaders(headers: HeaderBag | undefined, requestUrl: string | undefined): string | undefined {

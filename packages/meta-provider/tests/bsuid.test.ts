@@ -351,9 +351,10 @@ describe('CloudAPIProvider — stable identity with BSUIDs', () => {
     }
     const p = new CloudAPIProvider({ ...baseCfg, identityMap })
     const seen = collect(p)
-    expect(p.ingest(textWebhook({ bsuid: BSUID }, 'wamid.1', 'uno'))).toBe(200)
-    expect(p.ingest(textWebhook({ phone: '573001112233', bsuid: 'CO.998877' }, 'wamid.2', 'dos'))).toBe(200)
+    const first = p.ingest(textWebhook({ bsuid: BSUID }, 'wamid.1', 'uno'))
+    const second = p.ingest(textWebhook({ phone: '573001112233', bsuid: 'CO.998877' }, 'wamid.2', 'dos'))
     expect(seen).toHaveLength(0) // waiting on the async lookup; order must be kept
+    expect(await Promise.all([first, second])).toEqual([200, 200])
     await vi.waitFor(() => expect(seen).toHaveLength(2))
     expect(messages(seen).map((m) => [m.ref.id, m.chatId])).toEqual([['wamid.1', PHONE], ['wamid.2', '573001112233']])
   })

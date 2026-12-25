@@ -244,7 +244,7 @@ describe('Telegram end-to-end (webhook)', () => {
     const server = createServer(async (req, res) => {
       const chunks: Buffer[] = []
       for await (const c of req) chunks.push(c as Buffer)
-      res.statusCode = provider.ingest(Buffer.concat(chunks), req.headers)
+      res.statusCode = await provider.ingest(Buffer.concat(chunks), req.headers)
       res.end()
     })
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()))

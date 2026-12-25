@@ -23,8 +23,8 @@
  *   selfUniqueIdentifier: process.env.TIKTOK_SELF_UID!, // needed for comments (loop guard)
  * })
  * const bot = new Bot({ provider })
- * app.post('/tiktok', express.raw({ type: '*\/*' }), (req, res) => {
- *   res.sendStatus(provider.ingest(req.body, req.headers))
+ * app.post('/tiktok', express.raw({ type: '*\/*' }), async (req, res) => {
+ *   res.sendStatus(await provider.ingest(req.body, req.headers))
  * })
  * ```
  */
@@ -52,6 +52,7 @@ import {
   type SerializedMediaRef,
   type UserId,
 } from '@botmesh/core'
+import { InboundFeed, ingestStatus } from '@botmesh/core/spi'
 import { highIntentChatId, parseTikTokChatId, type TikTokChatTarget } from './chatId.js'
 import { TikTokApiError, toTikTokError } from './errors.js'
 import { parseJsonLossless } from './json.js'
@@ -179,7 +180,7 @@ export class TikTokProvider implements IProvider<unknown> {
 
   private readonly config: TikTokProviderConfig
   private readonly logger: LoggerLike
-  private readonly listeners = new Set<(e: InboundEvent) => void | Promise<void>>()
+  private readonly feed = new InboundFeed({ error: (obj, msg) => this.logger.error(obj, msg) })
   private readonly ownComments = new Set<string>()
   /** commentId -> commenter, from `im_receive_high_intent_comment`. */
   private readonly highIntentPeers = new Map<string, string>()
@@ -215,32 +216,31 @@ export class TikTokProvider implements IProvider<unknown> {
   /* Events ---------------------------------------------------------------- */
 
   onEvent(listener: (event: InboundEvent<unknown>) => void | Promise<void>): () => void {
-    this.listeners.add(listener)
-    return () => { this.listeners.delete(listener) }
+    return this.feed.onEvent(listener)
   }
 
   /** The last connection state this provider emitted was `'ready'` (presence hints are skipped otherwise). */
   private presenceReady = false
 
-  private fan(e: InboundEvent): void {
+  /** Emit one event; the promise (if any) settles when the bot accepted it, see `InboundFeed`. */
+  private fan(e: InboundEvent): Promise<void> | undefined {
     if (e.kind === 'connection') this.presenceReady = e.update.state === 'ready'
-    for (const listener of this.listeners) {
-      try {
-        void Promise.resolve(listener(e)).catch((err: unknown) => this.logger.error({ err, eventKind: e.kind }, 'provider event listener failed'))
-      } catch (err) {
-        this.logger.error({ err, eventKind: e.kind }, 'provider event listener failed')
-      }
-    }
+    return this.feed.emit(e)
+  }
+
+  /** Emit an event nobody has to accept (connection changes, statuses, votes). */
+  private announce(e: InboundEvent): void {
+    this.fan(e)?.catch(() => {})
   }
 
   async start(): Promise<void> {
-    this.fan({ kind: 'connection', update: { state: 'ready' } })
+    this.announce({ kind: 'connection', update: { state: 'ready' } })
     this.logger.debug('TikTokProvider ready — wire your webhook callback URL to ingest()')
   }
 
   async stop(): Promise<void> {
     this.presenceReady = false
-    this.fan({ kind: 'connection', update: { state: 'closed' } })
+    this.announce({ kind: 'connection', update: { state: 'closed' } })
   }
 
   /* Webhook --------------------------------------------------------------- */
@@ -248,11 +248,12 @@ export class TikTokProvider implements IProvider<unknown> {
   /**
    * Feed a webhook POST. Pass the RAW body (string or Buffer) and the request
    * headers: the signature is computed over the exact bytes TikTok sent.
-   * Returns the HTTP status to answer with: 200 accepted (also for events this
-   * provider ignores — TikTok retries non-200 for 72 h), 400 unusable body,
-   * 403 bad/missing/stale signature. Answer quickly; handlers run async.
+   * Returns the HTTP status to answer with, or a promise of it (always `await` it): 200
+   * accepted (also for events this provider ignores — TikTok retries non-200 for 72 h),
+   * 400 unusable body, 403 bad/missing/stale signature, 503 when the bot did not accept it
+   * (stopped, or its store is down). It never waits for the handlers.
    */
-  ingest(body: unknown, headers?: WebhookHeaders): number {
+  ingest(body: unknown, headers?: WebhookHeaders): number | Promise<number> {
     const secret = this.config.appSecret
     if (secret) {
       if (typeof body !== 'string' && !Buffer.isBuffer(body)) {
@@ -282,6 +283,7 @@ export class TikTokProvider implements IProvider<unknown> {
     }
 
     const self = this.config.selfUniqueIdentifier
+    const accepted: Array<Promise<void> | undefined> = []
     const conversationChatId = (info: ConversationChatInfo) => this.highIntentChatFor(info)
     for (const event of parseWebhook(envelope, { selfUniqueIdentifier: self, conversationChatId })) {
       if (event.kind === 'message' && event.message.chat.platformData?.surface === 'high-intent-comment') {
@@ -299,9 +301,9 @@ export class TikTokProvider implements IProvider<unknown> {
         }
         if (this.ownComments.has(event.message.ref.id)) continue // echo of a reply this process just posted
       }
-      this.fan(event as InboundEvent)
+      accepted.push(this.fan(event as InboundEvent))
     }
-    return 200
+    return ingestStatus(accepted)
   }
 
   /**

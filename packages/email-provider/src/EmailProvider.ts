@@ -57,6 +57,7 @@ import {
   type UserId,
   type JsonValue,
 } from '@botmesh/core'
+import { InboundFeed, InboundNotAcceptedError } from '@botmesh/core/spi'
 import { domainOf, hasUnsafeAddressChars, looksLikeAddress, normalizeAddress, type EmailAddress } from './address.js'
 import { isAuthenticated } from './auth.js'
 import { detectBounce } from './bounce.js'
@@ -100,11 +101,11 @@ function provision(accessToken: () => string | Promise<string>): ProvisionCallba
 }
 
 /** Why `ingest()` / IMAP processing did not emit a message. */
-export type EmailSkipReason = AutomatedReason | 'self' | 'bounce' | 'flood' | 'invalid' | 'too-large' | 'unauthenticated'
+export type EmailSkipReason = AutomatedReason | 'self' | 'bounce' | 'flood' | 'invalid' | 'too-large' | 'unauthenticated' | 'refused'
 
 /** Result of `EmailProvider.ingest()` — `status` is suitable as an HTTP status. */
 export interface EmailIngestResult {
-  status: 200 | 400 | 413
+  status: 200 | 400 | 413 | 503
   accepted: boolean
   reason?: EmailSkipReason
 }
@@ -183,7 +184,7 @@ export class EmailProvider implements IProvider<EmailRaw> {
   private readonly cacheLimit: number
   private readonly maxInboundBytes: number
   private readonly http: SecureFetchOptions
-  private readonly listeners = new Set<(e: InboundEvent<EmailRaw>) => void | Promise<void>>()
+  private readonly feed = new InboundFeed<EmailRaw>({ error: (obj, msg) => this.logger.error(obj, msg) })
   private readonly suppressed = new Set<string>()
   private readonly cache = new Map<string, Buffer>()
   private cacheBytes = 0
@@ -232,26 +233,24 @@ export class EmailProvider implements IProvider<EmailRaw> {
   /* Events ---------------------------------------------------------------- */
 
   onEvent(listener: (e: InboundEvent<EmailRaw>) => void | Promise<void>): () => void {
-    this.listeners.add(listener)
-    return () => { this.listeners.delete(listener) }
+    return this.feed.onEvent(listener)
   }
 
-  private fan(e: InboundEvent<EmailRaw>): void {
-    for (const listener of this.listeners) {
-      try {
-        void Promise.resolve(listener(e))
-          .catch((error: unknown) => this.logger.error({ err: error, eventKind: e.kind }, 'provider event listener failed'))
-      } catch (error) {
-        this.logger.error({ err: error, eventKind: e.kind }, 'provider event listener failed')
-      }
-    }
+  /** Emit one event; the promise (if any) settles when the bot accepted it, see `InboundFeed`. */
+  private fan(e: InboundEvent<EmailRaw>): Promise<void> | undefined {
+    return this.feed.emit(e)
+  }
+
+  /** Emit an event nobody has to accept (connection changes, statuses, votes). */
+  private announce(e: InboundEvent<EmailRaw>): void {
+    this.fan(e)?.catch(() => {})
   }
 
   private emitConnection(state: ConnectionState, reason?: DisconnectReason, detail?: string): void {
     const update: { state: ConnectionState; reason?: DisconnectReason; detail?: { message: string } } = { state }
     if (reason) update.reason = reason
     if (detail) update.detail = { message: detail }
-    this.fan({ kind: 'connection', update })
+    this.announce({ kind: 'connection', update })
   }
 
   /* Lifecycle -------------------------------------------------------------- */
@@ -393,7 +392,9 @@ export class EmailProvider implements IProvider<EmailRaw> {
   /**
    * Push a raw RFC 822 message (Buffer / string / Uint8Array) — for inbound-mail
    * webhooks (SES, Mailgun "raw MIME", Postfix pipe) or tests. Resolves once the
-   * message was classified; handlers run asynchronously.
+   * message was classified and the bot accepted it (it never waits for the handlers);
+   * `status: 503` with `reason: 'refused'` when it could not (stopped, or its store is
+   * down): the sender must deliver it again.
    */
   async ingest(rawEvent: unknown): Promise<EmailIngestResult> {
     let source: Buffer
@@ -401,7 +402,13 @@ export class EmailProvider implements IProvider<EmailRaw> {
     else if (rawEvent instanceof Uint8Array) source = Buffer.from(rawEvent)
     else return { status: 400, accepted: false, reason: 'invalid' }
     if (source.length > this.maxInboundBytes) return { status: 413, accepted: false, reason: 'too-large' }
-    const reason = await this.handleRaw(source)
+    let reason: EmailSkipReason | undefined
+    try {
+      reason = await this.handleRaw(source)
+    } catch (err) {
+      if (err instanceof InboundNotAcceptedError) return { status: 503, accepted: false, reason: 'refused' }
+      throw err
+    }
     return reason ? { status: 200, accepted: false, reason } : { status: 200, accepted: true }
   }
 
@@ -453,7 +460,12 @@ export class EmailProvider implements IProvider<EmailRaw> {
       this.flood?.refund(sender) // it is retried: count it once
       throw err
     }
-    this.fan({ kind: 'message', message: this.toInbound(email, messageId, chatId, sender, meta) })
+    try {
+      await this.fan({ kind: 'message', message: this.toInbound(email, messageId, chatId, sender, meta) })
+    } catch (err) {
+      this.flood?.refund(sender) // delivered again: count it once
+      throw err
+    }
     return undefined
   }
 
@@ -553,7 +565,7 @@ export class EmailProvider implements IProvider<EmailRaw> {
       const error: { code?: string; message?: string } = {}
       if (r.status) error.code = r.status
       if (r.diagnostic) error.message = r.diagnostic
-      this.fan({
+      this.announce({
         kind: 'status',
         status: {
           ref: { id: original, chatId },

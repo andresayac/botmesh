@@ -112,9 +112,9 @@ bot.when('hi', async (ctx) => { await ctx.reply('Hello!') })
 await bot.start()
 
 const app = express()
-app.post('/telegram', express.raw({ type: '*/*' }), (req, res) => {
+app.post('/telegram', express.raw({ type: '*/*' }), async (req, res) => {
   // ingest() checks X-Telegram-Bot-Api-Secret-Token (timing-safe) and parses the body.
-  res.sendStatus(provider.ingest(req.body, req.headers)) // 200 accepted / 401 bad secret / 400 bad body / 503 bot stopped
+  res.sendStatus(await provider.ingest(req.body, req.headers)) // 200 accepted / 401 bad secret / 400 bad body / 503 bot stopped
 })
 app.listen(3000)
 // Register once: POST /bot<token>/setWebhook { url: 'https://…/telegram', secret_token: TG_WEBHOOK_SECRET }

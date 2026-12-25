@@ -39,8 +39,8 @@ describe('Messenger + Bot end to end', () => {
     await bot.start()
     try {
       const raw = body({ sender: { id: 'PSID-1' }, recipient: { id: 'PG' }, timestamp: 1_760_000_000_000, message: { mid: 'm.1', text: 'hola' } })
-      expect(provider.ingest(raw.replace('hola', 'HOLA'), sign(raw))).toBe(403)
-      expect(provider.ingest(raw, sign(raw))).toBe(200)
+      expect(await provider.ingest(raw.replace('hola', 'HOLA'), sign(raw))).toBe(403)
+      expect(await provider.ingest(raw, sign(raw))).toBe(200)
       await until(() => calls.length === 1)
       await tick(30)
       expect(calls).toHaveLength(1)
@@ -60,7 +60,7 @@ describe('Messenger + Bot end to end', () => {
     await bot.start()
     try {
       const raw = body({ sender: { id: 'PSID-1' }, recipient: { id: 'PG' }, timestamp: 2, reaction: { reaction: 'love', emoji: '❤️', action: 'react', mid: 'm.out.1' } })
-      expect(provider.ingest(raw, sign(raw))).toBe(200)
+      expect(await provider.ingest(raw, sign(raw))).toBe(200)
       await until(() => reactions.length === 1)
       expect(reactions[0]).toMatchObject({ emoji: '❤️', senderId: 'PSID-1', removed: false, ref: { id: 'm.out.1', chatId: 'PSID-1' } })
     } finally {

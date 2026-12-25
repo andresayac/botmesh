@@ -38,6 +38,7 @@ import type {
   UserId,
 } from '@botmesh/core'
 import { ProviderError } from '@botmesh/core'
+import { InboundFeed, ingestStatus } from '@botmesh/core/spi'
 import type { InstagramProviderConfig, InstagramSendResponse } from './types.js'
 import { GraphClient } from './graphClient.js'
 import { toOutboundParts } from './toOutbound.js'
@@ -75,7 +76,7 @@ export class InstagramProvider implements IProvider<unknown> {
   private readonly config: Required<Pick<InstagramProviderConfig, 'apiVersion' | 'graphUrl'>> & InstagramProviderConfig
   private readonly logger: LoggerLike
   private readonly graph: GraphClient
-  private listeners = new Set<(e: InboundEvent) => void | Promise<void>>()
+  private readonly feed = new InboundFeed({ error: (obj, msg) => this.logger.error(obj, msg) })
 
   constructor(config: InstagramProviderConfig) {
     if (typeof config.accessToken !== 'string' || config.accessToken.trim() === '') {
@@ -133,22 +134,20 @@ export class InstagramProvider implements IProvider<unknown> {
   /* Events ---------------------------------------------------------------- */
 
   onEvent(listener: (e: InboundEvent) => void | Promise<void>): () => void {
-    this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
+    return this.feed.onEvent(listener)
   }
   /** The last connection state this provider emitted was `'ready'` (presence hints are skipped otherwise). */
   private presenceReady = false
 
-  private fan(e: InboundEvent): void {
+  /** Emit one event; the promise (if any) settles when the bot accepted it, see `InboundFeed`. */
+  private fan(e: InboundEvent): Promise<void> | undefined {
     if (e.kind === 'connection') this.presenceReady = e.update.state === 'ready'
-    for (const listener of this.listeners) {
-      try {
-        void Promise.resolve(listener(e))
-          .catch((error) => this.logger.error({ err: error, eventKind: e.kind }, 'provider event listener failed'))
-      } catch (error) {
-        this.logger.error({ err: error, eventKind: e.kind }, 'provider event listener failed')
-      }
-    }
+    return this.feed.emit(e)
+  }
+
+  /** Emit an event nobody has to accept (connection changes, statuses, votes). */
+  private announce(e: InboundEvent): void {
+    this.fan(e)?.catch(() => {})
   }
 
   /** Set by `stop()`, cleared by `start()`: a stopped provider refuses webhooks with 503 so Meta redelivers them. */
@@ -157,13 +156,13 @@ export class InstagramProvider implements IProvider<unknown> {
   /** No socket to open — the transport is webhook-driven. */
   async start(): Promise<void> {
     this.stopped = false
-    this.fan({ kind: 'connection', update: { state: 'ready' } })
+    this.announce({ kind: 'connection', update: { state: 'ready' } })
     this.logger.debug('InstagramProvider ready — wire your webhook to ingest()')
   }
   async stop(): Promise<void> {
     this.stopped = true
     this.presenceReady = false
-    this.fan({ kind: 'connection', update: { state: 'closed' } })
+    this.announce({ kind: 'connection', update: { state: 'closed' } })
   }
 
   /* Webhook --------------------------------------------------------------- */
@@ -178,9 +177,10 @@ export class InstagramProvider implements IProvider<unknown> {
    * are passed, the body is verified against `X-Hub-Signature-256` first
    * (forged bodies are dropped → 403). Normalized events are emitted via
    * onEvent. Returns the HTTP status the host should send; a body that is not
-   * a JSON object answers 400 instead of throwing.
+   * a JSON object answers 400 instead of throwing; a stopped provider, or a bot that could
+   * not accept the events (its store is down), 503. May return a promise: always `await` it.
    */
-  ingest(body: unknown, headers?: Record<string, string | string[] | undefined>): number {
+  ingest(body: unknown, headers?: Record<string, string | string[] | undefined>): number | Promise<number> {
     // Stopped: nothing may reach the bot. 503 makes Meta redeliver after a restart.
     if (this.stopped) return 503
     const sig = checkGraphSignature({ body, headers, appSecret: this.config.appSecret, logger: this.logger })
@@ -190,8 +190,7 @@ export class InstagramProvider implements IProvider<unknown> {
       this.logger.warn('webhook rejected: body is not a JSON object')
       return parsed.status
     }
-    for (const event of parseInbound(parsed.body, this.config.selfId)) this.fan(event)
-    return 200
+    return ingestStatus(parseInbound(parsed.body, this.config.selfId).map((event) => this.fan(event)))
   }
 
   /* Outbound -------------------------------------------------------------- */

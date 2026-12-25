@@ -18,8 +18,8 @@
  *   webhookSecret: process.env.EVOLUTION_WEBHOOK_SECRET!,
  * })
  * const bot = new Bot({ provider })
- * app.post('/webhook/evolution', express.text({ type: '*\/*' }), (req, res) => {
- *   res.sendStatus(provider.ingest(req.body, req.headers))
+ * app.post('/webhook/evolution', express.text({ type: '*\/*' }), async (req, res) => {
+ *   res.sendStatus(await provider.ingest(req.body, req.headers))
  * })
  * ```
  */
@@ -49,6 +49,7 @@ import {
   RecipientUnreachableError,
   UnsupportedContentError,
 } from '@botmesh/core'
+import { InboundFeed, ingestStatus } from '@botmesh/core/spi'
 import {
   WaIdentityStore,
   describeErrorBody,
@@ -123,7 +124,7 @@ export class EvolutionProvider implements IProvider<unknown> {
   private readonly http: RestHttpOptions
   private readonly logger: LoggerLike
   private readonly identity: WaIdentityStore
-  private readonly listeners = new Set<(e: InboundEvent) => void | Promise<void>>()
+  private readonly feed = new InboundFeed({ error: (obj, msg) => this.logger.error(obj, msg) })
   private _selfId: string | null
 
   constructor(private readonly config: EvolutionProviderConfig) {
@@ -153,27 +154,25 @@ export class EvolutionProvider implements IProvider<unknown> {
   /* Events ---------------------------------------------------------------- */
 
   onEvent(listener: (e: InboundEvent) => void | Promise<void>): () => void {
-    this.listeners.add(listener)
-    return () => { this.listeners.delete(listener) }
+    return this.feed.onEvent(listener)
   }
 
   /** The last connection state this provider emitted was `'ready'` (presence hints are skipped otherwise). */
   private presenceReady = false
 
-  private fan(e: InboundEvent): void {
+  /** Emit one event; the promise (if any) settles when the bot accepted it, see `InboundFeed`. */
+  private fan(e: InboundEvent): Promise<void> | undefined {
     if (e.kind === 'connection') this.presenceReady = e.update.state === 'ready'
-    for (const listener of this.listeners) {
-      try {
-        void Promise.resolve(listener(e))
-          .catch((error) => this.logger.error({ err: error, eventKind: e.kind }, 'provider event listener failed'))
-      } catch (error) {
-        this.logger.error({ err: error, eventKind: e.kind }, 'provider event listener failed')
-      }
-    }
+    return this.feed.emit(e)
+  }
+
+  /** Emit an event nobody has to accept (connection changes, statuses, votes). */
+  private announce(e: InboundEvent): void {
+    this.fan(e)?.catch(() => {})
   }
 
   private emitConnection(state: ConnectionState, extra: { reason?: DisconnectReason; detail?: string; authPayload?: unknown } = {}): void {
-    this.fan({
+    this.announce({
       kind: 'connection',
       update: {
         state,
@@ -263,11 +262,12 @@ export class EvolutionProvider implements IProvider<unknown> {
 
   /**
    * Feed one webhook POST (raw body string/Buffer — or the parsed object) plus
-   * its headers. Returns the HTTP status to answer with: 200 accepted (also for
-   * other instances' or unknown events, so Evolution does not retry), 401 when
-   * authentication fails, 400 when the body is not an Evolution webhook.
+   * its headers. Returns the HTTP status to answer with, or a promise of it (always
+   * `await` it): 200 accepted (also for other instances' or unknown events, so
+   * Evolution does not retry), 401 when authentication fails, 400 when the body is not
+   * an Evolution webhook, 503 when the bot did not accept it (stopped, or its store is down).
    */
-  ingest(rawEvent: unknown, headers?: HeaderBag): number {
+  ingest(rawEvent: unknown, headers?: HeaderBag): number | Promise<number> {
     if (!this.authorized(headers)) {
       this.logger.warn(
         { expected: this.expectedCredential() },
@@ -301,8 +301,7 @@ export class EvolutionProvider implements IProvider<unknown> {
       const wuid = normalizeJid(hook.data.wuid)
       if (wuid) this._selfId = this.identity.resolve(wuid) ?? wuid
     }
-    for (const e of parseWebhook(hook, { identity: this.identity, selfId: this._selfId })) this.fan(e)
-    return 200
+    return ingestStatus(parseWebhook(hook, { identity: this.identity, selfId: this._selfId }).map((e) => this.fan(e)))
   }
 
   /* Outbound -------------------------------------------------------------- */

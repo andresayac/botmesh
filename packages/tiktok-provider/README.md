@@ -45,8 +45,8 @@ await bot.start()
 
 // YOUR server serves the webhook. Pass the RAW body: the signature is computed over those bytes.
 const app = express()
-app.post('/tiktok/webhook', express.raw({ type: '*/*' }), (req, res) => {
-  res.sendStatus(provider.ingest(req.body, req.headers))
+app.post('/tiktok/webhook', express.raw({ type: '*/*' }), async (req, res) => {
+  res.sendStatus(await provider.ingest(req.body, req.headers))
 })
 app.listen(3000)
 ```
