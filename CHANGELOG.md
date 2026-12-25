@@ -4,6 +4,21 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/). Versionado po
 
 ## [Unreleased]
 
+### Tercera fase de la auditoría: mensajes que no se pierden, parada ordenada y datos personales (2026-12)
+- `@botmesh/core` y los canales: un mensaje que el bot no puede aceptar (parado, parándose, o con el store o el journal caídos) ya no se pierde. Los webhooks responden 503, Telegram en polling conserva su offset e IMAP su cursor, y la plataforma lo entrega de nuevo. En rutas propias hay que usar `await provider.ingest(...)`. `metrics().dropped` añade `stopped` y `failed`.
+- `@botmesh/baileys`: se procesan al reconectar los mensajes recibidos durante una desconexión de menos de 24 horas (`offlineMessages`); `bot.on('status')` informa de entregas, lecturas y envíos rechazados (`receipts`).
+- `@botmesh/core`: `bot.stop({ drain: true })` termina los mensajes ya aceptados, incluidas las respuestas de IA. `stopOnSignals()` nuevo, que usan los proyectos de `create-botmesh`.
+- Temas de los foros de Telegram: `ctx.threadId`, respuestas y conversaciones por tema, y `{ threadId }` en `bot.send()` y `bot.trigger()`.
+- Mensajes borrados: evento `'message-deleted'` en Baileys, Evolution, WPPConnect, Instagram y Discord. El contenido guardado se borra salvo con `deletedMessages: 'keep'`.
+- Contactos compartidos en `ctx.sharedContacts`.
+- `@botmesh/gupshup`: ya no se descarta a los usuarios con nombre de usuario de WhatsApp y sin teléfono (`identityMap`).
+- Datos personales: `bot.deleteSubject()` y `bot.exportSubject()` alcanzan chats directos, historial de IA, flujos abiertos, journals, tickets, vínculos de Chatwoot e hilos de email, con los otros ids de la persona. Hay que revisar `result.failures` antes de confirmar un borrado. Los plugins participan con `ctx.onSubjectData()`. Guía nueva de privacidad.
+- Durabilidad: los registros de entrada que fallan definitivamente se borran a los 30 días (`durability.deadRetention`).
+- Stores: los listados aceptan `{ prefix }`; con varios bots en una base, cada uno lee solo sus filas.
+- `@botmesh/redis-store`: tras una caída larga de Redis los turnos y liderazgos nuevos ya no se rechazan como caducados, y `stop()` no se queda colgado.
+- `@botmesh/discord`: parar mientras el gateway conecta ya no termina el proceso.
+- Nombres de opciones comunes: `url` en los stores de Postgres y MySQL, y `baseUrl` en Discord, Twilio y Dialogflow. Los nombres anteriores siguen funcionando.
+
 ### Segunda fase de la auditoría: seguridad, gasto y tareas programadas (2026-12)
 - `@botmesh/baileys`: la media entrante solo se descarga de los servidores de WhatsApp, con límite de tamaño y de tiempo y comprobación de integridad (antes la dirección la elegía el remitente). Opción nueva `inboundMedia: { maxBytes, timeoutMs }`; `MediaRef.size` lleva el tamaño declarado.
 - `@botmesh/server`: las conexiones lentas ya no bloquean todos los webhooks. Los bodies en recepción tienen su propio límite, `maxReading` (256), y `maxConcurrent` solo cuenta los webhooks en proceso.
