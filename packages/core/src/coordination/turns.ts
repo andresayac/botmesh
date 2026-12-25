@@ -60,7 +60,8 @@ export class ChatTurnGate {
     const ticketP: Promise<Ticket> = previous.then(() => coordinator.reserve(key), () => coordinator.reserve(key))
     const tail = ticketP.catch(() => undefined)
     this.reservations.set(key, tail)
-    void tail.finally(() => { if (this.reservations.get(key) === tail) this.reservations.delete(key) })
+    const forget = () => { if (this.reservations.get(key) === tail) this.reservations.delete(key) }
+    void tail.then(forget, forget)
 
     return async (job) => {
       let ticket: Ticket

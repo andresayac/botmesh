@@ -238,8 +238,14 @@ export function chatwootPlugin(config: ChatwootPluginConfig): ChatwootPlugin {
     const prev = queues.get(chatId) ?? Promise.resolve()
     const run = prev.then(fn).catch((error) => report(error, context))
     queues.set(chatId, run)
-    void run.then(() => { if (queues.get(chatId) === run) queues.delete(chatId) })
+    const forget = () => { if (queues.get(chatId) === run) queues.delete(chatId) }
+    void run.then(forget, forget)
     return track(run)
+  }
+
+  /** {@link enqueue} without waiting. Failures were already reported. */
+  const run = (chatId: ChatId, context: string, fn: () => Promise<void>): void => {
+    enqueue(chatId, context, fn).catch((error: unknown) => report(error, context))
   }
 
   const rememberOwn = (id: number) => {
@@ -374,7 +380,7 @@ export function chatwootPlugin(config: ChatwootPluginConfig): ChatwootPlugin {
     let extra: string[] = []
     try { extra = config.labels?.message?.(ctx) ?? [] } catch (error) { report(error, 'labels.message') }
     const text = inboundText(ctx)
-    void enqueue(ctx.from, 'inbound', () => withConversation(ctx.from, ctx, async (conversationId) => {
+    run(ctx.from, 'inbound', () => withConversation(ctx.from, ctx, async (conversationId) => {
       await client.createMessage(conversationId, { content: text, messageType: 'incoming' })
       if (extra.length) await mergeLabels(conversationId, extra)
     }))
@@ -383,12 +389,12 @@ export function chatwootPlugin(config: ChatwootPluginConfig): ChatwootPlugin {
   const onSent = (payload: { chatId: ChatId; content: OutboundContent }) => {
     if (config.syncOutbound === false || agentContents.has(payload.content) || !shouldSync(payload.chatId)) return
     const text = outboundText(payload.content)
-    void enqueue(payload.chatId, 'outbound', () => withConversation(payload.chatId, undefined, (id) => postOutgoing(id, text)))
+    run(payload.chatId, 'outbound', () => withConversation(payload.chatId, undefined, (id) => postOutgoing(id, text)))
   }
 
   const onHandoff = (e: HandoffEvent) => {
     const fromChatwoot = e.reason?.startsWith('chatwoot:') ?? false
-    void enqueue(e.chatId, 'handoff', () => withConversation(e.chatId, undefined, async (conversationId) => {
+    run(e.chatId, 'handoff', () => withConversation(e.chatId, undefined, async (conversationId) => {
       if (!fromChatwoot) {
         await client.toggleStatus(conversationId, 'open')
         if (config.handoffNote !== false) {
@@ -401,7 +407,7 @@ export function chatwootPlugin(config: ChatwootPluginConfig): ChatwootPlugin {
   }
 
   const onResume = (e: ResumeEvent) => {
-    void enqueue(e.chatId, 'resume', async () => {
+    run(e.chatId, 'resume', async () => {
       const link = await mapping.get(e.chatId)
       if (link?.conversationId === undefined) return
       const conversationId = link.conversationId
@@ -587,7 +593,9 @@ export function chatwootPlugin(config: ChatwootPluginConfig): ChatwootPlugin {
       // `POST //` is not a parseable target: answer it, an exception here would end the process.
       const url = URL.parse(req.url ?? '/', 'http://localhost')
       if (!url) return reply(400, 'bad request')
-      void handleWebhook({ rawBody: Buffer.concat(chunks), headers: req.headers, query: url.searchParams }).then((r) => reply(r.status, r.body))
+      void handleWebhook({ rawBody: Buffer.concat(chunks), headers: req.headers, query: url.searchParams })
+        .then((r) => reply(r.status, r.body))
+        .catch((error: unknown) => { report(error, 'webhook'); res.destroy() })
     })
   }
 
@@ -599,14 +607,14 @@ export function chatwootPlugin(config: ChatwootPluginConfig): ChatwootPlugin {
     chatOf: (conversationId) => mapping.chatOf(conversationId),
     addLabels(chatId, labels) {
       return new Promise<void>((resolve, reject) => {
-        void enqueue(chatId, 'labels', async () => {
+        run(chatId, 'labels', async () => {
           try { await withConversation(chatId, undefined, (id) => mergeLabels(id, labels)); resolve() } catch (e) { reject(e) }
         })
       })
     },
     removeLabels(chatId, labels) {
       return new Promise<void>((resolve, reject) => {
-        void enqueue(chatId, 'labels', async () => {
+        run(chatId, 'labels', async () => {
           try {
             const link = await mapping.get(chatId)
             if (link?.conversationId !== undefined) await mergeLabels(link.conversationId, [], labels)

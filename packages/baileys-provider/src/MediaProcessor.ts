@@ -75,6 +75,18 @@ export interface RemoteMediaConfig {
   fetch?: typeof globalThis.fetch
 }
 
+/** How the provider downloads the media users send. */
+export interface InboundMediaConfig {
+  /** Largest file accepted, in bytes (it is held in memory). Default 100 MiB. */
+  maxBytes?: number
+  /** Time allowed for the whole download, a re-upload request included. Default 2 minutes. */
+  timeoutMs?: number
+  /** DNS resolver used to vet hosts (tests, egress gateways). */
+  resolver?: HostResolver
+  /** Custom fetch (tests, egress proxies). */
+  fetch?: typeof globalThis.fetch
+}
+
 export const REMOTE_MEDIA_MAX_BYTES = 64 * 1024 * 1024
 
 /** Secure download of one http(s) URL, with the provider's error mapping. */

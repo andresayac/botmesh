@@ -251,7 +251,7 @@ export async function startSandbox(opts: SandboxOptions = {}): Promise<RunningSa
   }
 
   try {
-    ui = await listen((req, res) => { void handler(req, res) }, { port: opts.port ?? 4610, host })
+    ui = await listen((req, res) => { handler(req, res).catch(() => res.destroy()) }, { port: opts.port ?? 4610, host })
     guard = createGuard({ bindHost: host, port: ui.port, token, ...(opts.allowedHosts ? { allowedHosts: opts.allowedHosts } : {}) })
     if (!isLoopbackHost(host)) opts.logger?.warn({ host }, 'sandbox: the UI is bound to a non-loopback address; anyone who can reach it can read the timelines, and with the token drive the simulators (the simulator ports stay on 127.0.0.1)')
     const assetsUrl = ui.url

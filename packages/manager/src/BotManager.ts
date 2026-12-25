@@ -856,7 +856,7 @@ export class BotManager extends EventEmitter {
     const failed = this.failedStarts.has(id)
     this.failedStarts.delete(id)
     this.replaceEntry(id, bot, record)
-    if (failed && old !== bot) void this.retire(id, old)
+    if (failed && old !== bot) this.retire(id, old).catch((err: unknown) => this.logger.warn({ id, err }, 'retiring a bot instance failed'))
   }
 
   /** Best-effort stop of an instance the manager is dropping. Never throws. */

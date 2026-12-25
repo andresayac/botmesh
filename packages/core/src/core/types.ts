@@ -13,7 +13,7 @@ import type { RuntimeMessage } from '../conversations/ConversationRuntime.js'
 import type { Bot } from './Bot.js'
 import type {
   CallEvent, ChatId, ConnectionUpdate, DefaultTools, DeliveryStatus, GroupEvent, InboundReaction, MessageContext,
-  MessageRef, OutboundContent, PollVote, PresenceEvent, SendOptions, SentMessage,
+  MessageRef, OutboundContent, PollVote, PresenceEvent, SendOptions,
 } from './provider.js'
 import type { TypeTrigger, WelcomeTrigger } from './triggers.js'
 

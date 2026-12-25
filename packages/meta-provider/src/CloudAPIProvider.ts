@@ -383,7 +383,8 @@ export class CloudAPIProvider implements IProvider<unknown> {
       .then((events) => { for (const event of events) this.fan(event) })
       .catch((err: unknown) => this.logger.error({ err }, 'CloudAPIProvider failed to resolve webhook identities'))
     this.pending = run
-    void run.then(() => { if (this.pending === run) this.pending = undefined })
+    const forget = () => { if (this.pending === run) this.pending = undefined }
+    void run.then(forget, forget)
   }
 
   /* Outbound -------------------------------------------------------------- */

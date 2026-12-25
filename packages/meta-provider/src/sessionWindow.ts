@@ -429,7 +429,8 @@ export class SessionWindowManager {
     const prev = this.flushing.get(chatId) ?? Promise.resolve()
     const run = prev.then(() => this.drain(chatId, rawSend))
     this.flushing.set(chatId, run)
-    void run.finally(() => { if (this.flushing.get(chatId) === run) this.flushing.delete(chatId) })
+    const forget = () => { if (this.flushing.get(chatId) === run) this.flushing.delete(chatId) }
+    void run.then(forget, forget)
     return run
   }
 

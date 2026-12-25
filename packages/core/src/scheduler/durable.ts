@@ -347,10 +347,11 @@ export class DurableScheduler {
         this.logger?.warn?.({ running: this.runs.size }, 'scheduler: a durable task is still running after stop(); its occurrence may run again')
         resolve()
       }, STOP_GRACE_MS)
-      void Promise.allSettled([...this.runs]).then(() => {
+      const done = () => {
         clearTimeout(timer)
         resolve()
-      })
+      }
+      void Promise.allSettled([...this.runs]).then(done, done)
     })
   }
 
@@ -405,8 +406,12 @@ export class DurableScheduler {
           .finally(() => { entry.busy = false })
         continue
       }
-      if (entry.nextRunAt !== null && entry.nextRunAt <= now) void this.fire(entry)
+      if (entry.nextRunAt !== null && entry.nextRunAt <= now) this.launch(entry)
     }
+  }
+
+  private launch(entry: DurableEntry): void {
+    this.fire(entry).catch((err: unknown) => this.logger?.error?.({ err, taskId: entry.id }, 'durable task could not be run'))
   }
 
   private async fire(entry: DurableEntry): Promise<void> {
@@ -734,7 +739,7 @@ export class DurableScheduler {
       }
       entry.timer = setTimeout(() => {
         entry.timer = undefined
-        if (live()) void this.fire(entry)
+        if (live()) this.launch(entry)
       }, Math.max(0, remaining))
     }
     step()

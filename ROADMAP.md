@@ -419,7 +419,7 @@ No se recomienda mantener todos como first-party. La plataforma debe facilitar p
 ### J. Ingeniería, release y operación
 
 - Unificar Node soportado y versión de TypeScript.
-- ESLint o Biome y formato.
+- Formateador (el linter ya está: `pnpm lint`, oxlint).
 - Coverage mínimo y reportes.
 - Property, fuzz, load y soak tests.
 - Changesets, changelog y política alpha/beta/stable.

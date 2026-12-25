@@ -225,7 +225,9 @@ export class RedisCoordinator implements Coordinator {
     this.lastRenewOk = performance.now()
     this.armDeadline()
     this.running = true
-    this.timer = setInterval(() => { void this.tick() }, Math.max(10, Math.floor(this.leaseMs / 3)))
+    this.timer = setInterval(() => {
+      this.tick().catch((err: unknown) => this.logger?.warn?.({ err }, 'RedisCoordinator: lease renewal failed'))
+    }, Math.max(10, Math.floor(this.leaseMs / 3)))
     this.timer.unref?.()
   }
 

@@ -11,7 +11,7 @@
  * shared suite `test-utils/schedule-store-conformance.ts` runs against every backend.
  */
 
-import type { LeaseProvider, SchedulerLease } from '../coordination/lease.js'
+import type { SchedulerLease } from '../coordination/lease.js'
 
 /**
  * Kind of a durable task.
@@ -128,7 +128,7 @@ export interface SchedulerOptions {
    * one left overdue for `leaderTtlMs` (a task only they registered, or a dead leader).
    * Correctness never depends on it: per-occurrence claims are fenced anyway.
    *
-   * Either a fenced {@link LeaseProvider} (`MemoryLeaseProvider`, `RedisStore#leases()`)
+   * Either a fenced `LeaseProvider` (`MemoryLeaseProvider`, `RedisStore#leases()`)
    * or a multi-replica `Coordinator` (`RedisCoordinator`, `MemoryCoordinator`), whose
    * `tryLead` leadership is used. A bot with `BotConfig.coordination` defaults to its
    * coordinator here.

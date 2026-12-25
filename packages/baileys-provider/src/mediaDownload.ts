@@ -10,19 +10,8 @@
 import { createDecipheriv, createHmac, timingSafeEqual } from 'node:crypto'
 import { extractMessageContent, getContentType, getMediaKeys, toNumber, type MediaType, type WAMessage } from '@whiskeysockets/baileys'
 import { MediaTooLargeError } from '@botmesh/core'
-import { fetchBuffer, isAllowedHostUrl, SecureHttpError, type HostResolver } from '@botmesh/http'
-
-/** How the provider downloads the media users send. */
-export interface InboundMediaConfig {
-  /** Largest file accepted, in bytes (it is held in memory). Default 100 MiB. */
-  maxBytes?: number
-  /** Time allowed for the whole download, a re-upload request included. Default 2 minutes. */
-  timeoutMs?: number
-  /** DNS resolver used to vet hosts (tests, egress gateways). */
-  resolver?: HostResolver
-  /** Custom fetch (tests, egress proxies). */
-  fetch?: typeof globalThis.fetch
-}
+import { fetchBuffer, isAllowedHostUrl, SecureHttpError } from '@botmesh/http'
+import type { InboundMediaConfig } from './MediaProcessor.js'
 
 export const INBOUND_MEDIA_MAX_BYTES = 100 * 1024 * 1024
 const INBOUND_MEDIA_TIMEOUT_MS = 120_000

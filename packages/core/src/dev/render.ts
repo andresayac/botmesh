@@ -150,7 +150,6 @@ export function formatMessage(label: string, body: string): string {
   return `${label}${body.split('\n').join(`\n${pad}`)}\n`
 }
 
-// eslint-disable-next-line no-control-regex
 const ANSI = /\u001b\[[0-9;]*m/g
 
 function visibleLength(text: string): number {

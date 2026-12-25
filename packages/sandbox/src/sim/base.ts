@@ -261,7 +261,7 @@ export abstract class PlatformSimulator extends EventEmitter {
       this.routes()
       this.routesBuilt = true
     }
-    this.listening = await listen((req, res) => this.handle(req, res), {
+    this.listening = await listen((req, res) => { this.handle(req, res).catch(() => res.destroy()) }, {
       ...(this.options.port !== undefined ? { port: this.options.port } : {}),
       ...(this.options.host !== undefined ? { host: this.options.host } : {}),
     })

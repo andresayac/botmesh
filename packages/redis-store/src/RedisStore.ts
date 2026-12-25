@@ -515,9 +515,10 @@ export class RedisStore implements IStore {
     })
     const tail = run.catch(() => {}) // a failed upsert must not poison the next one
     this.mergeChains.set(key, tail)
-    void tail.then(() => {
+    const forget = () => {
       if (this.mergeChains.get(key) === tail) this.mergeChains.delete(key)
-    })
+    }
+    void tail.then(forget, forget)
     return run
   }
 
