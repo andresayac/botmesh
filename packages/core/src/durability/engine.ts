@@ -350,9 +350,9 @@ export class DurableEngine implements DurabilityControl {
     const recovered = this.recovered
     this.recovered = []
     for (const record of recovered) this.spawnReplay(record)
-    this.timer = setInterval(() => { void this.sweep() }, this.pollMs)
+    this.timer = setInterval(() => { this.sweepSoon() }, this.pollMs)
     this.timer.unref?.()
-    void this.runSweep(this.reclaimOwn)
+    this.runSweep(this.reclaimOwn).catch(this.sweepFailed)
   }
 
   /**
@@ -464,12 +464,12 @@ export class DurableEngine implements DurabilityControl {
     // process died while running it, e.g. a message that crashes it). Dead-letter it
     // instead of replaying it into another crash.
     if (record.attempts > this.maxAttempts) {
-      void this.complete(record, 'dead', new Error(`not completed after ${record.attempts - 1} attempts (the process stopped while running it)`))
+      this.complete(record, 'dead', new Error(`not completed after ${record.attempts - 1} attempts (the process stopped while running it)`)).catch(this.deps.reportError)
       return
     }
     let event: InboundEvent
     try { event = decodeInbound(record.payload) } catch (error) {
-      void this.complete(record, 'dead', error)
+      this.complete(record, 'dead', error).catch(this.deps.reportError)
       return
     }
     this.counters.inboundReplayed++
@@ -531,8 +531,18 @@ export class DurableEngine implements DurabilityControl {
     })
     const tracked = done.catch(() => undefined)
     this.processing.add(tracked)
-    void tracked.then(() => this.processing.delete(tracked))
+    const forget = () => this.processing.delete(tracked)
+    void tracked.then(forget, forget)
     return done
+  }
+
+  private readonly sweepFailed = (error: unknown): void => {
+    this.deps.logger.warn({ err: error }, 'durability sweep failed')
+  }
+
+  /** Sweep without waiting for it. */
+  private sweepSoon(): void {
+    this.sweep().catch(this.sweepFailed)
   }
 
   private async complete(record: InboxRecord, how: 'ack' | 'release' | 'fail' | 'dead', error?: unknown): Promise<void> {
@@ -834,7 +844,7 @@ export class DurableEngine implements DurabilityControl {
       if (put.status === 'created') this.counters.outboxJournaled++
       if (i === 0) status = put.status
     }
-    if (this.sweeperOn) void this.sweep()
+    if (this.sweeperOn) this.sweepSoon()
     return { key, status: status === 'created' ? 'queued' : 'exists' }
   }
 
@@ -879,7 +889,7 @@ export class DurableEngine implements DurabilityControl {
         name: 'SendDeferredError', message: `waiting for the earlier part ${behind}`,
       }, { now, retryAt: dueAt, refund: true }))
     }
-    if (this.sweeperOn) void this.sweep()
+    if (this.sweeperOn) this.sweepSoon()
   }
 
   /** Settle an ambiguous claim per `onAmbiguous`: `unknown` (skip) or `pending` (resend, by whoever runs next). */
@@ -1022,7 +1032,9 @@ export class DurableEngine implements DurabilityControl {
         })
         for (const c of sends) {
           if (!notMine(c.record.key)) continue
-          void this.deliverClaimed(c)
+          this.deliverClaimed(c).catch((error: unknown) => {
+            this.deps.logger.warn({ key: c.record.key, err: error }, 'background send could not be processed')
+          })
         }
       } catch (error) { this.deps.logger.warn({ err: error }, 'outbox sweep failed') }
       if (this.retentionMs > 0 && now - this.lastPurge >= 60_000) {

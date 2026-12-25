@@ -75,7 +75,7 @@ export class BotCoordination {
       },
       lost: (key, error) => {
         deps.logger.warn({ key: deps.logId ? deps.logId(key) : key, fence: error.fence, reason: error.reason }, 'chat turn lost; aborting local work for the chat')
-        void runtime.suspend(key)
+        runtime.suspend(key).catch((err: unknown) => deps.logger.error({ err }, 'suspending a conversation failed'))
       },
       settle: (key) => runtime.whenSettled(key),
       expire: async (key) => {

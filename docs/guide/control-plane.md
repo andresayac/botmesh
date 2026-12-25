@@ -419,6 +419,10 @@ createServer(createControlPlaneApi(manager, {
 
 - It requires `tenantId` and at least one key; there is no anonymous mode.
   Keys go in `X-API-Key` or `Authorization: Bearer <key>`.
+- It only sees the bots of its `tenantId`; any other answers `404`, like an
+  unknown one. Bots added without `tenantId` belong to `defaultTenantId`
+  (`'default'`): in a single-tenant manager, set it to your `tenantId`. Secrets
+  in `meta` are redacted.
 - Routes: `GET /v1/health` and `GET /v1/bots` (`bots:read`),
   `POST /v1/bots/:id/start` and `POST /v1/bots/:id/stop` (`bots:operate`),
   `GET /v1/audit` (`audit:read`).
@@ -443,7 +447,8 @@ last `maxEntries` keys, 1000 by default),
 `MemoryDesiredStateStore` and `BotReconciler` separate the desired state
 (`running` / `stopped`) from the observed state. `reconcile(tenantId, botId)`
 starts or stops a bot only when needed; `reconcileTenant(tenantId)` does it for
-every bot of a tenant. Writes use compare-and-set versions
+every bot of a tenant. A bot of another tenant counts as `missing` (bots added
+without `tenantId` belong to the `defaultTenantId` option, `'default'`). Writes use compare-and-set versions
 (`DesiredStateConflictError`), so competing updates cannot silently overwrite
 each other. Replace the memory store with a durable `DesiredStateStore` before
 running more than one process.

@@ -127,7 +127,7 @@ export class MemoryStore implements IStore {
     }
     const interval = this.autoSaveMs
     if (this.opts.file && interval > 0) {
-      this.autoSaveTimer = setInterval(() => this.persist().catch(() => {}), interval)
+      this.autoSaveTimer = setInterval(() => { this.persist().catch(() => {}) }, interval)
     }
   }
 

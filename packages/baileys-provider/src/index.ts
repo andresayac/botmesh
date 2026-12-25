@@ -22,7 +22,7 @@ export type { BaileysProviderConfig, QrConfig } from './BaileysProvider.js'
 export type { BaileysNativeMessage, BaileysSocket, BaileysAuthState } from './types.js'
 export type { BrowserConfig, BrowserPreset } from './browser.js'
 export type { PollStore, StoredPoll, PollOption } from './types.js'
-export type { RemoteMediaConfig } from './MediaProcessor.js'
+export type { InboundMediaConfig, RemoteMediaConfig } from './MediaProcessor.js'
 export type { ReconnectPolicy } from './reconnect.js'
 
 // Phone number → WhatsApp id, and edit detection

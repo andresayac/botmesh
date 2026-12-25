@@ -481,10 +481,44 @@ herramientas). Para gastar y esperar menos:
 - **Que se sienta más rápido.** `stream: true` muestra la respuesta mientras
   se escribe; `humanizeTyping` (activo por defecto) muestra "escribiendo…"
   mientras tanto.
-- **Protege tu cuota.** El [rate limiting](/es/guide/rate-limiting) limita
-  cuántos mensajes puede colar un chat, y `timeoutMs` acota cada llamada.
+- **Limita lo que puede gastar un desconocido.** Ver [Límites de
+  uso](#limites-de-uso). (El [rate limiting](/es/guide/rate-limiting) de
+  Baileys regula los mensajes que el bot *envía*; no ahorra llamadas al
+  modelo.)
 - **Mide.** Con [trazas](/es/guide/trazas#spans-de-ia), cada llamada al modelo
   es un span con su modelo y su consumo de tokens.
+
+## Límites de uso
+
+Cualquiera que pueda escribir al bot puede hacer que llame al modelo, así que el
+autoresponder tiene límites, activos por defecto:
+
+```ts
+bot.plug(aiPlugin({
+  apiKey: process.env.ANTHROPIC_API_KEY,
+  limits: {
+    perUser: { max: 30, window: '10m' }, // mensajes respondidos por persona
+    maxInputChars: 8000,                 // mensaje más largo que se responde
+    maxHistoryChars: 40_000,             // historial enviado en cada llamada
+    dailyTokens: 2_000_000,              // opcional: desactivado si no lo pones
+  },
+}))
+```
+
+- Pasado un límite no se llama al modelo y el usuario recibe un aviso corto (una
+  sola vez, en `perUser` y `dailyTokens`). Cambia los textos en `ai.limit.*`.
+- `dailyTokens` cuenta los tokens de entrada y salida de todas las llamadas del
+  plugin, incluido `ctx.tools.ai`, pero al agotarse solo se detiene el
+  autoresponder. El día es UTC. Si un proveedor no informa del consumo, se
+  estima a 4 caracteres por token.
+- Los contadores viven en memoria: un reinicio los borra y cada réplica lleva
+  los suyos. Pon también un tope de gasto en la consola de tu proveedor de IA.
+- `limits: false` los quita todos.
+
+En los grupos, los mensajes de todos llegan al modelo salvo que el `Bot` tenga
+`groupMode: 'mentions'`. Para silenciar además a quien inunda el bot, instala el
+[plugin de moderación](/es/guide/integraciones) con `antiSpam` antes de
+`aiPlugin`.
 
 ## Errores y solución de problemas
 
@@ -536,6 +570,7 @@ rechaza con `AITimeoutError`.
 | `extraBody` | `Record<string, unknown>` | — | Proveedores compatibles con OpenAI: campos extra de la petición (ver [Presets](#presets)). |
 | `maxTokensField` | `'max_tokens' \| 'max_completion_tokens'` | según `baseUrl` | Proveedores compatibles con OpenAI: el campo del tope de tokens de salida (ver [OpenAI](#openai)). |
 | `context.maxMessages` | `number` | `20` | Ventana de historial guardada por chat (siempre empieza por un turno del usuario; las respuestas vacías no se guardan). |
+| `limits` | `AILimits \| false` | `{ perUser: { max: 30, window: '10m' }, maxInputChars: 8000, maxHistoryChars: 40000 }` | Límites de uso del autoresponder (ver [Límites de uso](#limites-de-uso)). |
 | `autoReply` | `boolean` | `true` | Registra el autoresponder catch-all. |
 | `resetCommand` | `boolean` | `true` | Registra `/reset`. |
 | `errorMessage` | `string` | `ai.error` (es: `'⚠️ Ahora no puedo responder, intenta luego.'`) | Respuesta si el proveedor falla o el modelo no responde nada. |

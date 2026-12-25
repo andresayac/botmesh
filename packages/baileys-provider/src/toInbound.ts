@@ -5,6 +5,7 @@
  * emitted `chatId`/`senderId` are already stable (see {@link IdentityStore}).
  */
 
+import { declaredSize } from './mediaDownload.js'
 import { normalizeMessageContent, toNumber, type WAMessage, type WAMessageKey, type proto } from '@whiskeysockets/baileys'
 import { type ChatInfo, type ChatKind, type InboundLocation, type InboundMessage, type MediaRef, type MessageType, type QuotedRef, type SenderInfo } from '@botmesh/core'
 import { toInboundLocation } from '@botmesh/core/spi'
@@ -179,8 +180,10 @@ export function toInbound(message: WAMessage, identity: IdentityStore): InboundM
 
   let media: MediaRef | undefined
   if (MEDIA_KINDS.has(type)) {
-    const part = (m as Record<string, { mimetype?: string | null; fileName?: string | null } | null | undefined>)[`${type === 'voice' ? 'audio' : type}Message`]
+    const part = (m as Record<string, { mimetype?: string | null; fileName?: string | null; fileLength?: unknown } | null | undefined>)[`${type === 'voice' ? 'audio' : type}Message`]
     media = { kind: type as MediaRef['kind'], mimetype: part?.mimetype ?? undefined, filename: part?.fileName ?? undefined, token: message }
+    const size = declaredSize(part)
+    if (size !== undefined) media.size = size
   }
 
   const qc = contextInfoOf(m)

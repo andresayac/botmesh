@@ -11,7 +11,7 @@
  */
 
 import { normalizeAddress } from './address.js'
-import { parseHeaders, parsePart, partText, type MimePart, type ParsedEmail } from './mime.js'
+import { entityHeaders, parseHeaders, partText, type MimePart, type ParsedEmail } from './mime.js'
 
 export interface BounceRecipient {
   /** Normalized failed recipient address. */
@@ -95,7 +95,7 @@ export function detectBounce(email: ParsedEmail): BounceInfo | undefined {
       } else if (!originalMessageId && (p.contentType === 'text/rfc822-headers' || p.contentType === 'message/rfc822-headers')) {
         originalMessageId = idFromHeaders(parseHeaders(p.body))
       } else if (!originalMessageId && (p.contentType === 'message/rfc822' || p.contentType === 'message/global')) {
-        originalMessageId = idFromHeaders(parsePart(p.body).headers)
+        originalMessageId = idFromHeaders(entityHeaders(p.body))
       }
     })
     return { recipients, originalMessageId, format: 'dsn', systemSender }
@@ -108,7 +108,7 @@ export function detectBounce(email: ParsedEmail): BounceInfo | undefined {
     .map((address) => ({ address: normalizeAddress(address), action: 'failed', status: undefined, diagnostic: undefined, permanent: true }))
   walk(root, (p) => {
     if (originalMessageId) return
-    if (p.contentType === 'message/rfc822') originalMessageId = idFromHeaders(parsePart(p.body).headers)
+    if (p.contentType === 'message/rfc822') originalMessageId = idFromHeaders(entityHeaders(p.body))
     else if (p.contentType.startsWith('text/')) {
       const m = /^\s*Message-ID:\s*<([^<>\s]+)>/im.exec(partText(p))
       if (m) originalMessageId = m[1]

@@ -30,7 +30,7 @@ export { LazyProvider } from './providers/LazyProvider.js'
 export { PRESETS, isPreset } from './providers/presets.js'
 export type { Preset, PresetName } from './providers/presets.js'
 export type {
-  AIProvider, AIProviderConfig, AIMessage, AIChatMessage, AIConfig, AIProviderName, GenerateInput, GenerateResult,
+  AIProvider, AIProviderConfig, AIMessage, AIChatMessage, AIConfig, AILimits, AIProviderName, GenerateInput, GenerateResult,
   AIStreamEndInfo, Effort, AIThinking, AIStreamConfig,
 } from './types.js'
 

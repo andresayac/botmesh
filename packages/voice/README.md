@@ -2,12 +2,12 @@
 
 Voice for [`@botmesh/core`](https://www.npmjs.com/package/@botmesh/core) bots: **speech-to-text** (STT) for inbound voice notes and **text-to-speech** (TTS) to reply with audio. It is a plugin, not a provider: it works the same on WhatsApp (Baileys or Cloud API), Telegram or any channel that delivers `voice`/`audio`.
 
-- STT: OpenAI (`whisper-1`, `gpt-4o-transcribe`, `gpt-4o-mini-transcribe` and any compatible server) and Deepgram (`nova-3`).
+- STT: OpenAI (`gpt-transcribe`, the older `whisper-1` and `gpt-4o-*-transcribe`, and any compatible server) and Deepgram (`nova-3`).
 - TTS: OpenAI (`gpt-4o-mini-tts`, `tts-1`, `tts-1-hd`) and ElevenLabs.
 - No SDKs: HTTPS calls through the `secureFetch` of [`@botmesh/http`](https://www.npmjs.com/package/@botmesh/http) (anti-SSRF, timeouts, size limits).
 - Synchronous `install()`; adapters resolve on first use and a non-fatal `warmup()` warns at startup when an API key is missing.
 
-> **OpenAI is shutting these models down.** `gpt-4o-mini-tts`, `tts-1` and `tts-1-hd` stop on **January 6, 2027**, with no replacement on the same endpoint: use ElevenLabs for TTS (with `outputFormat: 'opus_48000_64'` for voice notes on Cloud API and Telegram). `whisper-1`, `gpt-4o-transcribe` and `gpt-4o-mini-transcribe` stop on **February 26, 2027**: Deepgram works today, and support for `gpt-transcribe` is planned. The plugin logs a notice at startup when you use one of them; compatible servers set through `baseUrl` are not affected.
+> **OpenAI is shutting these models down.** `gpt-4o-mini-tts`, `tts-1` and `tts-1-hd` stop on **January 6, 2027**, with no replacement on the same endpoint: use ElevenLabs for TTS (with `outputFormat: 'opus_48000_64'` for voice notes on Cloud API and Telegram). `whisper-1`, `gpt-4o-transcribe` and `gpt-4o-mini-transcribe` stop on **February 26, 2027**: use `gpt-transcribe` (the default) or Deepgram. The plugin logs a notice at startup when you use one of them; compatible servers set through `baseUrl` are not affected.
 
 ## Install
 
@@ -110,7 +110,7 @@ If synthesis fails or the channel does not support `voice` (`capabilities.conten
 
 ```ts
 // STT
-{ provider: 'openai', apiKey, model: 'whisper-1' | 'gpt-4o-transcribe' | 'gpt-4o-mini-transcribe', language, prompt, temperature, baseUrl }
+{ provider: 'openai', apiKey, model: 'gpt-transcribe', language, prompt, keywords, temperature, baseUrl }
 { provider: 'deepgram', apiKey, model: 'nova-3', language, smartFormat: true, query: { keyterm: 'BotMesh' }, baseUrl }
 
 // TTS

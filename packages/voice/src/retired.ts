@@ -4,6 +4,7 @@
  */
 
 import type { SttConfig, TtsConfig } from './resolve.js'
+import { defaultSttModel, isOpenAI } from './stt/openai.js'
 
 const TTS_SHUTDOWN = '2027-01-06'
 const STT_SHUTDOWN = '2027-02-26'
@@ -20,7 +21,7 @@ export interface RetiredModelNotice {
 function openAIModel(config: SttConfig | TtsConfig | undefined, fallback: string): string | undefined {
   const spec = config as { provider?: unknown; model?: string; baseUrl?: string } | undefined
   if (spec?.provider !== 'openai') return undefined
-  if (spec.baseUrl !== undefined && URL.parse(spec.baseUrl)?.hostname !== 'api.openai.com') return undefined
+  if (!isOpenAI(spec.baseUrl)) return undefined
   return spec.model ?? fallback
 }
 
@@ -32,9 +33,9 @@ function notice(kind: string, model: string, date: string, now: number, alternat
 /** One notice per configured OpenAI model that has a shutdown date. */
 export function retiredModelNotices(cfg: { stt?: SttConfig; tts?: TtsConfig }, now = Date.now()): RetiredModelNotice[] {
   const out: RetiredModelNotice[] = []
-  const stt = openAIModel(cfg.stt, 'whisper-1')
+  const stt = openAIModel(cfg.stt, defaultSttModel(undefined))
   if (stt !== undefined && RETIRED_STT.has(stt)) {
-    out.push(notice('speech-to-text', stt, STT_SHUTDOWN, now, "Alternatives: stt: { provider: 'deepgram' }, or a compatible server through `baseUrl`."))
+    out.push(notice('speech-to-text', stt, STT_SHUTDOWN, now, "Alternatives: model: 'gpt-transcribe' (the default), stt: { provider: 'deepgram' }, or a compatible server through `baseUrl`."))
   }
   const tts = openAIModel(cfg.tts, 'gpt-4o-mini-tts')
   if (tts !== undefined && RETIRED_TTS.has(tts)) {

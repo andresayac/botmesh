@@ -78,7 +78,8 @@ export class InboundPipeline {
       const task = (tracing && isTracedEvent(event) ? this.traceProviderEvent(tracing, event) : this.handleProviderEvent(event))
         .catch((error) => this.k.events.error({ error }))
       this.k.inflightEvents.add(task)
-      void task.finally(() => this.k.inflightEvents.delete(task))
+      const forget = () => this.k.inflightEvents.delete(task)
+      void task.then(forget, forget)
     })
   }
 
@@ -304,7 +305,7 @@ export class InboundPipeline {
 
   /** Whatever the handlers did (or if nothing ran), the interaction is acked once routing ends. */
   private async routeAcked(ctx: MessageContext, ack: InteractionAck): Promise<boolean> {
-    try { return await this.route(ctx) } finally { void ack.ensure() }
+    try { return await this.route(ctx) } finally { ack.ensure().catch((error: unknown) => this.k.events.error({ error })) }
   }
 
   private async route(ctx: MessageContext): Promise<boolean> {

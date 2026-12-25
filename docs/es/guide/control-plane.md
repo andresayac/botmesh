@@ -424,6 +424,10 @@ createServer(createControlPlaneApi(manager, {
 
 - Exige `tenantId` y al menos una clave; no hay modo anónimo. Las claves van en
   `X-API-Key` o en `Authorization: Bearer <key>`.
+- Solo ve los bots de su `tenantId`; los demás responden `404`, igual que uno
+  desconocido. Los bots añadidos sin `tenantId` pertenecen a `defaultTenantId`
+  (`'default'`): en un manager de un solo tenant, ponle tu `tenantId`. Los
+  secretos de `meta` se redactan.
 - Rutas: `GET /v1/health` y `GET /v1/bots` (`bots:read`),
   `POST /v1/bots/:id/start` y `POST /v1/bots/:id/stop` (`bots:operate`),
   `GET /v1/audit` (`audit:read`).
@@ -449,7 +453,9 @@ Piezas relacionadas: `SecretVault` (AES-256-GCM, clave maestra de 32 bytes;
 `MemoryDesiredStateStore` y `BotReconciler` separan el estado deseado
 (`running` / `stopped`) del observado. `reconcile(tenantId, botId)` arranca o
 detiene un bot solo cuando hace falta; `reconcileTenant(tenantId)` lo hace con
-todos los bots de un tenant. Las escrituras usan versiones compare-and-set
+todos los bots de un tenant. Un bot de otro tenant cuenta como `missing` (los
+añadidos sin `tenantId` pertenecen a la opción `defaultTenantId`, `'default'`).
+Las escrituras usan versiones compare-and-set
 (`DesiredStateConflictError`), así que dos actualizaciones en competencia no se
 pisan en silencio. Sustituye el store en memoria por un `DesiredStateStore`
 durable antes de ejecutar más de un proceso.

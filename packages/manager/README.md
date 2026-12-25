@@ -91,7 +91,7 @@ installed so an unobserved failure never crashes the process through
 
 ## HTTP API
 
-There are three HTTP surfaces. The complete one is **`createRestApi`** (see *Full `/v1` REST API* below). `createControlPlaneApi(manager, { tenantId, apiKeys })` is a minimal, audited `/v1` surface with no anonymous mode (it also uses the `/v1` prefix by default, so do not mount it next to `createRestApi` on the same prefix). Every API key carries scopes, every response includes `x-request-id` and lifecycle operations accept an `Idempotency-Key`.
+There are three HTTP surfaces. The complete one is **`createRestApi`** (see *Full `/v1` REST API* below). `createControlPlaneApi(manager, { tenantId, apiKeys })` is a minimal, audited `/v1` surface with no anonymous mode that only serves the bots of its `tenantId` (bots without one belong to `defaultTenantId`, `'default'`; it also uses the `/v1` prefix by default, so do not mount it next to `createRestApi` on the same prefix). Every API key carries scopes, every response includes `x-request-id` and lifecycle operations accept an `Idempotency-Key`.
 
 ```ts
 createServer(createControlPlaneApi(manager, {

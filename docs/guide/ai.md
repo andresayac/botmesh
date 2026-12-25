@@ -465,10 +465,42 @@ bill and the wait down:
   answer group messages only when mentioned.
 - **Feel faster.** `stream: true` shows the answer as it is written;
   `humanizeTyping` (on by default) shows "typing…" meanwhile.
-- **Protect your quota.** [Rate limiting](/guide/rate-limiting) caps how many
-  messages a chat can push through, and `timeoutMs` bounds each call.
+- **Limit what a stranger can spend.** See [Usage limits](#usage-limits).
+  (Baileys' [rate limiting](/guide/rate-limiting) paces the messages the bot
+  *sends*; it does not save model calls.)
 - **Measure.** With [tracing](/guide/tracing#ai-spans), every model call is a
   span with its model and token usage.
+
+## Usage limits
+
+Anyone who can write to the bot can make it call the model, so the
+autoresponder has limits, on by default:
+
+```ts
+bot.plug(aiPlugin({
+  apiKey: process.env.ANTHROPIC_API_KEY,
+  limits: {
+    perUser: { max: 30, window: '10m' }, // messages answered per person
+    maxInputChars: 8000,                 // longest message answered
+    maxHistoryChars: 40_000,             // history sent with each call
+    dailyTokens: 2_000_000,              // optional: off unless you set it
+  },
+}))
+```
+
+- Past a limit the model is not called and the user gets a short notice (once,
+  for `perUser` and `dailyTokens`). Change the texts under `ai.limit.*`.
+- `dailyTokens` counts input and output tokens of every call the plugin makes,
+  `ctx.tools.ai` included, but only the autoresponder stops when they run out.
+  The day is UTC. A provider that reports no usage is estimated at 4 characters
+  per token.
+- Counters live in memory: a restart clears them, and each replica has its own.
+  Set a spending limit in your AI provider's console as well.
+- `limits: false` removes them all.
+
+In groups, everyone's messages reach the model unless the `Bot` has
+`groupMode: 'mentions'`. To also silence people who flood the bot, plug the
+[moderation plugin](/guide/integrations) with `antiSpam` before `aiPlugin`.
 
 ## Errors and troubleshooting
 
@@ -519,6 +551,7 @@ the process alive. A call that exceeds `timeoutMs` rejects with
 | `extraBody` | `Record<string, unknown>` | — | OpenAI-compatible providers: extra request fields (see [Presets](#presets)). |
 | `maxTokensField` | `'max_tokens' \| 'max_completion_tokens'` | by `baseUrl` | OpenAI-compatible providers: the field of the output-token cap (see [OpenAI](#openai)). |
 | `context.maxMessages` | `number` | `20` | History window kept per chat (it always starts with a user turn; empty answers are not stored). |
+| `limits` | `AILimits \| false` | `{ perUser: { max: 30, window: '10m' }, maxInputChars: 8000, maxHistoryChars: 40000 }` | Usage limits of the autoresponder (see [Usage limits](#usage-limits)). |
 | `autoReply` | `boolean` | `true` | Registers the catch-all autoresponder. |
 | `resetCommand` | `boolean` | `true` | Registers `/reset`. |
 | `errorMessage` | `string` | `ai.error`: `'⚠️ I can't answer right now, please try again later.'` | Reply when the provider fails or the model answers nothing. |

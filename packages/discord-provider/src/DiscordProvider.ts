@@ -21,7 +21,6 @@ import type {
   ChatId,
   IProvider,
   InboundEvent,
-  InboundInteraction,
   MediaRef,
   MediaSource,
   MessageRef,

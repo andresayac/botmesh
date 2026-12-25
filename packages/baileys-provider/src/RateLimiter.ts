@@ -184,7 +184,10 @@ export class RateLimiter {
     if (this.processing) return
     this.processing = true
     const gen = this.generation
-    void this.drain(gen)
+    this.drain(gen).catch(() => {
+      // Never expected; let the next send start the queue again instead of blocking every chat.
+      if (this.generation === gen) this.processing = false
+    })
   }
 
   private async drain(gen: number): Promise<void> {

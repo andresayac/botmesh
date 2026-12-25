@@ -151,7 +151,9 @@ export class Scheduler {
    */
   private addDurable(kind: ScheduleKind, spec: string | number, opts: DurableTaskOptions, fn: DurableTaskHandler): ScheduledTask {
     const task = this.durable.add(kind, spec, opts, fn)
-    if (this.isRunning && !this.durable.isRunning) void this.durable.start(this.logger, { tolerant: true })
+    if (this.isRunning && !this.durable.isRunning) {
+      this.durable.start(this.logger, { tolerant: true }).catch((err: unknown) => this.logger?.error?.({ err }, 'durable scheduler: starting failed'))
+    }
     return task
   }
 
@@ -243,7 +245,7 @@ export class Scheduler {
       return
     }
     const delayMs = Math.max(0, remaining)
-    task.timer = setTimeout(async () => {
+    const fire = async (): Promise<void> => {
       task.timer = undefined
       // A one-shot task is done the moment it fires: a stop()/start() cycle while its
       // handler runs must not schedule it again (start() only reschedules known tasks).
@@ -261,6 +263,9 @@ export class Scheduler {
       // Reschedule while running; if stop() landed mid-handler, KEEP the definition
       // (pause-not-delete) so start() resumes it.
       if (this.isRunning && this.tasks.has(task.id)) this.schedule(task)
+    }
+    task.timer = setTimeout(() => {
+      fire().catch((err: unknown) => this.logger?.error?.({ err, taskId: task.id }, 'scheduled task could not be rescheduled'))
     }, delayMs)
   }
 }

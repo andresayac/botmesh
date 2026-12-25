@@ -38,6 +38,7 @@ Un paquete público no puede depender de uno privado, y sus dependencias interna
 pnpm install                              # workspace completo (usa pnpm, nunca npm/yarn)
 pnpm build                                # pnpm -r build, en orden topológico
 pnpm typecheck                            # pnpm -r typecheck (tsc -p tsconfig.test.json: src + tests)
+pnpm lint                                 # oxlint sobre los src/: promesas sin manejar, console.* e imports sin usar (segundos; no entra en CI)
 pnpm test                                 # pnpm -r test (vitest run en cada paquete)
 
 pnpm --filter @botmesh/core test           # un paquete
@@ -62,7 +63,7 @@ pnpm docs:mintlify                        # genera el sitio Mintlify desde docs/
 
 **Importante:** los paquetes se resuelven entre sí por `exports` → `lib/` (salida compilada). Si cambias `core` (u otra dependencia interna) y luego pruebas un paquete que la usa, **compila primero la dependencia**; si no, los tests corren contra el `lib/` anterior.
 
-Antes de dar un cambio por terminado: `pnpm build && pnpm typecheck && pnpm test` en verde. En Windows, si la terminal abre el repo con la unidad en minúscula (`c:\...`, habitual en VS Code), `pnpm -r <script>` lanzado a mano no reconoce el directorio, incluye el paquete raíz y todo se ejecuta dos veces; trabaja desde la ruta con la unidad en mayúscula (`C:\...`). Los scripts raíz (`pnpm build`, `pnpm test`, `pnpm typecheck`) no tienen ese problema.
+Antes de dar un cambio por terminado: `pnpm build && pnpm lint && pnpm typecheck && pnpm test` en verde. En Windows, si la terminal abre el repo con la unidad en minúscula (`c:\...`, habitual en VS Code), `pnpm -r <script>` lanzado a mano no reconoce el directorio, incluye el paquete raíz y todo se ejecuta dos veces; trabaja desde la ruta con la unidad en mayúscula (`C:\...`). Los scripts raíz (`pnpm build`, `pnpm test`, `pnpm typecheck`) no tienen ese problema.
 
 CI (`.github/workflows/ci.yml`) corre `build`, `typecheck`, `test` y `test:scripts` en Node 22 y 24 (más `pnpm run docs` en Node 24) en cada push a `main` y en cada PR contra `main`. Los tests de integración de stores (y `api-check`, `pack:smoke`, `bench:soak`, `docs:check`) **no** corren en CI: ejecútalos en local. **No añadas workflows nuevos de GitHub Actions** (tampoco para desplegar GitHub Pages): el mantenedor no los quiere; pregunta antes de tocar `.github/`. El sitio de docs se publica a mano con `pnpm docs:deploy` (ver [Documentación](#documentación)).
 
@@ -70,6 +71,7 @@ CI (`.github/workflows/ci.yml`) corre `build`, `typecheck`, `test` y `test:scrip
 
 - **pnpm** (versión fijada en `packageManager`). `pnpm-lock.yaml` es la fuente de verdad. No generes `package-lock.json`; está en `.gitignore`.
 - **TypeScript 7** (`tsc` nativo) compila cada paquete. La raíz tiene TS 5.9 **solo** para TypeDoc; no lo uses para compilar paquetes.
+- **oxlint** con `oxlint-tsgolint` (`.oxlintrc.json`) es el linter: `typescript-eslint` no admite TypeScript 7. `no-floating-promises` va con `ignoreVoid: false`: `void promesa` no basta, hace falta `.catch(...)` o `.then(ok, error)`, porque una promesa rechazada sin manejar termina el proceso. Necesita `pnpm build` antes, para ver los tipos de los demás paquetes.
 - **Vitest 4**. Los tests viven en `packages/<pkg>/tests/**/*.test.ts` y el timeout por defecto es de 10 s.
 - Cada `tsconfig.json` extiende `tsconfig.base.json` (`strict`, `module`/`moduleResolution: nodenext`) y solo incluye `src/`, así que tests y `test-utils/` no entran en el build.
 - `lib/` es salida generada y está ignorada en git. No la edites.

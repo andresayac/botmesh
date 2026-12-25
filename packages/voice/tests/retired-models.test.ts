@@ -21,10 +21,14 @@ async function notices(now: string, config: VoicePluginConfig): Promise<Array<[s
 }
 
 describe('voicePlugin — OpenAI models with a shutdown date', () => {
-  it('warns about the default TTS and STT models, with the date and the alternative', async () => {
-    const logged = await notices('2026-12-25', { tts: { provider: 'openai', apiKey: 'k' }, stt: { provider: 'openai', apiKey: 'k' } })
+  it('warns about the default TTS model and the old STT ones, with the date and the alternative', async () => {
+    const logged = await notices('2026-12-25', { tts: { provider: 'openai', apiKey: 'k' }, stt: { provider: 'openai', apiKey: 'k', model: 'whisper-1' } })
     expect(logged.map(([level]) => level)).toEqual(['warn', 'warn'])
     expect(logged.map(([, text]) => text).join('\n')).toMatch(/whisper-1.*2027-02-26[\s\S]*gpt-4o-mini-tts.*2027-01-06.*elevenlabs/i)
+  })
+
+  it('does not warn about the default STT model', async () => {
+    expect(await notices('2027-06-01', { stt: { provider: 'openai', apiKey: 'k' } })).toEqual([])
   })
 
   it('is an error once the date has passed', async () => {

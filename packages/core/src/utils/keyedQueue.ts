@@ -22,7 +22,8 @@ export class KeyedQueue {
     const result = previous.then(task)
     const tail = result.then(() => undefined, () => undefined)
     this.tails.set(key, tail)
-    void tail.then(() => { if (this.tails.get(key) === tail) this.tails.delete(key) })
+    const forget = () => { if (this.tails.get(key) === tail) this.tails.delete(key) }
+    void tail.then(forget, forget)
     return result
   }
 

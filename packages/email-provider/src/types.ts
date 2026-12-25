@@ -84,6 +84,9 @@ export interface SmtpTransportLike {
 
 /* ----------------------------------------------------------------- config */
 
+/** An access token, or a function returning a valid one (cache it there and renew it before it expires). */
+export type AccessToken = string | (() => string | Promise<string>)
+
 export interface ImapConnectionOptions {
   host: string
   /** Default 993. */
@@ -92,8 +95,11 @@ export interface ImapConnectionOptions {
   secure?: boolean
   user: string
   pass?: string
-  /** OAuth2 access token (XOAUTH2) instead of `pass` — Gmail / Microsoft 365. */
-  accessToken?: string
+  /**
+   * OAuth2 access token (XOAUTH2) instead of `pass` — Gmail / Microsoft 365. Tokens last about
+   * an hour: pass a function, called on every (re)connection, that returns a valid one.
+   */
+  accessToken?: AccessToken
   /** Mailbox to watch. Default `INBOX`. */
   mailbox?: string
   /** Extra options forwarded verbatim to `new ImapFlow(...)` (the provider defaults `autoIdleDelay` to 1000 ms). */
@@ -108,8 +114,8 @@ export interface SmtpConnectionOptions {
   secure?: boolean
   user?: string
   pass?: string
-  /** OAuth2 access token (XOAUTH2) instead of `pass`. */
-  accessToken?: string
+  /** OAuth2 access token (XOAUTH2) instead of `pass`. A function is called whenever a connection logs in. */
+  accessToken?: AccessToken
   /** Run `transport.verify()` on `start()` (fail fast on bad credentials). Default false. */
   verify?: boolean
   /** Extra options forwarded verbatim to `nodemailer.createTransport(...)`. */

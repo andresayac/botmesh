@@ -35,7 +35,7 @@ bot.use(
 await bot.start()
 ```
 
-With Gmail or Microsoft 365 use an app password or OAuth2 (`accessToken` instead of `pass`).
+With Gmail or Microsoft 365 use an app password or OAuth2 (`accessToken` instead of `pass`). OAuth2 tokens last about an hour, so pass a function that returns a valid one, `accessToken: () => tokens.get()`: it is called at every login. A fixed string stops working when it expires.
 
 ## How email is mapped
 
@@ -78,7 +78,7 @@ Email does not authenticate `From`: anyone can write to the bot pretending to be
 
 - A thread belongs to whoever opened it; another address replying in it gets its own chat and can neither see nor redirect the conversation.
 - `Reply-To` only changes the recipient when it is on the same domain as `From` (`replyTo: 'always'` to always trust it, `'never'` to ignore it).
-- With `requireAuthentication: { authservId: 'mx.your-domain.com' }` only emails with `dmarc=pass` (or `dkim=pass` aligned with the `From` domain) in an `Authentication-Results` header written by **your** MTA are accepted; the rest are ignored, because the sender can add whatever headers it wants. Everything else is discarded with `reason: 'unauthenticated'`.
+- With `requireAuthentication: { authservId: 'mx.your-domain.com' }` only emails with `dmarc=pass` (or `dkim=pass` aligned with the `From` domain) in an `Authentication-Results` header written by **your** MTA are accepted; the rest are ignored, because the sender can add whatever headers it wants. A `dmarc=fail` always rejects, and so does an email with more than one `From` address. Your MTA must remove incoming headers that carry its own `authservId` ([RFC 8601](https://www.rfc-editor.org/rfc/rfc8601#section-5)). Everything else is discarded with `reason: 'unauthenticated'`.
 
 Without `requireAuthentication`, treat `senderId` as a declared, unverified address: do not reveal a user's data (`ctx.user`, CRM) just because they write "from" their address. The per-sender cap can also be exhausted with forged senders.
 
@@ -146,7 +146,7 @@ With [`@botmesh/server`](https://botmesh.afaya.com.co/guide/server), mount it as
 | `suppressBounced` | `true` | Reject sends to permanently bounced addresses. |
 | `maxAttachmentBytes` | 25 MiB | Attachment limit per outgoing email. |
 | `attachmentCacheBytes` | 32 MiB | Inbound attachment cache for `downloadMedia`. |
-| `maxInboundBytes` | 40 MiB | Maximum size of an inbound email. Over IMAP it is discarded without downloading (and marked as read when `markSeen`); `ingest()` responds `413`. |
+| `maxInboundBytes` | 40 MiB | Maximum size of an inbound email. Whatever its size, one with more than 1000 MIME parts or 10,000 header lines is skipped as `invalid`. Over IMAP it is discarded without downloading (and marked as read when `markSeen`); `ingest()` responds `413`. |
 | `replyTo` | `'same-domain'` | When to reply to `Reply-To` instead of `From`: `'same-domain'`, `'always'` or `'never'`. |
 | `requireAuthentication` | — | `{ authservId }`: accept only emails authenticated by your MTA (`Authentication-Results`). |
 | `reconnect` | `{ baseMs: 1000, maxMs: 60000 }` | IMAP reconnection backoff. |

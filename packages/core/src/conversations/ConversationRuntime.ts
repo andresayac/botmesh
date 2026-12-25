@@ -1232,7 +1232,7 @@ export class ConversationRuntime {
           // The answered wait no longer parks the flow: its marker must not outlive it. The
           // first wait of a step records its answer, in case the step is cut short.
           const marked = this.markParked(entry, false, ctx)
-          if (marked) void marked.then(() => resolve(ctx))
+          if (marked) void marked.then(() => resolve(ctx), reject)
           else resolve(ctx)
         },
         reject: (err) => { release(); reject(err) },
@@ -1550,7 +1550,7 @@ export class ConversationRuntime {
   ): void {
     if (!idle) return
     const resolveAll = () => { const o = outcome(); for (const resolve of idle) resolve(o) }
-    if (after) void after.then(resolveAll)
+    if (after) void after.then(resolveAll, resolveAll)
     else resolveAll()
   }
 

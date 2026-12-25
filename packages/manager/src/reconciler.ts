@@ -55,11 +55,17 @@ export interface ReconcileResult { botId: string; changed: boolean; state: BotDe
 
 /** Moves registered bots toward their desired lifecycle state without duplicate transitions. */
 export class BotReconciler {
-  constructor(private readonly manager: BotManager, private readonly store: DesiredStateStore) {}
+  private readonly defaultTenantId: string
+  /** `defaultTenantId` (default `'default'`): tenant of the bots added without `tenantId`. */
+  constructor(private readonly manager: BotManager, private readonly store: DesiredStateStore, options: { defaultTenantId?: string } = {}) {
+    this.defaultTenantId = options.defaultTenantId ?? 'default'
+  }
   async reconcile(tenantId: string, botId: string): Promise<ReconcileResult> {
     const state = await this.store.get(tenantId, botId)
     if (!state) throw new Error(`desired state missing for ${tenantId}/${botId}`)
-    if (!this.manager.has(botId)) {
+    // A bot of another tenant is as good as unregistered: never touch it, never say it exists.
+    const bot = this.manager.status(botId)
+    if (!bot || (bot.tenantId ?? this.defaultTenantId) !== tenantId) {
       const observed = await this.store.observe(tenantId, botId, 'missing', 'bot is not registered')
       return { botId, changed: false, state: observed! }
     }

@@ -150,7 +150,8 @@ export class MemoryManager {
     const run = prev.then(op, op)
     const tail = run.catch(() => {})
     this.locks.set(userId, tail)
-    void tail.then(() => { if (this.locks.get(userId) === tail) this.locks.delete(userId) })
+    const forget = () => { if (this.locks.get(userId) === tail) this.locks.delete(userId) }
+    void tail.then(forget, forget)
     return run
   }
 

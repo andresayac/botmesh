@@ -17,11 +17,14 @@ export interface ConvStore {
  */
 export class ContextManager {
   private max: number
-  constructor(private store: ConvStore, opts: { maxMessages?: number } = {}) {
+  private maxChars: number
+  /** `maxChars` caps the characters of the history (default: no cap); the oldest messages go first. */
+  constructor(private store: ConvStore, opts: { maxMessages?: number; maxChars?: number } = {}) {
     this.max = opts.maxMessages ?? 20
+    this.maxChars = opts.maxChars ?? Infinity
   }
   async history(key: string): Promise<AIMessage[]> {
-    return sanitize((await this.store.getConversation(key)) ?? [])
+    return sanitize(lastChars((await this.store.getConversation(key)) ?? [], this.maxChars))
   }
   async append(key: string, msg: AIMessage): Promise<void> {
     await this.appendMany(key, [msg])
@@ -31,11 +34,20 @@ export class ContextManager {
     if (msgs.length === 0) return
     const h = [...(await this.history(key)), ...msgs]
     const trimmed = h.length > this.max ? h.slice(h.length - this.max) : h
-    await this.store.setConversation(key, sanitize(trimmed))
+    await this.store.setConversation(key, sanitize(lastChars(trimmed, this.maxChars)))
   }
   async clear(key: string): Promise<void> {
     await this.store.clearConversation(key)
   }
+}
+
+/** The most recent messages that fit in `max` characters. */
+function lastChars(messages: readonly AIMessage[], max: number): readonly AIMessage[] {
+  if (max === Infinity) return messages
+  let left = max
+  let from = messages.length
+  while (from > 0 && (left -= messages[from - 1]?.content?.length ?? 0) >= 0) from--
+  return messages.slice(from)
 }
 
 /** Drop blank turns, then any assistant turns before the first user turn. */

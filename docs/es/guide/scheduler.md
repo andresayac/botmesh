@@ -91,7 +91,7 @@ bot.schedule('30 2 * * *', { id: 'informe-nocturno', timeZone: 'Europe/Madrid' }
 Las zonas se validan con `Intl` al crear la tarea (o el bot): un nombre
 desconocido lanza un `RangeError`. `every` y `delay` rechazan `timeZone`
 (solo aplica a los campos cron). `task.timeZone` indica qué zona usa una tarea.
-Una tarea sin zona no cambia en nada.
+Una tarea cron sin zona usa la del proceso, con las mismas reglas.
 
 Los cambios de horario de verano siguen una única política documentada. El
 campo de la hora es **comodín** cuando empieza por `*` (`*`, `*/2`), igual que
@@ -252,6 +252,10 @@ function programarSeguimiento(pedidoId: string) {
 }
 ```
 
+Olvidar o cancelar una tarea de una sola vez en una réplica la termina en todas.
+Una tarea recurrente la vuelven a registrar las réplicas que aún la tienen:
+quítala antes del código de todas.
+
 Un id por entidad que ningún código registra tras un reinicio es un huérfano:
 se conserva y nunca se ejecuta.
 
@@ -312,6 +316,10 @@ con la misma suite compartida (`test-utils/schedule-store-conformance.ts`).
   vuelve a ejecutar el mismo hueco. El `signal` del ejecutor obsoleto se aborta
   y su commit se rechaza (queda en el log). Haz los handlers idempotentes con
   `run.occurrenceKey`.
+- **Una parada ordenada no pierde nada.** `bot.stop()` aborta `run.signal` y
+  espera hasta 5 segundos a los handlers en curso, que aún pueden enviar. La
+  ejecución se repite tras reiniciar si el handler falló después del aborto, si
+  había leído `run.signal` (pudo salir antes de tiempo) o si no acabó a tiempo.
 - **Solo se guarda el calendario**, no el handler. Un id guardado que ninguna
   tarea registrada reclama es un **huérfano**: se registra una vez al arrancar,
   se conserva y nunca se ejecuta. Bórralo con `bot.forgetTask(id)`, que aplica

@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { proto, type WAMessage } from '@whiskeysockets/baileys'
 import type { MediaRef, SerializedMediaRef } from '@botmesh/core'
 
-const download = vi.fn(async (message: WAMessage) => Buffer.from(`media:${message.key.id}`))
+const download = vi.fn(async (message: WAMessage, _reupload?: (m: WAMessage) => Promise<WAMessage>) => Buffer.from(`media:${message.key.id}`))
 
 vi.mock('@whiskeysockets/baileys', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@whiskeysockets/baileys')>()
@@ -16,9 +16,13 @@ vi.mock('@whiskeysockets/baileys', async (importOriginal) => {
     ...actual,
     default: fakeMakeWASocket,
     makeCacheableSignalKeyStore: (keys: unknown) => keys,
-    downloadMediaMessage: (...args: unknown[]) => download(...(args as [WAMessage])),
   }
 })
+
+vi.mock('../src/mediaDownload.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../src/mediaDownload.js')>(),
+  downloadInboundMedia: (message: WAMessage, reupload: (m: WAMessage) => Promise<WAMessage>) => download(message, reupload),
+}))
 
 const { BaileysProvider } = await import('../src/BaileysProvider.js')
 const { connect } = await import('./support/harness.js')
@@ -165,10 +169,12 @@ describe('Baileys durable media references', () => {
     const out = await h2.provider.rehydrateMediaRef(throughJson(s), { kind: 'image' })
     download.mockClear()
     expect(String(await h2.provider.downloadMedia(out))).toBe('media:DL1')
-    const [message, type, , ctx] = download.mock.calls[0] as unknown as [WAMessage, string, unknown, { reuploadRequest: unknown }]
-    expect(type).toBe('buffer')
+    const [message, reupload] = download.mock.calls[0]!
     expect(Buffer.from(message.message!.imageMessage!.mediaKey!)).toEqual(MEDIA_KEY)
-    expect(ctx.reuploadRequest).toBe((h2.sock as unknown as { updateMediaMessage: unknown }).updateMediaMessage)
+    const updateMediaMessage = vi.fn(async (m: WAMessage) => m)
+    Object.assign(h2.sock as object, { updateMediaMessage })
+    await reupload!(message)
+    expect(updateMediaMessage).toHaveBeenCalledWith(message)
   })
 
   it('end to end: a bot that crashed mid-handler replays the image on a new provider and downloads it', async () => {

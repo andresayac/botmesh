@@ -15,7 +15,7 @@ import * as hono from '../src/adapters/hono.js'
 
 const MAIN_VALUES = [
   'BodyAbortedError', 'BodyTimeoutError', 'BodyTooLargeError', 'BodyUnavailableError',
-  'DEFAULT_BODY_TIMEOUT_MS', 'DEFAULT_INGEST_TIMEOUT_MS', 'DEFAULT_MAX_BODY_BYTES', 'DEFAULT_MAX_CONCURRENT',
+  'DEFAULT_BODY_TIMEOUT_MS', 'DEFAULT_INGEST_TIMEOUT_MS', 'DEFAULT_MAX_BODY_BYTES', 'DEFAULT_MAX_CONCURRENT', 'DEFAULT_MAX_READING',
   'createFetchHandler', 'createIngress', 'createNodeHandler', 'readNodeBody', 'readWebBody', 'serveFetch', 'serveNode',
 ] as const
 

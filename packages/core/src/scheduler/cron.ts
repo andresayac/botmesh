@@ -67,18 +67,20 @@ export function assertCron(expr: string): void {
  * time in that zone, with the daylight-saving rules of the scheduler guide (a fixed-hour
  * slot in a skipped hour is shifted forward; in a repeated hour it runs once, at the first
  * occurrence; wildcard-hour slots follow the real clock). The horizon is four years either
- * way (so a leap day is always found). No zone, or `'local'`, keeps the host-local evaluation. An unknown zone throws a `RangeError`.
+ * way (so a leap day is always found). No zone, or `'local'`, is the zone of the process, with
+ * the same rules. An unknown zone throws a `RangeError`.
  */
 export function cronNextRun(expr: string, from: Date = new Date(), timeZone?: string): Date | null {
   if (timeZone !== undefined && timeZone !== 'local') return nextRunInZone(expr, from, timeZone)
+  const hostZone = processZone()
+  if (hostZone !== undefined) return nextRunInZone(expr, from, hostZone)
   const parts = expr.trim().split(/\s+/)
   if (parts.length !== 5) return null
   const [m, h, dom, mon, dow] = parts
 
-  // Start from next minute
-  const next = new Date(from.getTime())
-  next.setSeconds(0, 0)
-  next.setMinutes(next.getMinutes() + 1)
+  // Start from the next minute, in absolute time: local-time setters pick the first pass of a
+  // repeated hour, which is before `from` during the second one.
+  const start = Math.floor(from.getTime() / 60_000) * 60_000 + 60_000
 
   // Standard cron: a day field starting with '*' (even a step such as '*/2') is "unrestricted".
   const orDays = !dom.startsWith('*') && !dow.startsWith('*')
@@ -86,8 +88,8 @@ export function cronNextRun(expr: string, from: Date = new Date(), timeZone?: st
   // Minute by minute inside a matching day; a day that does not match is skipped whole
   // (to the first instant of the next local day), so a yearly slot costs a few thousand
   // checks instead of a scan of every minute up to it.
-  const end = next.getTime() + HORIZON_MS
-  for (let t = next.getTime(); t < end;) {
+  const end = start + HORIZON_MS
+  for (let t = start; t < end;) {
     const candidate = new Date(t)
     const domOk = matchesField(candidate.getDate(), dom, 1)
     const dowOk = matchesWeekday(candidate.getDay(), dow)
@@ -100,6 +102,17 @@ export function cronNextRun(expr: string, from: Date = new Date(), timeZone?: st
     t += 60_000
   }
   return null
+}
+
+/** The IANA zone of the process, or `undefined` when the host does not name a usable one. */
+function processZone(): string | undefined {
+  const zone = new Intl.DateTimeFormat().resolvedOptions().timeZone
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: zone })
+    return zone
+  } catch {
+    return undefined
+  }
 }
 
 /** Weekday field: `0` and `7` both mean Sunday (standard cron). */

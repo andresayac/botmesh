@@ -159,8 +159,16 @@ compare-and-set writes, fences and indexes. Migrate offline instead.
 3. Start the bots with the cluster layout (`layout: 'cluster'` on the single
    node, or a cluster client). After an in-place migration you can move the data
    into the cluster with your usual tools.
-4. Once verified, delete the source keys with
-   `migrateToClusterLayout({ source, prefix, deleteSource: true })`.
+4. Once verified, delete the source keys without copying them again (add
+   `target` if you migrated to another server):
+
+   ```ts
+   await migrateToClusterLayout({ source, prefix: 'mybot', deleteSource: true, copy: false })
+   ```
+
+   `copy: false` matters: a second copy would bring back the chats, checkpoints
+   and user data deleted since step 2. Without it, `deleteSource` on a prefix
+   that already uses the cluster layout throws.
 
 What the helper does:
 
@@ -201,12 +209,21 @@ over newer writes, and records deleted since (`deleteChat`, `clearCheckpoint`,
 becomes a deleted marker that keeps its fencing token; lock fences and
 leadership terms are only ever raised. Run it with `dryRun: true` first to see
 the counts. Pass `mirror: false` for a copy-only rollback (existing legacy keys
-win).
+win). Mirroring needs the layout marker on the source: a wrong prefix, or a
+second rollback, throws instead of emptying the legacy data.
 
 A complete rollback also removes the layout marker, so a cluster-layout store
 started by mistake refuses the restored legacy data. Before migrating forward
-again, delete the cluster-layout keys (roll back with `deleteSource: true`),
-otherwise the stale cluster-layout records win the next forward pass.
+again, delete the cluster-layout keys, otherwise the stale cluster-layout
+records win the next forward pass:
+
+```ts
+await migrateToClusterLayout({
+  source, prefix: 'mybot', direction: 'cluster-to-legacy', deleteSource: true, copy: false,
+})
+```
+
+The same call finishes a `deleteSource` that was cut short.
 
 ## Limits
 

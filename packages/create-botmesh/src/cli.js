@@ -216,4 +216,9 @@ const isMain = (() => {
   }
 })()
 
-if (isMain) void main()
+if (isMain) {
+  main().catch((err) => {
+    console.error(err instanceof Error ? err.message : String(err))
+    process.exitCode = 1
+  })
+}

@@ -7,7 +7,6 @@
  * internally so core never sees a WhatsApp concept.
  */
 
-import { EventEmitter } from 'events'
 import { Boom } from '@hapi/boom'
 import NodeCache from '@cacheable/node-cache'
 import makeWASocket, {
@@ -19,14 +18,12 @@ import makeWASocket, {
   makeCacheableSignalKeyStore,
   toNumber,
   useMultiFileAuthState,
-  downloadMediaMessage,
 } from '@whiskeysockets/baileys'
 import pino from 'pino'
 import { toBaileysLogger, type BaileysLogger } from './logger.js'
 
 import type {
   ChatId,
-  ConnectionState,
   DisconnectReason,
   IProvider,
   InboundEvent,
@@ -41,6 +38,7 @@ import type {
   UserId,
 } from '@botmesh/core'
 import {
+  MediaTooLargeError,
   ProviderError,
   RateLimitedError,
   RecipientUnreachableError,
@@ -48,6 +46,8 @@ import {
 } from '@botmesh/core'
 import { classifyDisconnect, backoffDelay, resolveReconnectPolicy, type ReconnectPolicy } from './reconnect.js'
 import { putBounded } from './boundedMap.js'
+import { downloadInboundMedia } from './mediaDownload.js'
+import type { InboundMediaConfig } from './MediaProcessor.js'
 import { assertBrowserConfig, resolveBrowser, type BrowserConfig } from './browser.js'
 import { IdentityStore, canonicalKey, type IdentityKey } from './identity.js'
 import { normalize, isLidUser, isPnUser } from './jid.js'
@@ -148,6 +148,8 @@ export interface BaileysProviderConfig {
    * {@link RemoteMediaConfig}.
    */
   remoteMedia?: RemoteMediaConfig
+  /** Limits of the media users send, downloaded by `downloadMedia()` / `loadMediaOf()`. */
+  inboundMedia?: InboundMediaConfig
   /**
    * Durable inbox (`BotConfig.durability`): which media references may be journaled so a
    * replayed message can still download its media. By default every media message is except
@@ -401,7 +403,8 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
     if (!sock) return
     this.retired.add(sock)
     this.sock = null
-    try { sock.end(new Error(reason)) } catch { /* socket may already be closed */ }
+    // It may throw or reject when the socket is already closed.
+    new Promise((resolve) => { resolve(sock.end(new Error(reason))) }).catch((err: unknown) => this.logger.debug({ err }, 'closing the socket failed'))
   }
 
   /**
@@ -447,7 +450,9 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
 
   /**
    * Download inbound media. `ref.token` is the original `WAMessage` (set by the
-   * inbound mapper); expired media is re-requested from the sender's phone.
+   * inbound mapper); expired media is re-requested from the sender's phone. Only
+   * WhatsApp's media hosts are contacted, within the limits of `inboundMedia`: a larger
+   * file rejects with `MediaTooLargeError`.
    */
   async downloadMedia(ref: MediaRef): Promise<Buffer | NodeJS.ReadableStream> {
     const message = ref.token as WAMessage | undefined
@@ -457,11 +462,9 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
     const sock = this.sock
     if (!sock) throw new ProviderError('Provider not connected')
     try {
-      return await downloadMediaMessage(message, 'buffer', {}, {
-        logger: this.waLogger,
-        reuploadRequest: sock.updateMediaMessage,
-      })
+      return await downloadInboundMedia(message, (m) => sock.updateMediaMessage(m), this.config.inboundMedia)
     } catch (err) {
+      if (err instanceof MediaTooLargeError) throw err
       const wrapped = new ProviderError(`Baileys media download failed: ${err instanceof Error ? err.message : String(err)}`)
       ;(wrapped as { cause?: unknown }).cause = err
       throw wrapped
@@ -1139,7 +1142,7 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
             src.pipe(out)
           })
         } catch (err) { this.logger.warn({ err }, `failed to write QR image to ${file}`) }
-      })()
+      })().catch(() => {})
     }
     if (cfg.handler) {
       // A failing handler (sync throw or rejection) is logged; it must never crash the process.

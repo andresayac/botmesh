@@ -215,9 +215,9 @@ export class Dispatcher {
     const current = this.slot.getStore()
     if (current?.running && current.key === this.deps.runtime.keyFor(ctx as DispatchContext)) return job()
     return new Promise<T>((resolve, reject) => {
-      void this.enqueue(ctx as DispatchContext, async () => {
+      this.enqueue(ctx as DispatchContext, async () => {
         try { resolve(await job()) } catch (error) { reject(error) }
-      }, reject)
+      }, reject).catch(reject)
     })
   }
 
@@ -239,7 +239,8 @@ export class Dispatcher {
     }
     const next = tail.then(run).catch(() => {})
     this.queues.set(key, next)
-    void next.finally(() => { if (this.queues.get(key) === next) this.queues.delete(key) })
+    const forget = () => { if (this.queues.get(key) === next) this.queues.delete(key) }
+    void next.then(forget, forget)
     return next
   }
 

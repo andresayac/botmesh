@@ -4,6 +4,17 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/). Versionado po
 
 ## [Unreleased]
 
+### Segunda fase de la auditoría: seguridad, gasto y tareas programadas (2026-12)
+- `@botmesh/baileys`: la media entrante solo se descarga de los servidores de WhatsApp, con límite de tamaño y de tiempo y comprobación de integridad (antes la dirección la elegía el remitente). Opción nueva `inboundMedia: { maxBytes, timeoutMs }`; `MediaRef.size` lleva el tamaño declarado.
+- `@botmesh/server`: las conexiones lentas ya no bloquean todos los webhooks. Los bodies en recepción tienen su propio límite, `maxReading` (256), y `maxConcurrent` solo cuenta los webhooks en proceso.
+- `@botmesh/email`: un correo con millones de partes vacías ya no agota la memoria; `requireAuthentication` no se deja engañar por texto entre comillas; los rechazos temporales del login IMAP se reintentan; `accessToken` admite una función para renovar tokens OAuth2; un fallo del `threadStore` ya no pierde ni duplica correos.
+- `@botmesh/ai`: límites de uso activos por defecto (30 mensajes por persona cada 10 minutos, 8000 caracteres por mensaje, 40 000 de historial) y presupuesto diario opcional (`limits.dailyTokens`). Las plantillas de IA de `create-botmesh` responden en grupos solo cuando se menciona al bot.
+- `@botmesh/voice`: transcripción con `gpt-transcribe` por defecto; opciones `languages` y `keywords`.
+- `@botmesh/core`: una tarea durable que `stop()` interrumpe se repite al arrancar (antes se daba por hecha); `forgetTask()` en una réplica la termina en todas; un cron sin `timeZone` ya no entra en bucle en la hora repetida del cambio de otoño.
+- `@botmesh/redis-store`: la migración a Redis Cluster ya no pierde datos si se repite o se interrumpe; opción nueva `copy: false` para borrar solo el origen.
+- `@botmesh/manager`: `createControlPlaneApi` limita cada petición a los bots de su tenant.
+- Nuevo `pnpm lint` (oxlint con reglas de tipos): promesas sin manejar, `console.*` e imports sin usar. Corregidos los 76 avisos iniciales en `src/`.
+
 ### Correcciones urgentes de la auditoría (2026-12)
 - `@botmesh/gohighlevel`: clave de firma nueva de HighLevel (en vigor desde el 21-12-2026; con la anterior todos los webhooks recibían 401), `publicKey` admite varias claves y el primer rechazo por firma se registra como error.
 - `@botmesh/core`: un comando desconocido cuya respuesta no se puede enviar ya no tumba el proceso; los validadores de email, número y selección múltiple ya no bloquean el bot con respuestas muy largas.

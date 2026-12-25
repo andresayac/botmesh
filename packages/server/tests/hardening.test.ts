@@ -185,3 +185,34 @@ describe('ingress hardening: headers returned by ingest()', () => {
     expect(viaNode.headers.get('x-ok')).toBe('1')
   })
 })
+
+describe('ingress hardening: slow bodies', () => {
+  const slow = (port: number) => new Promise<import('node:net').Socket>((resolve) => {
+    const socket = createConnection(port, '127.0.0.1', () => {
+      socket.write('POST /webhook/a HTTP/1.1\r\nhost: x\r\ncontent-length: 1000\r\n\r\nx')
+      resolve(socket)
+    })
+    socket.on('error', () => {})
+  })
+
+  it('keeps every webhook reachable while many connections never finish their body', async () => {
+    const provider = new FakeWebhookProvider()
+    const ingress = createIngress({ routes: [{ path: '/webhook/a', provider }, { path: '/webhook/b', provider }], maxConcurrent: 4, maxReading: 8 })
+    running = await listen(createNodeHandler(ingress))
+    const sockets = await Promise.all(Array.from({ length: 30 }, () => slow(running!.port)))
+    try {
+      while (ingress.inflight < 8) await new Promise((r) => setTimeout(r, 5))
+      for (const path of ['/webhook/a', '/webhook/b']) {
+        const res = await fetch(`${running.url}${path}`, { method: 'POST', body: '{}' })
+        expect(res.status).toBe(200)
+      }
+      expect(ingress.inflight).toBeLessThanOrEqual(8)
+    } finally {
+      for (const s of sockets) s.destroy()
+    }
+  })
+
+  it('validates maxReading', () => {
+    expect(() => createIngress({ routes: [], maxReading: 0 })).toThrow(/maxReading/)
+  })
+})

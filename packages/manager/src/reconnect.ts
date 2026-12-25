@@ -180,7 +180,7 @@ export class ReconnectSupervisor {
     this.deps.onReconnecting({ id, attempt: s.attempts + 1, delayMs, reason })
     s.timer = setTimeout(() => {
       s.timer = undefined
-      void this.attempt(id, s)
+      this.attempt(id, s).catch((error: unknown) => this.deps.onError(id, error))
     }, delayMs)
     s.timer.unref?.()
   }

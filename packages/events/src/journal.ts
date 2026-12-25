@@ -1340,9 +1340,11 @@ export class SharedFileEventJournal implements LeasedEventJournal {
     })
     const settled = run.then(() => {}, () => {})
     sharedQueues.set(this.lockKey, settled)
-    void settled.then(() => { if (sharedQueues.get(this.lockKey) === settled) sharedQueues.delete(this.lockKey) })
+    const forget = () => { if (sharedQueues.get(this.lockKey) === settled) sharedQueues.delete(this.lockKey) }
+    void settled.then(forget, forget)
     this.inflight.add(run)
-    void settled.then(() => this.inflight.delete(run))
+    const landed = () => this.inflight.delete(run)
+    void settled.then(landed, landed)
     return run
   }
 

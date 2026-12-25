@@ -765,7 +765,8 @@ export class AIClient {
 
   private track(p: Promise<unknown>): void {
     this.pending.add(p)
-    void p.finally(() => this.pending.delete(p))
+    const forget = () => this.pending.delete(p)
+    void p.then(forget, forget)
   }
 
   /** Aborts the background work started since the last {@link abortBackground}. */

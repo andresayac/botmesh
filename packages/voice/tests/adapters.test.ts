@@ -29,7 +29,7 @@ afterEach(() => {
 describe('openaiStt', () => {
   it('posts a multipart upload to /audio/transcriptions and returns text + metadata', async () => {
     const { fetch, calls } = fakeFetch(() => json({ text: ' hola mundo ', language: 'spanish', duration: 2.5 }))
-    const stt = openaiStt({ apiKey: 'sk-test', language: 'es', prompt: 'BotWA', fetch, resolver: publicResolver })
+    const stt = openaiStt({ apiKey: 'sk-test', model: 'whisper-1', language: 'es', prompt: 'BotWA', fetch, resolver: publicResolver })
     const audio = makeOgg(2.5)
 
     const result = await stt.transcribe({ buffer: audio, mimetype: 'audio/ogg; codecs=opus' })
@@ -49,6 +49,34 @@ describe('openaiStt', () => {
     expect(text).toMatch(/name="language"\r\n\r\nes\r\n/)
     expect(text).toMatch(/name="prompt"\r\n\r\nBotWA\r\n/)
     expect(req.body.includes(audio)).toBe(true)
+  })
+
+  it('gpt-transcribe is the default on OpenAI: languages[] and keywords[] in, the detected language out', async () => {
+    const { fetch, calls } = fakeFetch(() => json({ text: 'bonjour', languages: [{ code: 'fr' }] }))
+    const stt = openaiStt({ apiKey: 'k', language: 'es-MX', keywords: ['BotMesh', 'AC-42'], fetch, resolver: publicResolver })
+    const audio = { buffer: makeOgg(1) }
+    expect(await stt.transcribe(audio)).toMatchObject({ text: 'bonjour', language: 'fr' })
+    const text = calls[0]!.body.toString('latin1')
+    expect(text).toMatch(/name="model"\r\n\r\ngpt-transcribe\r\n/)
+    expect(text).toMatch(/name="response_format"\r\n\r\njson\r\n/)
+    expect(text).toMatch(/name="languages\[\]"\r\n\r\nes\r\n/)
+    expect(text).toMatch(/name="keywords\[\]"\r\n\r\nBotMesh\r\n[\s\S]*name="keywords\[\]"\r\n\r\nAC-42\r\n/)
+    expect(text).not.toContain('name="language"')
+    await stt.transcribe(audio, { language: 'zh-TW' })
+    expect(calls[1]!.body.toString('latin1')).toMatch(/name="languages\[\]"\r\n\r\nzh-tw\r\n/)
+  })
+
+  it('falls back to the hint when gpt-transcribe detects no language; other servers keep whisper-1', async () => {
+    const { fetch, calls } = fakeFetch(() => json({ text: 'x', languages: [] }))
+    expect(await openaiStt({ apiKey: 'k', language: 'es', fetch, resolver: publicResolver }).transcribe({ buffer: makeOgg(1) })).toMatchObject({ language: 'es' })
+    await openaiStt({ apiKey: 'k', language: 'es', baseUrl: 'https://api.groq.com/openai/v1', fetch, resolver: publicResolver }).transcribe({ buffer: makeOgg(1) })
+    expect(calls[1]!.body.toString('latin1')).toMatch(/whisper-1[\s\S]*name="language"\r\n\r\nes\r\n/)
+  })
+
+  it('rejects keywords the API would refuse, or a model that does not take them', () => {
+    expect(() => openaiStt({ apiKey: 'k', keywords: ['a<b'] })).toThrow(VoiceConfigError)
+    expect(() => openaiStt({ apiKey: 'k', keywords: ['a\nb'] })).toThrow(VoiceConfigError)
+    expect(() => openaiStt({ apiKey: 'k', model: 'whisper-1', keywords: ['a'] })).toThrow(/gpt-transcribe/)
   })
 
   it('uses response_format=json for gpt-4o transcribe models and per-call language overrides', async () => {

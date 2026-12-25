@@ -113,7 +113,8 @@ describe('migrateToClusterLayout (legacy → cluster, in place)', () => {
     expect(again.skippedExisting.chats).toBe(2)
     expect(again.skippedExisting.messages).toBe(7)
 
-    const done = await migrateToClusterLayout({ source: client, deleteSource: true })
+    const done = await migrateToClusterLayout({ source: client, deleteSource: true, copy: false })
+    expect(done.copied.chats + done.skippedExisting.chats).toBe(0)
     expect(done.deletedSource).toBeGreaterThan(10)
     const info = await inspectKeyspace({ client })
     // Left: unchanged names, the orphan item and the 'x:term' lease that is not a counter.
@@ -372,5 +373,70 @@ describe('RedisStore (legacy layout) on a prefix marked as migrated', () => {
     await new RedisStore({ client: notReady, logger: { warn: (...a: unknown[]) => warned.push(a) } }).start()
     expect(reads).toBe(0)
     expect(warned).toEqual([])
+  })
+})
+
+describe('migrateToClusterLayout: passes that would lose or bring back data', () => {
+  const rollback = { direction: 'cluster-to-legacy' } as const
+
+  it('the clean-up pass deletes the legacy keys without bringing back what was deleted since', async () => {
+    const client = new ScanningLayoutFakeRedisClient()
+    await seedLegacy(client)
+    await migrateToClusterLayout({ source: client })
+    const s = await clusterReader(client)
+    await s.clearCheckpoint('chat:c1')
+    await s.deleteChat('item:x')
+
+    await expect(migrateToClusterLayout({ source: client, deleteSource: true })).rejects.toThrow(/copy: false/)
+    const report = await migrateToClusterLayout({ source: client, deleteSource: true, copy: false })
+    expect(report.deletedSource).toBeGreaterThan(10)
+    expect(await s.listCheckpoints()).toEqual([])
+    expect((await s.listChats()).map((c) => c.id)).toEqual(['c1'])
+    expect(await s.getMessagesByChat('item:x')).toEqual([])
+    expect(await s.getMessagesByChat('c1', 10)).toHaveLength(6)
+  })
+
+  it('copy: false refuses to delete a source that was never copied', async () => {
+    const client = new ScanningLayoutFakeRedisClient()
+    await seedLegacy(client)
+    const before = client.keysMatching('*').sort()
+    await expect(migrateToClusterLayout({ source: client, deleteSource: true, copy: false })).rejects.toThrow(/never fully migrated/)
+    await expect(migrateToClusterLayout({ source: client, copy: false })).rejects.toThrow(/deleteSource/)
+    expect(client.keysMatching('*').sort()).toEqual(before)
+    await migrateToClusterLayout({ source: client })
+    await expect(migrateToClusterLayout({ source: client, ...rollback, deleteSource: true, copy: false })).rejects.toThrow(/still uses the cluster layout/)
+  })
+
+  it.each([undefined, true])('a mirror rollback of a prefix without the cluster layout keeps the legacy data (deleteSource: %s)', async (deleteSource) => {
+    const client = new ScanningLayoutFakeRedisClient()
+    await seedLegacy(client)
+    const before = client.keysMatching('*').sort()
+    await expect(migrateToClusterLayout({ source: client, ...rollback, deleteSource })).rejects.toThrow(/no cluster layout to mirror/)
+    expect(client.keysMatching('*').sort()).toEqual(before)
+  })
+
+  it.each(['same server', 'another server'])('retrying a rollback cut short while deleting keeps the restored chats (%s)', async (where) => {
+    const client = new ScanningLayoutFakeRedisClient()
+    await seedLegacy(client)
+    await migrateToClusterLayout({ source: client, deleteSource: true })
+    const target = where === 'same server' ? client : new ScanningLayoutFakeRedisClient()
+    const real = client.del.bind(client)
+    let left = 6
+    client.del = async (key) => {
+      if (/\{(ch|m|ct|cp):/.test(String(key)) && left-- <= 0) throw new Error('ECONNRESET')
+      return real(key)
+    }
+    const opts = { source: client, target, ...rollback, deleteSource: true }
+    await expect(migrateToClusterLayout(opts)).rejects.toThrow('ECONNRESET')
+    client.del = real
+    await expect(migrateToClusterLayout(opts)).rejects.toThrow(/no cluster layout to mirror/)
+    await migrateToClusterLayout({ ...opts, copy: false })
+
+    const legacy = new RedisStore({ client: target })
+    expect((await legacy.listChats()).map((c) => c.id).sort()).toEqual(['c1', 'item:x'])
+    expect(await legacy.getMessagesByChat('c1', 10)).toHaveLength(6)
+    const info = await inspectKeyspace({ client })
+    expect(info.cluster.chats).toBeUndefined()
+    expect(info.cluster.messages).toBeUndefined()
   })
 })

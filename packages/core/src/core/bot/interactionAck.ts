@@ -22,7 +22,7 @@ export class InteractionAck {
 
   constructor(private readonly id: string, private readonly deps: InteractionAckDeps, respondBy?: number) {
     if (respondBy !== undefined) {
-      this.timer = setTimeout(() => { void this.ensure() }, Math.max(0, respondBy - INTERACTION_ACK_MARGIN_MS - Date.now()))
+      this.timer = setTimeout(() => { this.ensure().catch(this.deps.onError) }, Math.max(0, respondBy - INTERACTION_ACK_MARGIN_MS - Date.now()))
       this.timer.unref?.()
     }
   }

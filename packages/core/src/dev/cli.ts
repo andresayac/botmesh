@@ -330,7 +330,7 @@ async function runDev(options: DevCliOptions, entryArg: string, io: CliIO): Prom
     try {
       watcher = (io.watch ?? watchForChanges)(watchDir, (files) => {
         const shown = files.slice(0, 3).join(', ') + (files.length > 3 ? ` +${files.length - 3} more` : '')
-        void session.reload(`${shown} changed`)
+        session.reload(`${shown} changed`).catch((error: unknown) => write(`• reload failed: ${errorMessage(error)}\n`))
       })
     } catch (error) {
       write(`• hot reload unavailable (${errorMessage(error)}) — type :reload after editing\n`)
@@ -371,7 +371,7 @@ async function runDev(options: DevCliOptions, entryArg: string, io: CliIO): Prom
           lineReader.setPrompt(session.prompt())
           lineReader.prompt()
         }
-      })
+      }).catch((error: unknown) => write(`• ${errorMessage(error)}\n`))
     })
     lineReader.on('SIGINT', () => lineReader.close())
     lineReader.on('close', () => {

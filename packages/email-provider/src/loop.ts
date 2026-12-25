@@ -76,4 +76,9 @@ export class SenderFloodGuard {
     }
     return true
   }
+
+  /** Forget the last message of `sender`: it could not be processed and will be retried. */
+  refund(sender: string): void {
+    this.hits.get(sender)?.pop()
+  }
 }
