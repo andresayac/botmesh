@@ -568,6 +568,8 @@ export class TelegramProvider implements IProvider<unknown> {
       : undefined
     const out = toOutbound(content, media)
     const params: Record<string, unknown> = { chat_id: chatId, ...out.params }
+    // Reactions, the only other content, take no topic.
+    if (out.method.startsWith('send')) Object.assign(params, threadParams(options?.threadId))
     if (options?.quoted && REPLYABLE.has(out.method)) {
       // Inline-mode messages and synthetic refs cannot be replied to: send unquoted.
       const reply = replyParametersOf(options.quoted)
@@ -746,11 +748,11 @@ export class TelegramProvider implements IProvider<unknown> {
   // No markRead(): bots get no read receipts on Telegram (capabilities.readReceipts false).
 
   /** sendChatAction: typing / record_voice. 'paused' has no Bot API primitive. */
-  async typing(chatId: ChatId, state: 'typing' | 'recording' | 'paused' = 'typing'): Promise<void> {
+  async typing(chatId: ChatId, state: 'typing' | 'recording' | 'paused' = 'typing', options?: { threadId?: string }): Promise<void> {
     // Best-effort: nothing is sent while disconnected (IProvider "PRESENCE WHILE DISCONNECTED").
     if (!this.presenceReady) return
     if (state === 'paused') return
-    await this.callApi('sendChatAction', { chat_id: chatId, action: state === 'recording' ? 'record_voice' : 'typing' })
+    await this.callApi('sendChatAction', { chat_id: chatId, action: state === 'recording' ? 'record_voice' : 'typing', ...forumThread(options?.threadId) })
   }
 
   /** deleteMessage — regular messages only (inline-mode and ephemeral messages are not deletable by id). */
@@ -810,6 +812,7 @@ export class TelegramProvider implements IProvider<unknown> {
       chat_id: chatId,
       draft_id: draftId,
       text,
+      ...forumThread(opts?.threadId),
       ...(opts?.canStop ? { can_stop: true } : {}),
       ...(opts?.keepOnStop ? { keep_on_stop: true } : {}),
       ...(opts?.platformData ?? {}),
@@ -856,6 +859,19 @@ function downloadError(err: unknown): ProviderError {
   }
   ;(wrapped as { cause?: unknown }).cause = err
   return wrapped
+}
+
+/** The Bot API parameter that sends to a `threadId` of this provider (see `threadOf` in parseInbound.ts). */
+function threadParams(threadId: string | undefined): Record<string, number> {
+  if (threadId === undefined) return {}
+  const m = /^(dm:)?(\d+)$/.exec(threadId)
+  if (!m) throw new ProviderError(`Telegram: ${JSON.stringify(threadId)} is not a topic id: pass the threadId of a message, or a message_thread_id as a string`)
+  return { [m[1] ? 'direct_messages_topic_id' : 'message_thread_id']: Number(m[2]) }
+}
+
+/** Same for sendChatAction and sendMessageDraft, which know no direct messages topics. */
+function forumThread(threadId: string | undefined): Record<string, number> {
+  return threadId?.startsWith('dm:') ? {} : threadParams(threadId)
 }
 
 /** Did the bot accept the update? `false` when it refused it, or when `stop` aborts first. */

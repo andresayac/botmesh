@@ -207,6 +207,10 @@ export interface TelegramMessage {
   /** Set on business_message / edited_business_message updates. */
   business_connection_id?: string
   message_thread_id?: number
+  /** The message belongs to the topic `message_thread_id` (a plain reply can carry the id without it). */
+  is_topic_message?: boolean
+  /** Direct messages chat of a channel: the topic (one per user) of the message. */
+  direct_messages_topic?: { topic_id: number; user?: TelegramUser }
   from?: TelegramUser
   sender_chat?: TelegramChat
   date?: number
