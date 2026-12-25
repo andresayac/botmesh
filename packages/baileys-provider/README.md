@@ -69,6 +69,7 @@ interface BaileysProviderConfig {
   ignoreNewsletters?: boolean   // true by default
   pollStore?: PollStore         // poll persistence to read votes after a restart (see Polls and votes)
   remoteMedia?: RemoteMediaConfig // how outbound media URLs are downloaded (see Outbound media)
+  inboundMedia?: InboundMediaConfig // limits of the media users send (100 MiB, 2 minutes)
   durableMedia?: { viewOnce?: boolean } // with durability: journal view-once media too (off by default)
   logger?: LoggerLike           // any logger with debug/info/warn/error (pino, console…); Baileys gets an adapter
 }
@@ -156,6 +157,7 @@ If `start()` fails during a reconnect (for example, no network), it is retried w
 `ctx.photo`, `ctx.video`, `ctx.audio`, `ctx.file`, `ctx.voice` and `ctx.sticker` take a URL, a local path, a `Buffer`, `{ buffer }`, `{ path }`, `{ url }` or `{ stream }`.
 
 - **URLs are downloaded by the provider**, not by Baileys: through `@botmesh/http`, with every redirect hop checked and private, loopback and link-local hosts refused (SSRF), at most 64 MiB and 60 s. Tune it with `remoteMedia: { maxBytes, timeoutMs, maxRedirects, allowHttp }`; `allowPrivateHosts: true` accepts internal hosts (and, for photos, videos, audio and files, hands the URL to Baileys untouched).
+- **Inbound media** is downloaded only from WhatsApp's media servers, whatever address the message carries, and its integrity is checked. Files over 100 MiB reject with `MediaTooLargeError`; change it with `inboundMedia: { maxBytes, timeoutMs }`. `ctx.media.size` is the size the sender declared.
 - **Voice notes and stickers** are converted locally (`ffmpeg` to Opus, `sharp` to a 512×512 WebP), so a URL or a stream is read in full first, capped at `remoteMedia.maxBytes`. `ctx.sticker(media, { pack, author })` writes the pack name and author into the sticker's metadata.
 - A local path that does not exist rejects with `UnsupportedContentError` before anything is sent.
 
