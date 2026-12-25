@@ -42,7 +42,7 @@ app.post('/ghl/webhook', express.raw({ type: 'application/json' }), (req, res) =
 app.listen(3000)
 ```
 
-- HighLevel's Ed25519 public key ships built in (`GHL_WEBHOOK_PUBLIC_KEY`); `publicKey` overrides it if they rotate it. The legacy RSA signature (`X-WH-Signature`, retired on 2026-09-01) is only accepted when you pass `legacyPublicKey`.
+- HighLevel's Ed25519 public key ships built in (`GHL_WEBHOOK_PUBLIC_KEY`); `publicKey` replaces it, with one PEM or several (any may match). HighLevel changed its key on **2026-12-21**: versions up to `1.0.0-beta.0` ship the old one and answer every webhook with `401`, so upgrade or pass the new key as `publicKey`. The legacy RSA signature (`X-WH-Signature`, retired on 2026-09-01) is only accepted when you pass `legacyPublicKey`.
 - `ingest` responses: `200` accepted (also ignored events or events from another location), `400` unreadable or already parsed body, `401` missing or invalid signature.
 - `allowUnsignedWebhooks: true` disables verification (isolated local development only).
 
@@ -75,7 +75,7 @@ Inbound: messages (the first attachment as `ctx.media`; every URL stays in `ctx.
 | `defaultChannel` | `'SMS'` | Channel used to reply before the contact has written. Known names match in any casing (`'whatsapp'`, `'Live Chat'`), like `platformData.type`. |
 | `apiVersion` | `'2021-04-15'` | `Version` header of the Conversations API. |
 | `baseUrl` | `https://services.leadconnectorhq.com` | API base (a proxy or a local simulator). Must be an absolute http(s) URL. |
-| `publicKey` | HighLevel's key (`GHL_WEBHOOK_PUBLIC_KEY`) | Ed25519 key (PEM) that verifies `X-GHL-Signature`; override only if HighLevel rotates it. |
+| `publicKey` | HighLevel's key (`GHL_WEBHOOK_PUBLIC_KEY`) | Ed25519 key (PEM), or an array of them, that verifies `X-GHL-Signature`. Before a rotation pass both: `[GHL_WEBHOOK_PUBLIC_KEY, newKey]`. |
 | `legacyPublicKey` | — | RSA key for the retired `X-WH-Signature`; leave unset unless you still receive it. |
 | `allowUnsignedWebhooks` | `false` | Accept webhooks without a signature. Isolated local development only. |
 | `http` | `@botmesh/http` defaults | `secureFetch` options for every request. |
@@ -94,7 +94,7 @@ Inbound: messages (the first attachment as `ctx.media`; every URL stays in `ctx.
 
 | Symptom | Cause and fix |
 | --- | --- |
-| Every webhook is answered `401` | The signature does not verify: pass the **raw** body (`express.raw`), never a parsed object. If HighLevel rotated its key, pass the new one as `publicKey`. |
+| Every webhook is answered `401` | The signature does not verify: pass the **raw** body (`express.raw`), never a parsed object. If HighLevel rotated its key (last time: 2026-12-21), upgrade or pass the new one as `publicKey`. The first mismatch is logged as an error. |
 | Webhooks answered `200` but nothing reaches the bot | The event is for another `locationId`, is an `OutboundMessage` echo, or is not an `InboundMessage`. Check the app's webhook subscriptions. |
 | Sends reject with `ProviderError` 401/403 | The token lacks the `conversations` / `conversations/message` write scopes, or belongs to another location. |
 | Sends reject with `RecipientUnreachableError` | The contact is in DND, opted out or does not exist. |
