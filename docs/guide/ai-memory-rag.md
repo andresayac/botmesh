@@ -19,7 +19,7 @@ them.
 ```ts
 bot.plug(aiPlugin({
   provider: 'openai',
-  model: 'gpt-5-mini',
+  model: 'gpt-5.4-mini',
   memory: {
     maxFacts: 50,      // oldest facts are dropped first
     ttl: '90d',        // each fact expires after 90 days (re-stating it renews it)
@@ -131,7 +131,7 @@ import { createRag } from '@botmesh/rag'
 
 bot.plug(aiPlugin({
   provider: 'openai',
-  model: 'gpt-5-mini',
+  model: 'gpt-5.4-mini',
   rag: {
     retriever: createRag({ documents: ['./docs/faq.md', './docs/products.pdf'], embeddings: 'openai' }),
     appendSources: true, // adds "Sources: [1] docs/faq.md › Shipping" to the reply

@@ -125,9 +125,12 @@ model (`claude-sonnet-5-5`, `claude-haiku-5-5`) is cheaper and faster.
 bot.plug(aiPlugin({
   provider: 'openai',
   apiKey: process.env.OPENAI_API_KEY,
-  model: 'gpt-5.1',   // required: OpenAI has no default model
+  model: 'gpt-5.4-mini',   // required: OpenAI has no default model
 }))
 ```
+
+The plugin calls OpenAI through Chat Completions, not the Responses API: pick a
+model that supports it, such as `gpt-5.4-mini`.
 
 `baseUrl` targets any OpenAI-compatible server (vLLM, LM Studio, a gateway) or
 Azure OpenAI. The output-token cap is sent as `max_completion_tokens` to OpenAI
@@ -138,7 +141,7 @@ servers expect. `maxTokensField` overrides the choice, for example for a proxy
 in front of OpenAI:
 
 ```ts
-aiPlugin({ provider: 'openai', baseUrl: 'https://my-proxy.example/v1', model: 'gpt-5.1', maxTokensField: 'max_completion_tokens' })
+aiPlugin({ provider: 'openai', baseUrl: 'https://my-proxy.example/v1', model: 'gpt-5.4-mini', maxTokensField: 'max_completion_tokens' })
 ```
 
 ### Gemini
@@ -214,23 +217,40 @@ own base URL, so `openai` is the only package to install. Each preset has a
 default model and reads its key from its usual environment variable:
 
 ```ts
-bot.plug(aiPlugin({ provider: 'deepseek' }))  // DEEPSEEK_API_KEY, model deepseek-chat
-bot.plug(aiPlugin({ provider: 'groq', model: 'llama-3.3-70b-versatile' }))
+bot.plug(aiPlugin({ provider: 'deepseek' }))  // DEEPSEEK_API_KEY, model deepseek-flash
+bot.plug(aiPlugin({ provider: 'groq', model: 'qwen/qwen3.8-27b' }))
 ```
 
 | Preset | Env var | Default model |
 |---|---|---|
-| `deepseek` | `DEEPSEEK_API_KEY` | `deepseek-chat` |
-| `qwen` | `DASHSCOPE_API_KEY` | `qwen-plus` |
+| `deepseek` | `DEEPSEEK_API_KEY` | `deepseek-flash` |
+| `qwen` | `DASHSCOPE_API_KEY` | `qwen3.7-plus` |
 | `glm` | `ZHIPUAI_API_KEY` | `glm-5.3` |
-| `kimi` | `MOONSHOT_API_KEY` | `moonshot-v1-8k` |
-| `groq` | `GROQ_API_KEY` | `llama-3.3-70b-versatile` |
+| `kimi` | `MOONSHOT_API_KEY` | `kimi-k3.2-flash` |
+| `groq` | `GROQ_API_KEY` | `openai/gpt-oss-120b` |
 | `openrouter` | `OPENROUTER_API_KEY` | `openrouter/auto` |
 | `mistral` | `MISTRAL_API_KEY` | `mistral-small-latest` |
 | `grok` | `XAI_API_KEY` | `grok-4.7` |
-| `together` | `TOGETHER_API_KEY` | `meta-llama/Llama-3.3-70B-Instruct-Turbo` |
+| `together` | `TOGETHER_API_KEY` | `deepseek-ai/DeepSeek-V4.1-Flash-1017` |
 
 `apiKey`, `model` and `baseUrl` override the preset's values.
+
+Most of these models reason before answering, which is slow in a chat and can
+spend the whole output cap. The presets turn it off (`deepseek`, `qwen`,
+`together`) or down to low (`kimi`, `groq`) for their default model; on
+`deepseek` it applies to every model. `extraBody` adds or overrides request
+fields:
+
+```ts
+aiPlugin({ provider: 'kimi', maxTokens: 4000, extraBody: { reasoning_effort: 'high' } })
+```
+
+::: warning DeepSeek: no reasoning with tools
+With reasoning on, DeepSeek wants the reasoning of every earlier turn back when
+the request has tools, and the chat history only stores text: from the second
+message on it can answer `400`. Do not combine `tools` with
+`extraBody: { thinking: { type: 'enabled' } }`.
+:::
 
 ### Supported SDK versions
 
@@ -330,7 +350,7 @@ confirmation for `confirm: true` tools and audit events.
 ```ts
 bot.plug(aiPlugin({
   provider: 'openai',
-  model: 'gpt-5-mini',
+  model: 'gpt-5.4-mini',
   tools: {
     search_product: {
       description: 'Search the catalog by text',
@@ -351,7 +371,7 @@ import { createRag } from '@botmesh/rag'
 
 bot.plug(aiPlugin({
   provider: 'openai',
-  model: 'gpt-5-mini',
+  model: 'gpt-5.4-mini',
   memory: { autoExtract: true, ttl: '90d' },
   rag: { retriever: createRag({ documents: ['./docs/faq.md'] }), appendSources: true },
 }))
@@ -496,6 +516,7 @@ the process alive. A call that exceeds `timeoutMs` rejects with
 | `effort` | `'low' \| 'medium' \| 'high' \| 'xhigh' \| 'max'` | — | Reasoning effort (Anthropic only; not sent to models that reject it, such as Claude Haiku 4.5 / Sonnet 4.5). |
 | `thinking` | `'auto' \| 'adaptive' \| 'off' \| { budgetTokens }` | `'auto'` | Anthropic extended thinking, see [Thinking](#thinking-anthropic). |
 | `timeoutMs` | `number` | `60000` | Timeout of each model call. Without streaming, a total deadline: the request is aborted and rejects with `AITimeoutError`, so a hung provider can't block the chat's queue. With streaming, an idle timeout that restarts on every chunk, so a long answer is never cut. `0` disables it (not recommended). |
+| `extraBody` | `Record<string, unknown>` | — | OpenAI-compatible providers: extra request fields (see [Presets](#presets)). |
 | `maxTokensField` | `'max_tokens' \| 'max_completion_tokens'` | by `baseUrl` | OpenAI-compatible providers: the field of the output-token cap (see [OpenAI](#openai)). |
 | `context.maxMessages` | `number` | `20` | History window kept per chat (it always starts with a user turn; empty answers are not stored). |
 | `autoReply` | `boolean` | `true` | Registers the catch-all autoresponder. |

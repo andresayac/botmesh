@@ -7,7 +7,7 @@ import type { OpenAILike } from './openai.js'
 import { OllamaProvider } from './ollama.js'
 import { GeminiProvider, fromGoogleGenAI } from './gemini.js'
 import type { GeminiLike, GoogleGenAILike } from './gemini.js'
-import { PRESETS, isPreset } from './presets.js'
+import { PRESETS, isPreset, presetExtraBody } from './presets.js'
 
 /**
  * Resolve the configured AI backend. Preset names (deepseek, qwen, glm, kimi,
@@ -49,7 +49,11 @@ export async function resolveProvider(cfg: AIConfig): Promise<AIProvider> {
     const client = new mod.default({ apiKey, baseURL })
     // Default the model to the preset's unless the caller overrode it.
     const presetCfg: AIConfig = cfg.model ? cfg : { ...cfg, model: preset.model }
-    return new OpenAIProvider(client, presetCfg, { name, maxTokensField: cfg.maxTokensField ?? preset.maxTokensField })
+    return new OpenAIProvider(client, presetCfg, {
+      name,
+      maxTokensField: cfg.maxTokensField ?? preset.maxTokensField,
+      extraBody: (model) => presetExtraBody(name, model),
+    })
   }
 
   switch (name) {

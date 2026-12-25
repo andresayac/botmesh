@@ -33,7 +33,7 @@ const rag = createRag({
 
 bot.plug(aiPlugin({
   provider: 'openai',
-  model: 'gpt-5-mini',                            // openai has no default model
+  model: 'gpt-5.4-mini',                            // openai has no default model
   rag: { retriever: rag, appendSources: true },   // or simply `rag`
 }))
 // User: "how long does shipping take?"

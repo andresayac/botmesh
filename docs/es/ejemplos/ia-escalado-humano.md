@@ -164,7 +164,7 @@ etiquetado como *tools*.
 OpenAI (`npm install openai`, key en `OPENAI_API_KEY`):
 
 ```js
-aiPlugin({ provider: 'openai', apiKey: process.env.OPENAI_API_KEY, model: 'gpt-5-mini', persona: PERSONA, tools })
+aiPlugin({ provider: 'openai', apiKey: process.env.OPENAI_API_KEY, model: 'gpt-5.4-mini', persona: PERSONA, tools })
 ```
 
 Gemini (`npm install @google/genai`, key en `GEMINI_API_KEY`):

@@ -19,7 +19,7 @@ demasiado, el turno sigue sin ellos.
 ```ts
 bot.plug(aiPlugin({
   provider: 'openai',
-  model: 'gpt-5-mini',
+  model: 'gpt-5.4-mini',
   memory: {
     maxFacts: 50,      // se descartan primero los hechos más antiguos
     ttl: '90d',        // cada hecho caduca a los 90 días (re-afirmarlo lo renueva)
@@ -135,7 +135,7 @@ import { createRag } from '@botmesh/rag'
 
 bot.plug(aiPlugin({
   provider: 'openai',
-  model: 'gpt-5-mini',
+  model: 'gpt-5.4-mini',
   rag: {
     retriever: createRag({ documents: ['./docs/faq.md', './docs/productos.pdf'], embeddings: 'openai' }),
     appendSources: true, // añade "Fuentes: [1] docs/faq.md › Envíos" (con lang: 'es')

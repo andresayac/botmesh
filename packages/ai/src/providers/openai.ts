@@ -21,6 +21,8 @@ export interface OpenAILike {
             content?: string | null
             tool_calls?: Array<{ id: string; type?: string; function: { name: string; arguments: string } }>
             refusal?: string | null
+            /** Chain of thought of reasoning models (DeepSeek, Kimi, GLM…). */
+            reasoning_content?: string | null
           }
           finish_reason?: string
         }>
@@ -54,12 +56,15 @@ export interface OpenAIProviderOptions {
    * nearly every OpenAI-compatible clone wants plain `max_tokens`.
    */
   maxTokensField?: 'max_tokens' | 'max_completion_tokens'
+  /** Extra request fields for a given model (the presets' reasoning settings). `cfg.extraBody` wins. */
+  extraBody?: (model: string) => Readonly<Record<string, unknown>> | undefined
 }
 
 export class OpenAIProvider implements AIProvider {
   readonly name: string
   private callSeq = 0
   private readonly maxTokensField: 'max_tokens' | 'max_completion_tokens'
+  private readonly extraBody: OpenAIProviderOptions['extraBody']
   constructor(
     private client: OpenAILike,
     private cfg: AIProviderConfig,
@@ -67,6 +72,7 @@ export class OpenAIProvider implements AIProvider {
   ) {
     this.name = opts.name ?? 'openai'
     this.maxTokensField = opts.maxTokensField ?? 'max_completion_tokens'
+    this.extraBody = opts.extraBody
   }
 
   private messagesFor(input: GenerateInput): ChatMessage[] {
@@ -80,8 +86,11 @@ export class OpenAIProvider implements AIProvider {
     return m
   }
   private baseArgs(input: GenerateInput): Record<string, unknown> {
+    const model = this.model(input)
     const args: Record<string, unknown> = {
-      model: this.model(input),
+      ...this.extraBody?.(model),
+      ...this.cfg.extraBody,
+      model,
       messages: this.messagesFor(input),
       [this.maxTokensField]: input.maxTokens ?? input.defaultMaxTokens ?? this.cfg.maxTokens ?? 1024,
     }
@@ -115,13 +124,15 @@ export class OpenAIProvider implements AIProvider {
       .map((c) => ({ id: c.id || `call_${++this.callSeq}`, name: c.function.name, args: parseArguments(c.function.arguments) }))
     // A declined answer comes as `message.refusal` (content null): report it like the
     // other providers do, so the autoreply answers `refusalMessage`.
+    const reasoning = choice?.message?.reasoning_content
     const refused = !!choice?.message?.refusal && !choice.message.content && !toolCalls.length
     return {
       text: choice?.message?.content ?? '',
       model: res.model,
       stopReason: refused ? 'refusal' : choice?.finish_reason,
       usage: res.usage ? { input: res.usage.prompt_tokens, output: res.usage.completion_tokens } : undefined,
-      ...(toolCalls.length ? { toolCalls } : {}),
+      // Kept for the next step of the tool loop: DeepSeek answers 400 when it is missing.
+      ...(toolCalls.length ? { toolCalls, ...(typeof reasoning === 'string' ? { providerData: { reasoning_content: reasoning } } : {}) } : {}),
     }
   }
 
@@ -162,9 +173,11 @@ function toOpenAIMessages(m: AIChatMessage): ChatMessage[] {
     return m.results.map((r) => ({ role: 'tool', tool_call_id: r.callId, content: r.content }))
   }
   if (m.role === 'assistant' && m.toolCalls?.length) {
+    const reasoning = (m.providerData as { reasoning_content?: unknown } | null | undefined)?.reasoning_content
     return [{
       role: 'assistant',
       content: m.content || null,
+      ...(typeof reasoning === 'string' ? { reasoning_content: reasoning } : {}),
       tool_calls: m.toolCalls.map((c) => ({
         id: c.id,
         type: 'function',

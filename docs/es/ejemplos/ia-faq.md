@@ -135,7 +135,7 @@ bot queda igual.
 OpenAI (`npm install openai`, key en `OPENAI_API_KEY`):
 
 ```js
-aiPlugin({ provider: 'openai', apiKey: process.env.OPENAI_API_KEY, model: 'gpt-5-mini', persona: PERSONA })
+aiPlugin({ provider: 'openai', apiKey: process.env.OPENAI_API_KEY, model: 'gpt-5.4-mini', persona: PERSONA })
 ```
 
 Gemini (`npm install @google/genai`, key en `GEMINI_API_KEY`):

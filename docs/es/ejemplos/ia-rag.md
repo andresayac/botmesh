@@ -186,7 +186,7 @@ Solo cambian las opciones del proveedor; `rag` queda igual.
 OpenAI (`npm install openai`, key en `OPENAI_API_KEY`):
 
 ```js
-aiPlugin({ provider: 'openai', apiKey: process.env.OPENAI_API_KEY, model: 'gpt-5-mini', persona: PERSONA, rag: RAG })
+aiPlugin({ provider: 'openai', apiKey: process.env.OPENAI_API_KEY, model: 'gpt-5.4-mini', persona: PERSONA, rag: RAG })
 ```
 
 Gemini (`npm install @google/genai`, key en `GEMINI_API_KEY`):
