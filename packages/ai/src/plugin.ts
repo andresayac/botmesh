@@ -44,6 +44,10 @@ import { AI_MESSAGES, aiText } from './i18n.js'
 import { AutoreplyLimits, DEFAULT_LIMITS, type LimitReason } from './limits.js'
 import { formatMarkdown, formatMarkdownStream, type TextFormat } from './format.js'
 import type { BotTracing } from '@botmesh/core'
+import { markInboundInterrupted } from '@botmesh/core/spi'
+
+/** Abort reason of a turn cut short by `bot.stop()` (told apart from `/reset`). */
+const BOT_STOPPING = Symbol('bot stopping')
 
 /** `bot.tracing` when the core has it and it is enabled (an older core has no `tracing`). */
 function tracingOf(bot: unknown): BotTracing | undefined {
@@ -138,19 +142,24 @@ export function aiPlugin(config: AIPluginConfig = {}): PluginSpec<AIPluginConfig
       const generation = new Map<string, number>()
       // Global, monotonic turn counter: ids are never reused, even after `/reset` drops a key.
       let turnSeq = 0
-      // Every autoreply turn still talking to the model: `bot.stop()` aborts them on
-      // `'stopping'` (before the drain and the transport stop), so a slow or hung provider
-      // neither answers into a stopping bot nor keeps the process alive. `'stopped'` is kept
-      // as a fallback for a core without `'stopping'`. `abortInFlight` also cancels the calls
+      // Every autoreply turn still talking to the model. `bot.stop()` aborts them on
+      // `'stopping'`, so a slow or hung provider neither answers into a stopping bot nor keeps
+      // the process alive; with `drain`, only once its time is up, so the answer still goes out.
+      // An aborted turn is marked interrupted: with durability its message is answered on the
+      // next start. `'stopped'` is kept as a fallback for a core without `'stopping'`. `abortInFlight` also cancels the calls
       // user handlers make through `ctx.tools.ai`.
       const running = new Set<AbortController>()
       const abortRunning = (): void => {
-        for (const turn of [...running]) turn.abort()
+        for (const turn of [...running]) turn.abort(BOT_STOPPING)
         client.abortInFlight()
       }
-      bot.on('stopping', abortRunning)
+      const onStopping = (event?: { drain: boolean; signal: AbortSignal }): void => {
+        if (event?.drain && !event.signal.aborted) event.signal.addEventListener('abort', abortRunning, { once: true })
+        else abortRunning()
+      }
+      bot.on('stopping', onStopping)
       bot.on('stopped', abortRunning)
-      ctx.onDispose(() => { bot.off('stopping', abortRunning); bot.off('stopped', abortRunning) })
+      ctx.onDispose(() => { bot.off('stopping', onStopping); bot.off('stopped', abortRunning) })
 
       if (cfg.autoReply !== false) {
 
@@ -185,11 +194,12 @@ export function aiPlugin(config: AIPluginConfig = {}): PluginSpec<AIPluginConfig
                 typing: cfg.humanizeTyping !== false,
                 ...streamCfg,
               })
+              if (result.cancelled && stop.signal.reason === BOT_STOPPING) markInboundInterrupted()
               // The model ended without a single character: never leave the user in silence.
               if (!result.cancelled && !stop.signal.aborted && !result.text.trim()) await mctx.reply(errorText(mctx))
             } catch (err) {
               // Stopped with the bot: nothing to say (and nowhere to say it).
-              if (stop.signal.aborted) return
+              if (stop.signal.aborted) { markInboundInterrupted(); return }
               ctx.logger.warn({ err }, 'ai streamed autoreply failed')
               await mctx.reply(errorText(mctx))
             } finally {
@@ -254,6 +264,7 @@ export function aiPlugin(config: AIPluginConfig = {}): PluginSpec<AIPluginConfig
               await mctx.reply(shown(text), replyOpts)
             } catch (err) {
               // Cancelled confirmation or turn (/reset, timeout, superseded turn): nothing to say.
+              if (abort.signal.reason === BOT_STOPPING) markInboundInterrupted()
               if (err instanceof AIToolCancelledError || abort.signal.aborted) return
               ctx.logger.warn({ err }, 'ai autoreply failed')
               await mctx.reply(errorText(mctx), replyOpts).catch(() => {})
