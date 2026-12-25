@@ -61,6 +61,7 @@ interface BaileysProviderConfig {
   qr?: QrConfig               // how to show the QR (terminal, small size by default)
   rateLimit?: RateLimitConfig // anti-ban send pacing (on by default)
   reconnect?: boolean | { maxAttempts?: number; baseMs?: number; capMs?: number } // true by default
+  offlineMessages?: 'deliver' | 'drop' | { maxAge } // messages received while disconnected ('deliver' by default: up to 24 h old)
   editedMessages?: 'deliver' | 'ignore' // text edits as messages with the original ref.id ('deliver' by default)
   browser?: BrowserConfig     // device identity; better leave it alone (see below)
   markOnlineOnConnect?: boolean // false by default: the phone keeps receiving notifications

@@ -43,7 +43,9 @@ import {
   RateLimitedError,
   RecipientUnreachableError,
   PayloadTooLargeError,
+  parseDuration,
 } from '@botmesh/core'
+import { InboundFeed } from '@botmesh/core/spi'
 import { classifyDisconnect, backoffDelay, resolveReconnectPolicy, type ReconnectPolicy } from './reconnect.js'
 import { putBounded } from './boundedMap.js'
 import { downloadInboundMedia } from './mediaDownload.js'
@@ -117,6 +119,12 @@ export interface BaileysProviderConfig {
    * sends the edit; any other edit is dropped.
    */
   editedMessages?: 'deliver' | 'ignore'
+  /**
+   * Messages people sent while the bot was disconnected, which WhatsApp hands over on
+   * reconnect. `'deliver'` (default) processes them like any other message if they are at most
+   * 24 hours old; `{ maxAge }` sets another limit (`'2h'`, or milliseconds) and `'drop'` ignores them.
+   */
+  offlineMessages?: 'deliver' | 'drop' | { maxAge: number | string }
   qr?: QrConfig
   /**
    * The bot's phone number (international format, e.g. `'+57 300 123 4567'`): log in with
@@ -236,6 +244,9 @@ export function mapSendError(err: unknown, chatId: ChatId): ProviderError {
   return wrapped
 }
 
+/** How old a message received while disconnected may be with `offlineMessages: 'deliver'`. */
+const OFFLINE_MAX_AGE_MS = 24 * 60 * 60_000
+
 /**
  * WhatsApp Web transport over Baileys. Native values (`raw`, `ref.native`, `socket`,
  * `auth`) are typed as opaque `unknown` aliases: their shape belongs to the pinned Baileys
@@ -256,6 +267,7 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
   }
 
   private readonly config: BaileysProviderConfig
+  private readonly offlineMaxAgeMs: number
   private readonly logger: LoggerLike
   /** The logger handed to Baileys (`makeWASocket`, the signal key store, media downloads). */
   private readonly waLogger: BaileysLogger
@@ -281,7 +293,7 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
   /** Call id → group JID of group calls in progress (see {@link toCallEvent}). */
   private callGroups = new Map<string, string>()
   private rateLimiter: RateLimiter
-  private listeners = new Set<(e: InboundEvent<BaileysNativeMessage>) => void | Promise<void>>()
+  private readonly feed = new InboundFeed<BaileysNativeMessage>({ error: (obj, msg) => this.logger.error(obj, msg) })
   /** Bumped by start()/stop(): a start() that sees it change while awaiting gives up. */
   private generation = 0
   /** Sockets replaced by a newer start(); their late events are ignored. */
@@ -306,6 +318,11 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
     if (config.editedMessages !== undefined && config.editedMessages !== 'deliver' && config.editedMessages !== 'ignore') {
       throw new TypeError(`BaileysProvider: editedMessages must be 'deliver' or 'ignore', got ${JSON.stringify(config.editedMessages)}`)
     }
+    const offline = config.offlineMessages ?? 'deliver'
+    if (offline !== 'deliver' && offline !== 'drop' && (typeof offline !== 'object' || offline === null)) {
+      throw new TypeError(`BaileysProvider: offlineMessages must be 'deliver', 'drop' or { maxAge }, got ${JSON.stringify(offline)}`)
+    }
+    this.offlineMaxAgeMs = offline === 'drop' ? -Infinity : offline === 'deliver' ? OFFLINE_MAX_AGE_MS : parseDuration(offline.maxAge)
     if (Array.isArray(config.browser)) {
       this.logger.warn(
         { browser: config.browser },
@@ -344,23 +361,16 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
   }
 
   onEvent(listener: (e: InboundEvent<BaileysNativeMessage>) => void | Promise<void>): () => void {
-    this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
+    return this.feed.onEvent(listener)
   }
 
   /** The last connection state this provider emitted was `'ready'` (presence hints are skipped otherwise). */
   private presenceReady = false
 
+  /** Emit one event. A socket cannot ask for it again, so what the bot refused is its own to retry. */
   private fan(e: InboundEvent<WAMessage>): void {
     if (e.kind === 'connection') this.presenceReady = e.update.state === 'ready'
-    for (const listener of this.listeners) {
-      try {
-        void Promise.resolve(listener(e))
-          .catch((error) => this.logger.error({ err: error, eventKind: e.kind }, 'provider event listener failed'))
-      } catch (error) {
-        this.logger.error({ err: error, eventKind: e.kind }, 'provider event listener failed')
-      }
-    }
+    this.feed.emit(e as InboundEvent<BaileysNativeMessage>)?.catch(() => {})
   }
 
   async start(): Promise<void> {
@@ -654,7 +664,9 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
     if (!accepted) return
     // An encrypted vote is a poll-vote event, never a message.
     if (pollUpdateOf(message)) { await this.onPollVote(message); return }
-    if (type !== 'notify' || message.key?.fromMe) return
+    if (message.key?.fromMe) return
+    // `append` is what arrived while the session was offline (the bot's own sends left above).
+    if (type !== 'notify' && !this.acceptsOffline(message)) return
     // A text edit: delivered as the original message (same ref.id) with the new text.
     const edited = editedMessageOf(message)
     if (edited) {
@@ -675,6 +687,13 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
     await this.seedIdentity(message.key)
     await this.seedQuotedIdentity(message)
     this.fan({ kind: 'message', message: toInbound(message, this.identity) })
+  }
+
+  private acceptsOffline(message: WAMessage): boolean {
+    const sentAt = toNumber(message.messageTimestamp) * 1000
+    if (!sentAt || Date.now() - sentAt <= this.offlineMaxAgeMs) return true
+    this.logger.debug({ messageId: message.key?.id }, 'message received while offline is older than offlineMessages allows; dropped')
+    return false
   }
 
   private async onPollVote(message: WAMessage): Promise<void> {
