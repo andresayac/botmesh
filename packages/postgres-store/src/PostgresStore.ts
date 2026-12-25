@@ -40,6 +40,7 @@ import type {
   IStore,
   LoggerLike,
   MessageRef,
+  StoreListOptions,
   StoredChat,
   StoredContact,
   StoredMessage,
@@ -335,6 +336,15 @@ export class PostgresStore implements IStore {
     return rows.map((r) => this.asJson<StoredMessage>(r.msg)).reverse()
   }
 
+  /** Reads the whole message table: meant for data-subject requests, not for a handler. */
+  async getMessagesBySender(senderId: UserId): Promise<StoredMessage[]> {
+    const { rows } = await this.query<{ msg: unknown }>(
+      `SELECT msg FROM ${this.table('messages')} WHERE msg->>'senderId' = $1`,
+      [jsonbSafeString(senderId)],
+    )
+    return rows.map((r) => this.asJson<StoredMessage>(r.msg))
+  }
+
   async deleteMessage(ref: MessageRef): Promise<void> {
     const key = messageKey(ref)
     const legacy = legacyMessageKey(ref)
@@ -364,8 +374,8 @@ export class PostgresStore implements IStore {
     const row = rows[0]
     return row ? this.asJson<StoredChat>(row.data) : undefined
   }
-  async listChats(): Promise<StoredChat[]> {
-    const { rows } = await this.query<{ data: unknown }>(`SELECT data FROM ${this.table('chats')}`)
+  async listChats(options?: StoreListOptions): Promise<StoredChat[]> {
+    const { rows } = await this.list<{ data: unknown }>('data', 'chats', 'id', options)
     return rows.map((r) => this.asJson<StoredChat>(r.data))
   }
   /**
@@ -394,8 +404,8 @@ export class PostgresStore implements IStore {
     const row = rows[0]
     return row ? this.asJson<StoredContact>(row.data) : undefined
   }
-  async listContacts(): Promise<StoredContact[]> {
-    const { rows } = await this.query<{ data: unknown }>(`SELECT data FROM ${this.table('contacts')}`)
+  async listContacts(options?: StoreListOptions): Promise<StoredContact[]> {
+    const { rows } = await this.list<{ data: unknown }>('data', 'contacts', 'id', options)
     return rows.map((r) => this.asJson<StoredContact>(r.data))
   }
 
@@ -498,10 +508,8 @@ export class PostgresStore implements IStore {
     const { rows } = await this.query(`SELECT key FROM ${t} WHERE key = $1`, [key])
     return rows.length === 0 // absent counts as cleared
   }
-  async listCheckpoints(): Promise<Array<[string, FlowCheckpoint]>> {
-    const { rows } = await this.query<{ key: string; cp: unknown }>(
-      `SELECT key, cp FROM ${this.table('checkpoints')}`,
-    )
+  async listCheckpoints(options?: StoreListOptions): Promise<Array<[string, FlowCheckpoint]>> {
+    const { rows } = await this.list<{ key: string; cp: unknown }>('key, cp', 'checkpoints', 'key', options)
     return rows.map((r) => [r.key, this.asJson<FlowCheckpoint>(r.cp)])
   }
 
@@ -523,6 +531,16 @@ export class PostgresStore implements IStore {
   }
   async clearConversation(key: string): Promise<void> {
     await this.query(`DELETE FROM ${this.table('conversations')} WHERE key = $1`, [key])
+  }
+  async listConversations(options?: StoreListOptions): Promise<string[]> {
+    const { rows } = await this.list<{ key: string }>('key', 'conversations', 'key', options)
+    return rows.map((r) => r.key)
+  }
+
+  /** Every row of a table, or those whose key starts with `prefix`. */
+  private list<R>(columns: string, table: Parameters<PostgresStore['table']>[0], key: string, { prefix = '' }: StoreListOptions = {}): Promise<{ rows: R[] }> {
+    const all = `SELECT ${columns} FROM ${this.table(table)}`
+    return prefix === '' ? this.query<R>(all) : this.query<R>(`${all} WHERE starts_with(${key}, $1)`, [prefix])
   }
 
   /* User data (ctx.user) — table {prefix}user_data, lazy expiry + purge ---- */

@@ -858,6 +858,21 @@ export class OutsideSessionWindowError extends ProviderError {
  * ========================================================================== */
 
 /**
+ * The person of a `bot.exportSubject()` / `bot.deleteSubject()` request, as plugins and the
+ * provider receive it.
+ *
+ * @category Provider
+ */
+export interface SubjectRef {
+  /** The id the request was made with. */
+  userId: UserId
+  /** Every id of the person: `userId`, the aliases given and the ones the channel knows. */
+  ids: UserId[]
+  /** The direct chats that are only theirs. A group they wrote in is not listed. */
+  chatIds: ChatId[]
+}
+
+/**
  * Transport-agnostic provider contract. `TRaw` is the provider's native raw
  * payload (proto.IWebMessageInfo, webhook entry, gateway object); it stays
  * `unknown` in all shared code and is narrowed only inside provider-specific
@@ -928,6 +943,18 @@ export interface IProvider<TRaw = unknown> {
    * invalid, unknown-version or tampered value with a `ProviderError`.
    */
   rehydrateMediaRef?(stored: SerializedMediaRef, ref: Omit<MediaRef, 'token'>): MediaRef | Promise<MediaRef>
+
+  /**
+   * Other ids this transport knows for the same person (WhatsApp's LID and phone number).
+   * `bot.exportSubject()` and `bot.deleteSubject()` cover them too. Answers from what the
+   * provider already knows: it must not need a connection.
+   */
+  userAliases?(userId: UserId): UserId[] | Promise<UserId[]>
+  /**
+   * Erase what the provider itself keeps about a person (`bot.deleteSubject()`): thread state,
+   * persisted mappings. Resolves with how many records went.
+   */
+  eraseSubject?(subject: SubjectRef): number | Promise<number>
 
   /**
    * Read-back seam for poll aggregation, quote-body resolution, retry decrypt.
@@ -1564,6 +1591,16 @@ export interface UserDataEntry {
 }
 
 /**
+ * Options of the `IStore` listings.
+ *
+ * @category Store
+ */
+export interface StoreListOptions {
+  /** Only records whose id (or key) starts with this exact text. */
+  prefix?: string
+}
+
+/**
  * Persistence contract of the bot: message log, chats, contacts, flow checkpoints,
  * AI history, delivery cursors and (optionally) `ctx.user` data. {@link MemoryStore} is the
  * reference implementation; `@botmesh/sqlite-store` and `@botmesh/redis-store` provide durable ones.
@@ -1575,6 +1612,11 @@ export interface IStore {
   saveMessage(msg: StoredMessage): Promise<void>
   getMessage(ref: MessageRef): Promise<StoredMessage | undefined>
   getMessagesByChat(chatId: ChatId, limit?: number): Promise<StoredMessage[]>
+  /**
+   * Every message whose `senderId` is `senderId`, in any chat; order unspecified. Optional:
+   * without it, `bot.exportSubject()` and `bot.deleteSubject()` read every message of every chat.
+   */
+  getMessagesBySender?(senderId: UserId): Promise<StoredMessage[]>
   deleteMessage(ref: MessageRef): Promise<void>
 
   /**
@@ -1583,13 +1625,18 @@ export interface IStore {
    */
   upsertChat(chat: StoredChat): Promise<void>
   getChat(chatId: ChatId): Promise<StoredChat | undefined>
-  listChats(): Promise<StoredChat[]>
+  /**
+   * Every chat, or only those whose id starts with `options.prefix`. A store may ignore the
+   * options and return more than asked (callers filter), but then a backend shared by several
+   * bots sends all of their records to each one. Same for the other listings.
+   */
+  listChats(options?: StoreListOptions): Promise<StoredChat[]>
   deleteChat(chatId: ChatId): Promise<void>
 
   /** Shallow-merge `contact` onto the stored record; same `undefined` = unset rule as {@link upsertChat}. */
   upsertContact(contact: StoredContact): Promise<void>
   getContact(userId: UserId): Promise<StoredContact | undefined>
-  listContacts(): Promise<StoredContact[]>
+  listContacts(options?: StoreListOptions): Promise<StoredContact[]>
   deleteContact(userId: UserId): Promise<void>
 
   /** Delivery cursor for long-poll/webhook transports (Telegram update_id). */
@@ -1600,11 +1647,16 @@ export interface IStore {
   getConversation(key: string): Promise<AIMessage[] | undefined>
   setConversation(key: string, messages: AIMessage[]): Promise<void>
   clearConversation(key: string): Promise<void>
+  /**
+   * Keys that hold a conversation, all or those starting with `options.prefix`. Optional:
+   * without it, a data-subject request derives the keys from the stored chats and messages.
+   */
+  listConversations?(options?: StoreListOptions): Promise<string[]>
 
   getCheckpoint(key: string): Promise<FlowCheckpoint | undefined>
   setCheckpoint(key: string, cp: FlowCheckpoint): Promise<void>
   clearCheckpoint(key: string): Promise<void>
-  listCheckpoints(): Promise<Array<[string, FlowCheckpoint]>>
+  listCheckpoints(options?: StoreListOptions): Promise<Array<[string, FlowCheckpoint]>>
   /**
    * Compare-and-set checkpoint write (multi-replica coordination). Succeeds (resolves
    * `true`) only when the stored row's {@link FlowCheckpoint.revision} equals

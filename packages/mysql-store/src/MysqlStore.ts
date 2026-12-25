@@ -33,6 +33,7 @@ import type {
   IStore,
   LoggerLike,
   MessageRef,
+  StoreListOptions,
   StoredChat,
   StoredContact,
   StoredMessage,
@@ -291,6 +292,12 @@ function sortKey(timestamp: number): number {
   return Math.min(Number.MAX_SAFE_INTEGER, Math.max(-Number.MAX_SAFE_INTEGER, n))
 }
 
+/** ` WHERE` clause and values of a listing by key prefix. The key columns are VARBINARY, so it compares bytes. */
+function byPrefix(column: string, { prefix = '' }: StoreListOptions = {}): [where: string, values: unknown[]] {
+  if (prefix === '') return ['', []]
+  return [` WHERE ${column} >= ? AND LEFT(${column}, ?) = ?`, [prefix, new TextEncoder().encode(prefix).length, prefix]]
+}
+
 function fromKey(value: unknown): string {
   return value instanceof Uint8Array ? new TextDecoder().decode(value) : String(value)
 }
@@ -540,6 +547,15 @@ export class MysqlStore implements IStore {
       .reverse() // oldest -> newest
   }
 
+  /** Reads the whole message table: meant for data-subject requests, not for a handler. */
+  async getMessagesBySender(senderId: UserId): Promise<StoredMessage[]> {
+    const [rows] = await this.query(
+      `SELECT msg FROM \`${this.t.messages}\` WHERE JSON_UNQUOTE(JSON_EXTRACT(msg, '$.senderId')) = ?`,
+      [senderId],
+    )
+    return rows.map((r) => fromJson<StoredMessage>(r.msg)).filter((m): m is StoredMessage => m != null)
+  }
+
   async deleteMessage(ref: MessageRef): Promise<void> {
     await this.deleteMessageRows(ref.chatId, messageKey(ref), legacyMessageKey(ref), ref)
   }
@@ -555,8 +571,9 @@ export class MysqlStore implements IStore {
     const [rows] = await this.query(`SELECT data FROM \`${this.t.chats}\` WHERE id = ?`, [chatId])
     return fromJson<StoredChat>(rows[0]?.data)
   }
-  async listChats(): Promise<StoredChat[]> {
-    const [rows] = await this.query(`SELECT data FROM \`${this.t.chats}\``)
+  async listChats(options?: StoreListOptions): Promise<StoredChat[]> {
+    const [where, values] = byPrefix('id', options)
+    const [rows] = await this.query(`SELECT data FROM \`${this.t.chats}\`${where}`, values)
     return rows.map((r) => fromJson<StoredChat>(r.data)).filter((c): c is StoredChat => c != null)
   }
   /**
@@ -610,8 +627,9 @@ export class MysqlStore implements IStore {
     const [rows] = await this.query(`SELECT data FROM \`${this.t.contacts}\` WHERE id = ?`, [userId])
     return fromJson<StoredContact>(rows[0]?.data)
   }
-  async listContacts(): Promise<StoredContact[]> {
-    const [rows] = await this.query(`SELECT data FROM \`${this.t.contacts}\``)
+  async listContacts(options?: StoreListOptions): Promise<StoredContact[]> {
+    const [where, values] = byPrefix('id', options)
+    const [rows] = await this.query(`SELECT data FROM \`${this.t.contacts}\`${where}`, values)
     return rows.map((r) => fromJson<StoredContact>(r.data)).filter((c): c is StoredContact => c != null)
   }
 
@@ -692,8 +710,9 @@ export class MysqlStore implements IStore {
     const [rows] = await this.query(`SELECT cp FROM \`${t}\` WHERE \`key\` = ?`, [key])
     return rows.length === 0 // absent counts as cleared
   }
-  async listCheckpoints(): Promise<Array<[string, FlowCheckpoint]>> {
-    const [rows] = await this.query(`SELECT \`key\`, cp FROM \`${this.t.checkpoints}\``)
+  async listCheckpoints(options?: StoreListOptions): Promise<Array<[string, FlowCheckpoint]>> {
+    const [where, values] = byPrefix('`key`', options)
+    const [rows] = await this.query(`SELECT \`key\`, cp FROM \`${this.t.checkpoints}\`${where}`, values)
     return rows
       .map((r) => [fromKey(r.key), fromJson<FlowCheckpoint>(r.cp)] as [string, FlowCheckpoint | undefined])
       .filter((e): e is [string, FlowCheckpoint] => e[1] != null)
@@ -714,6 +733,11 @@ export class MysqlStore implements IStore {
   }
   async clearConversation(key: string): Promise<void> {
     await this.query(`DELETE FROM \`${this.t.conversations}\` WHERE \`key\` = ?`, [key])
+  }
+  async listConversations(options?: StoreListOptions): Promise<string[]> {
+    const [where, values] = byPrefix('`key`', options)
+    const [rows] = await this.query(`SELECT \`key\` FROM \`${this.t.conversations}\`${where}`, values)
+    return rows.map((r) => fromKey(r.key))
   }
 
   /* User data (ctx.user) — table {prefix}user_data, lazy expiry + purge ---- */

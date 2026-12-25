@@ -13,6 +13,7 @@ import type {
   FlowCheckpoint,
   IStore,
   MessageRef,
+  StoreListOptions,
   StoredChat,
   StoredContact,
   StoredMessage,
@@ -218,6 +219,10 @@ export class MemoryStore implements IStore {
     this.messages.get(ref.chatId)?.delete(ref.id)
   }
 
+  async getMessagesBySender(senderId: UserId): Promise<StoredMessage[]> {
+    return [...this.messages.values()].flatMap((log) => [...log.values()].filter((m) => m.senderId === senderId))
+  }
+
   /* Chats ----------------------------------------------------------------- */
 
   async upsertChat(chat: StoredChat): Promise<void> {
@@ -229,8 +234,8 @@ export class MemoryStore implements IStore {
     return this.chats.get(chatId)
   }
 
-  async listChats(): Promise<StoredChat[]> {
-    return [...this.chats.values()]
+  async listChats({ prefix = '' }: StoreListOptions = {}): Promise<StoredChat[]> {
+    return [...this.chats.values()].filter((chat) => chat.id.startsWith(prefix))
   }
 
   async deleteChat(chatId: string): Promise<void> {
@@ -249,8 +254,8 @@ export class MemoryStore implements IStore {
     return this.contacts.get(userId)
   }
 
-  async listContacts(): Promise<StoredContact[]> {
-    return [...this.contacts.values()]
+  async listContacts({ prefix = '' }: StoreListOptions = {}): Promise<StoredContact[]> {
+    return [...this.contacts.values()].filter((contact) => contact.id.startsWith(prefix))
   }
 
   async deleteContact(userId: string): Promise<void> {
@@ -298,8 +303,8 @@ export class MemoryStore implements IStore {
     return true
   }
 
-  async listCheckpoints(): Promise<Array<[string, FlowCheckpoint]>> {
-    return [...this.checkpoints.entries()]
+  async listCheckpoints({ prefix = '' }: StoreListOptions = {}): Promise<Array<[string, FlowCheckpoint]>> {
+    return [...this.checkpoints.entries()].filter(([key]) => key.startsWith(prefix))
   }
 
   /* AI conversation history ----------------------------------------------- */
@@ -315,6 +320,10 @@ export class MemoryStore implements IStore {
 
   async clearConversation(key: string): Promise<void> {
     this.conversations.delete(key)
+  }
+
+  async listConversations({ prefix = '' }: StoreListOptions = {}): Promise<string[]> {
+    return [...this.conversations.keys()].filter((key) => key.startsWith(prefix))
   }
 
   /* User data (ctx.user) — lazy expiry; persisted in the JSON file -------- */

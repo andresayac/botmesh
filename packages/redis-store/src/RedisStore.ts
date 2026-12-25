@@ -32,6 +32,7 @@ import type {
   FlowCheckpoint,
   IStore,
   MessageRef,
+  StoreListOptions,
   StoredChat,
   StoredContact,
   StoredMessage,
@@ -298,6 +299,9 @@ export class RedisStore implements IStore {
   private readonly mergeChains = new Map<string, Promise<void>>()
   private readonly userData: RedisUserData
 
+  /** Absent in the cluster layout, which keeps no index of its conversations. */
+  readonly listConversations?: (options?: StoreListOptions) => Promise<string[]>
+
   constructor(opts: RedisStoreOptions = {}) {
     this.prefix = opts.prefix ?? 'botwa'
     // `ttl` (seconds) was removed: fail loudly instead of silently dropping the expiry of a
@@ -324,6 +328,9 @@ export class RedisStore implements IStore {
     this.layout = resolveLayout('RedisStore', opts)
     this.keys = storeKeys(this.prefix, this.layout)
     this.cluster = this.layout === 'cluster'
+    if (!this.cluster) {
+      this.listConversations = async (options) => (await this.scanIds(this.conversationKey(''), options?.prefix)).map(({ id }) => id)
+    }
     this.onCluster = Boolean(opts.cluster) || isRedisClusterClient(opts.client)
     this.allowLegacyData = opts.allowLegacyData === true
     // node-redis' generated command signatures aren't directly assignable to a
@@ -426,7 +433,7 @@ export class RedisStore implements IStore {
    * while slots move between nodes, unlike a per-node SCAN). `live` prunes expired
    * entries first (checkpoints carry their expiry as the index score).
    */
-  private async listIndexed<T>(kind: IndexedKind, live: boolean): Promise<Array<{ id: string; value: T }>> {
+  private async listIndexed<T>(kind: IndexedKind, live: boolean, prefix = ''): Promise<Array<{ id: string; value: T }>> {
     const record = kind === 'chat' ? this.keys.chat : kind === 'contact' ? this.keys.contact : this.keys.checkpoint
     const buckets = await Promise.all(this.keys.indexes(kind).map(async (idx) => {
       const members = live
@@ -434,7 +441,7 @@ export class RedisStore implements IStore {
         : await this.client.zRange(idx, 0, -1)
       return members.map(String)
     }))
-    const ids = buckets.flat()
+    const ids = buckets.flat().filter((id) => id.startsWith(prefix))
     const raws = await Promise.all(ids.map((id) => this.client.get(record(id))))
     const out: Array<{ id: string; value: T }> = []
     raws.forEach((raw, i) => {
@@ -456,8 +463,8 @@ export class RedisStore implements IStore {
   }
 
   /** Keys under `namespace` (SCAN when the client supports it, else KEYS) + prefix strip. */
-  private async scanIds(namespace: string): Promise<Array<{ key: string; id: string }>> {
-    const keys = await matchKeys(this.client, `${escapeGlob(namespace)}*`)
+  private async scanIds(namespace: string, prefix = ''): Promise<Array<{ key: string; id: string }>> {
+    const keys = await matchKeys(this.client, `${escapeGlob(namespace + prefix)}*`)
     return keys.map((key) => ({ key, id: key.slice(namespace.length) }))
   }
 
@@ -466,8 +473,8 @@ export class RedisStore implements IStore {
    * concurrent commands), skipping keys deleted or expired since the scan.
    * The former one-GET-per-await loop cost one round trip per record.
    */
-  private async listRecords<T>(namespace: string): Promise<Array<{ id: string; value: T }>> {
-    const ids = await this.scanIds(namespace)
+  private async listRecords<T>(namespace: string, prefix?: string): Promise<Array<{ id: string; value: T }>> {
+    const ids = await this.scanIds(namespace, prefix)
     const raws = await Promise.all(ids.map(({ key }) => this.client.get(key)))
     const out: Array<{ id: string; value: T }> = []
     raws.forEach((raw, i) => {
@@ -672,9 +679,9 @@ export class RedisStore implements IStore {
     const raw = await this.client.get(this.chatKey(chatId))
     return raw == null ? undefined : (JSON.parse(toStr(raw)) as StoredChat)
   }
-  async listChats(): Promise<StoredChat[]> {
-    if (this.cluster) return (await this.listIndexed<StoredChat>('chat', false)).map((r) => r.value)
-    return (await this.listRecords<StoredChat>(`${this.prefix}:chat:`)).map((r) => r.value)
+  async listChats(options?: StoreListOptions): Promise<StoredChat[]> {
+    if (this.cluster) return (await this.listIndexed<StoredChat>('chat', false, options?.prefix)).map((r) => r.value)
+    return (await this.listRecords<StoredChat>(`${this.prefix}:chat:`, options?.prefix)).map((r) => r.value)
   }
   /**
    * Removes the chat record AND purges its entire message log — the ZSET index
@@ -716,9 +723,9 @@ export class RedisStore implements IStore {
     const raw = await this.client.get(this.contactKey(userId))
     return raw == null ? undefined : (JSON.parse(toStr(raw)) as StoredContact)
   }
-  async listContacts(): Promise<StoredContact[]> {
-    if (this.cluster) return (await this.listIndexed<StoredContact>('contact', false)).map((r) => r.value)
-    return (await this.listRecords<StoredContact>(`${this.prefix}:contact:`)).map((r) => r.value)
+  async listContacts(options?: StoreListOptions): Promise<StoredContact[]> {
+    if (this.cluster) return (await this.listIndexed<StoredContact>('contact', false, options?.prefix)).map((r) => r.value)
+    return (await this.listRecords<StoredContact>(`${this.prefix}:contact:`, options?.prefix)).map((r) => r.value)
   }
 
   async deleteContact(userId: string): Promise<void> {
@@ -823,9 +830,9 @@ export class RedisStore implements IStore {
       arguments: [String(expectedRevision), ...(raw === undefined ? [] : [raw])],
     }))
   }
-  async listCheckpoints(): Promise<Array<[string, FlowCheckpoint]>> {
-    if (this.cluster) return (await this.listIndexed<FlowCheckpoint>('cp', true)).map((r) => [r.id, r.value])
-    return (await this.listRecords<FlowCheckpoint>(`${this.prefix}:cp:`)).map((r) => [r.id, r.value])
+  async listCheckpoints(options?: StoreListOptions): Promise<Array<[string, FlowCheckpoint]>> {
+    if (this.cluster) return (await this.listIndexed<FlowCheckpoint>('cp', true, options?.prefix)).map((r) => [r.id, r.value])
+    return (await this.listRecords<FlowCheckpoint>(`${this.prefix}:cp:`, options?.prefix)).map((r) => [r.id, r.value])
   }
 
   /* AI conversation history (ttl-aware) ------------------------------------ */

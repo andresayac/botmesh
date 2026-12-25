@@ -37,6 +37,9 @@ export type {
   MessageHandler,
   CommandHandler,
   SubjectDataExport,
+  SubjectDataFailure,
+  SubjectDataHandler,
+  SubjectDataOptions,
   SubjectDeletionResult,
   StopOptions,
   BotStoppingEvent,
@@ -128,6 +131,7 @@ export {
 } from './core/types.js'
 export { MediaUnavailableError } from './core/mediaRefs.js'
 export type { SerializedMediaRef, MediaUnavailableReason } from './core/mediaRefs.js'
+export type { SubjectRef } from './core/provider.js'
 export type { ContextI18n, InboundListener, StreamingMode, TextFormat, DraftOptions } from './core/provider.js'
 
 // Flows DSL
@@ -198,7 +202,7 @@ export type { SlashCommandsConfig } from './plugins/slashCommands.js'
 
 // Store: the IStore contract an app passes as `BotConfig.store` (store authors: '@botmesh/core/spi')
 export { MemoryStore } from './store/MemoryStore.js'
-export type { IStore, AIMessage, StoredMessage, StoredChat, StoredContact, FlowCheckpoint } from './store/IStore.js'
+export type { IStore, StoreListOptions, AIMessage, StoredMessage, StoredChat, StoredContact, FlowCheckpoint } from './store/IStore.js'
 export type { MemoryStoreOptions, MemoryStoreLogger } from './store/MemoryStore.js'
 export { NamespacedStore } from './store/NamespacedStore.js'
 export type { StoreNamespace } from './store/NamespacedStore.js'

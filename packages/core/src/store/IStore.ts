@@ -8,6 +8,7 @@
 export type {
   IStore,
   StoredMessage,
+  StoreListOptions,
   StoredChat,
   StoredContact,
   FlowCheckpoint,

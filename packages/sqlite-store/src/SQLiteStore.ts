@@ -22,6 +22,7 @@ import type {
   FlowCheckpoint,
   IStore,
   MessageRef,
+  StoreListOptions,
   StoredChat,
   StoredContact,
   StoredMessage,
@@ -79,6 +80,11 @@ export interface SQLiteStoreOptions {
   logger?: Partial<LoggerLike>
 }
 
+/** Bounds of the keys that start with a prefix: SQLite compares text by its UTF-8 bytes. */
+function prefixRange({ prefix = '' }: StoreListOptions = {}): [from: string, before: string] {
+  return [prefix, `${prefix}\u{10FFFF}`]
+}
+
 /**
  * Window size for `getMessagesByChat`, with MemoryStore's semantics for any
  * number: non-positive/NaN gives nothing (`0`), a fraction rounds up, Infinity
@@ -122,6 +128,8 @@ interface Statements {
   getConversation: BetterSqlite3.Statement
   setConversation: BetterSqlite3.Statement
   clearConversation: BetterSqlite3.Statement
+  listConversations: BetterSqlite3.Statement
+  messagesBySender: BetterSqlite3.Statement
 }
 
 export class SQLiteStore implements IStore {
@@ -253,18 +261,18 @@ export class SQLiteStore implements IStore {
       deleteChatMessages: db.prepare('DELETE FROM messages WHERE chat_id = ?'),
       getChat: db.prepare('SELECT chat_json AS json FROM chats WHERE id = ?'),
       putChat: db.prepare('INSERT OR REPLACE INTO chats (id, chat_json) VALUES (?, ?)'),
-      listChats: db.prepare('SELECT chat_json FROM chats'),
+      listChats: db.prepare('SELECT chat_json FROM chats WHERE id >= ? AND id < ?'),
       deleteChat: db.prepare('DELETE FROM chats WHERE id = ?'),
       getContact: db.prepare('SELECT contact_json AS json FROM contacts WHERE id = ?'),
       putContact: db.prepare('INSERT OR REPLACE INTO contacts (id, contact_json) VALUES (?, ?)'),
-      listContacts: db.prepare('SELECT contact_json FROM contacts'),
+      listContacts: db.prepare('SELECT contact_json FROM contacts WHERE id >= ? AND id < ?'),
       deleteContact: db.prepare('DELETE FROM contacts WHERE id = ?'),
       getCursor: db.prepare('SELECT value FROM cursors WHERE key = ?'),
       setCursor: db.prepare('INSERT OR REPLACE INTO cursors (key, value) VALUES (?, ?)'),
       getCheckpoint: db.prepare('SELECT checkpoint_json FROM checkpoints WHERE key = ?'),
       setCheckpoint: db.prepare('INSERT OR REPLACE INTO checkpoints (key, checkpoint_json) VALUES (?, ?)'),
       clearCheckpoint: db.prepare('DELETE FROM checkpoints WHERE key = ?'),
-      listCheckpoints: db.prepare('SELECT key, checkpoint_json FROM checkpoints'),
+      listCheckpoints: db.prepare('SELECT key, checkpoint_json FROM checkpoints WHERE key >= ? AND key < ?'),
       // One statement each (the conditional UPDATE/DELETE is atomic in SQLite), so two
       // processes sharing the file see exactly one winner.
       casInsertCheckpoint: db.prepare(
@@ -280,6 +288,8 @@ export class SQLiteStore implements IStore {
       getConversation: db.prepare('SELECT messages_json FROM conversations WHERE key = ?'),
       setConversation: db.prepare('INSERT OR REPLACE INTO conversations (key, messages_json) VALUES (?, ?)'),
       clearConversation: db.prepare('DELETE FROM conversations WHERE key = ?'),
+      listConversations: db.prepare('SELECT key FROM conversations WHERE key >= ? AND key < ?'),
+      messagesBySender: db.prepare('SELECT msg_json FROM messages WHERE sender_id = ?'),
     }
   }
 
@@ -337,6 +347,10 @@ export class SQLiteStore implements IStore {
     return rows.map((r) => JSON.parse(r.msg_json) as StoredMessage).reverse()
   }
 
+  async getMessagesBySender(senderId: UserId): Promise<StoredMessage[]> {
+    return (this.stmts.messagesBySender.all(senderId) as Array<{ msg_json: string }>).map((r) => JSON.parse(r.msg_json) as StoredMessage)
+  }
+
   async deleteMessage(ref: MessageRef): Promise<void> {
     const key = messageKey(ref)
     this.stmts.deleteMessage.run(key, ref.chatId, ref.id, ref.chatId)
@@ -358,8 +372,8 @@ export class SQLiteStore implements IStore {
     const row = this.stmts.getChat.get(chatId) as { json: string } | undefined
     return row ? (JSON.parse(row.json) as StoredChat) : undefined
   }
-  async listChats(): Promise<StoredChat[]> {
-    return (this.stmts.listChats.all() as Array<{ chat_json: string }>).map((r) => JSON.parse(r.chat_json) as StoredChat)
+  async listChats(options?: StoreListOptions): Promise<StoredChat[]> {
+    return (this.stmts.listChats.all(...prefixRange(options)) as Array<{ chat_json: string }>).map((r) => JSON.parse(r.chat_json) as StoredChat)
   }
   /** Removes the chat record AND purges its message log in one transaction (consistent with MemoryStore). */
   async deleteChat(chatId: string): Promise<void> {
@@ -376,8 +390,8 @@ export class SQLiteStore implements IStore {
     const row = this.stmts.getContact.get(userId) as { json: string } | undefined
     return row ? (JSON.parse(row.json) as StoredContact) : undefined
   }
-  async listContacts(): Promise<StoredContact[]> {
-    return (this.stmts.listContacts.all() as Array<{ contact_json: string }>).map((r) => JSON.parse(r.contact_json) as StoredContact)
+  async listContacts(options?: StoreListOptions): Promise<StoredContact[]> {
+    return (this.stmts.listContacts.all(...prefixRange(options)) as Array<{ contact_json: string }>).map((r) => JSON.parse(r.contact_json) as StoredContact)
   }
 
   async deleteContact(userId: string): Promise<void> {
@@ -427,8 +441,8 @@ export class SQLiteStore implements IStore {
     if (this.stmts.casClearCheckpoint.run(key, expectedRevision).changes === 1) return true
     return this.stmts.getCheckpoint.get(key) === undefined // absent counts as cleared
   }
-  async listCheckpoints(): Promise<Array<[string, FlowCheckpoint]>> {
-    const rows = this.stmts.listCheckpoints.all() as Array<{ key: string; checkpoint_json: string }>
+  async listCheckpoints(options?: StoreListOptions): Promise<Array<[string, FlowCheckpoint]>> {
+    const rows = this.stmts.listCheckpoints.all(...prefixRange(options)) as Array<{ key: string; checkpoint_json: string }>
     return rows.map((r) => [r.key, JSON.parse(r.checkpoint_json) as FlowCheckpoint])
   }
 
@@ -443,6 +457,9 @@ export class SQLiteStore implements IStore {
   }
   async clearConversation(key: string): Promise<void> {
     this.stmts.clearConversation.run(key)
+  }
+  async listConversations(options?: StoreListOptions): Promise<string[]> {
+    return (this.stmts.listConversations.all(...prefixRange(options)) as Array<{ key: string }>).map((r) => r.key)
   }
 
   /* User data (ctx.user) — table `user_data`, lazy expiry + indexed purge -- */
