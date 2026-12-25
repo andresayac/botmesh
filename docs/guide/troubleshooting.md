@@ -72,9 +72,9 @@ The provider reports the reason on the `connection` event:
 
 | `reason` | What happened | What to do |
 | --- | --- | --- |
-| `sessionInvalid` | The device was unlinked from the phone, or the session files are corrupt. The provider deletes that session's folder. | Scan the new QR. |
+| `sessionInvalid` | The device was unlinked from the phone. The provider deletes that session's folder. | Scan the new QR. |
 | `sessionTakenOver` | Another process uses the same session, or WhatsApp forbade it. The provider does **not** reconnect, to protect the number. | Stop the other instance (an old deploy, a second terminal), then start again. |
-| `transient` | A network drop. The provider retries with backoff (up to 10 attempts by default). | Nothing; tune `reconnect: { maxAttempts, baseMs, capMs }` if needed. |
+| `transient` | A network drop or a server error (including code 500; the session is kept). The provider retries with backoff (up to 10 attempts by default). | Nothing; tune `reconnect: { maxAttempts, baseMs, capMs }` if needed. |
 
 ### The same person shows up with two ids, or a flow stops waiting for the answer
 

@@ -674,7 +674,7 @@ export type ConnectionState = 'connecting' | 'authenticating' | 'ready' | 'close
  * @category Provider
  */
 export type DisconnectReason =
-  | 'sessionInvalid'    // wipe + re-auth (Baileys loggedOut/badSession)
+  | 'sessionInvalid'    // wipe + re-auth (Baileys loggedOut)
   | 'sessionTakenOver'  // MUST NOT auto-reconnect (Baileys conflict 440; TG/Discord 409)
   | 'transient'         // reconnect with backoff
   | 'rateLimited'       // reconnect after a signalled delay

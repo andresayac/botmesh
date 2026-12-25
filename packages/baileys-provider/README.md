@@ -144,10 +144,10 @@ When the socket closes, the provider emits `connection` with `state: 'closed'` a
 
 | Code | Meaning | What the provider does | `reason` |
 | --- | --- | --- | --- |
-| 401 `loggedOut`, 500 `badSession`, 411 `multideviceMismatch` | The session is no longer valid | Deletes **only** that session's folder and starts over (new QR) | `sessionInvalid` |
+| 401 `loggedOut`, 411 `multideviceMismatch` | The session is no longer valid | Deletes **only** that session's folder and starts over (new QR) | `sessionInvalid` |
 | 440 `connectionReplaced`, 403 `forbidden` | Another instance uses the session, or forbidden | **Does not reconnect** (fighting the other instance risks the number) | `sessionTakenOver` |
 | 515 `restartRequired` | Normal restart after pairing | Reconnects instantly | `transient` |
-| Everything else (428, 408, 503…) | Transient drop | Exponential backoff: 1 s, 2 s, 4 s… up to 30 s, at most 10 attempts | `transient` |
+| Everything else (428, 408, 500, 503…) | Transient drop. Baileys also uses 500 (`badSession`) for TLS failures and stream errors without a code, so the session is kept | Exponential backoff: 1 s, 2 s, 4 s… up to 30 s, at most 10 attempts | `transient` |
 
 If `start()` fails during a reconnect (for example, no network), it is retried with the same backoff and the same cap. When the attempts run out, through transient drops or failed starts, a final `closed` is emitted with `detail.message: 'reconnect exhausted'`. With `reconnect: false` it never retries. The counter goes back to zero every time the connection opens. Tune the policy with an object: `reconnect: { maxAttempts: 20, baseMs: 2_000, capMs: 60_000 }` (an invalid value throws a `RangeError` at construction).
 
@@ -253,7 +253,7 @@ The session folder (`creds.json` and the Signal keys) **is** the account: whoeve
 
 - **Path containment.** `session` is an opaque id: 1 to 128 characters among letters, digits, `.`, `_` and `-`, starting with a letter or digit. It admits no separators and no `..`. It is validated in the constructor, before touching the disk. `sessionsDir` cannot be the filesystem root. Before reading, writing or deleting, the provider rejects a session folder that is a symbolic link and checks with the real path that it stays inside `sessionsDir`.
 - **`stop()` vs `logoutAndDeleteSession()`.** `stop()` closes the socket and **keeps** the session: the next `start()` reconnects without a QR. `logoutAndDeleteSession()` unlinks the device in WhatsApp and deletes **only** that session's folder, so the next start asks for a new QR. Use it only when you really want to unlink.
-- **Automatic deletion.** On 401/500/411 (invalid session) the provider deletes the session folder on its own so it can pair again.
+- **Automatic deletion.** On 401/411 (invalid session) the provider deletes the session folder on its own so it can pair again. A 500 never deletes it: if it repeats until `reconnect exhausted` and the files really are corrupt, call `logoutAndDeleteSession()` and pair again.
 - Add `sessions/` to `.gitignore`, restrict the folder permissions (e.g. `chmod 700`) and do not run two instances with the same session: WhatsApp would close one with `440 conflict`.
 - The provider logs no QR, codes or message bodies. With a `debug`-level logger Baileys' log is very verbose; do not leave it on in production.
 
