@@ -33,8 +33,14 @@ pnpm add @botmesh/core @botmesh/wppconnect
 
 > **Beta.** botmesh is in beta: a plain install gets the beta, and `@beta` always resolves to the newest one (`latest` is moved by hand after each publish).
 
-You also need a running `wppconnect-server` (tested with `wppconnect/server-cli:1.3.50`)
-and a session paired with a WhatsApp number. Node.js 22 or later, ESM only.
+You also need a running `wppconnect-server` (tested with `wppconnect/server-cli:1.3.103`, server 2.10.103)
+and a session paired with a WhatsApp number. Node.js 22.19 or later, ESM only.
+
+> **Check the server version.**
+>
+> - Servers older than 2.10.77, including the `server-cli:1.3.50` this page used to recommend, have holes that need no valid secret: anyone who reaches the port can delete folders or restore sessions.
+> - On 15 and 16 November 2026 someone published builds that stole environment variables, `.env` files and session tokens: `@wppconnect/server` 2.10.82 and 2.10.83, and `@wppconnect-team/wppconnect` 2.4.1 and 2.4.3. An older `server-cli` installed from npm on those days could pull them in too. If that may be you, rotate every credential of that machine from another one and close its WhatsApp sessions.
+> - Never expose the server's port to the internet: bind it to `127.0.0.1` or a private network, pin the image by digest and keep the bot's secrets out of its environment.
 
 ## Quick example
 
@@ -148,7 +154,7 @@ A `template` send, a `contact` whose `phone` has no digits and a `location` outs
 | Webhooks never arrive | wppconnect-server only calls URLs in its allow list: add the full webhook URL (with `?token=...`) to `WEBHOOK_ALLOWED_URLS` / `webhook.allowedUrls`, and make sure the server can reach the bot (in Docker, `host.docker.internal`). |
 | Every webhook is answered `401` | The token in the webhook URL differs from `webhookToken`, or `ingest()` did not get the request URL (third argument). |
 | `start()` rejects with *Unauthorized* and the connection closes with `sessionInvalid` | Wrong `secretKey` (the server says "The SECRET_KEY is incorrect") or a revoked `token`. |
-| No QR reaches the bot | Some `server-cli` releases (1.3.55) drop the QR callback of a session started through the REST API; `1.3.50` works. The QR is also shown in the server log. |
+| No QR reaches the bot | Some `server-cli` releases (1.3.55) drop the QR callback of a session started through the REST API; `1.3.103` works. The QR is also shown in the server log. |
 | The same contact gets a different `senderId` after a restart | Their first message came with an unresolved LID. Keep `resolveLid` on and pass `identityPersistence` backed by durable storage. |
 | Sends fail with *WPPConnect session is not connected* | The session is not started, still waits for the QR scan, or was closed (the server answers `404 { status: 'Disconnected' }`). Start the bot and pair the number; after an unlink on the phone (`closed` / `sessionInvalid`), pair again. |
 | `markRead` marks more than one message | WhatsApp Web has no per-message read receipts: `send-seen` marks the whole chat. |
@@ -156,7 +162,7 @@ A `template` send, a `contact` whose `phone` has no digits and a `location` outs
 ## Status
 
 Covered by unit and end-to-end tests with a fake server, and by an opt-in suite against a
-real `wppconnect/server-cli:1.3.50` container (token generation, session start with the QR
+real `wppconnect/server-cli:1.3.103` container (token generation, session start with the QR
 delivered through an authenticated webhook, typed errors for an unpaired session and a
 wrong secret key). Pairing a real number and the message round trip with WhatsApp are not
 covered by the automated suites: try them on a test number before going to production.

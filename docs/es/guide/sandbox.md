@@ -274,9 +274,8 @@ BOTWA_TEST_CHATWOOT_URL=… BOTWA_TEST_CHATWOOT_TOKEN=… BOTWA_TEST_CHATWOOT_AC
 
 Los contenedores llegan al servidor de webhooks del test por `host.docker.internal`. Define
 `BOTWA_TEST_DOCKER_HOST` si tu Docker usa otro nombre. Todos los puertos se publican solo en
-`127.0.0.1`. WPPConnect Server está fijado en `1.3.50`: la `1.3.55` (`latest` en octubre de 2026)
-descarta el QR de una sesión iniciada por la API REST y solo llama a URLs de webhook de una lista
-permitida (`WEBHOOK_ALLOWED_URLS`).
+`127.0.0.1`. WPPConnect Server está fijado en `1.3.103` por digest y solo llama a URLs de webhook
+de una lista permitida (`WEBHOOK_ALLOWED_URLS`).
 
 ### Lo que sigue siendo manual
 
