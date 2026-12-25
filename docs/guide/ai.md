@@ -516,9 +516,11 @@ number of ms (a `NaN` from `Number(process.env.X)` would fire after 1 ms), a
 `context.maxMessages`, invalid `memory` limits, an unparsable
 `toolConfirm.timeout` or a tool without `handler`.
 
-`bot.stop()` aborts every model call still in flight: the autoreply turns,
+`bot.stop({ drain: true })` waits for the answers in progress, up to its `timeout`.
+Then, or at once without `drain`, it aborts every model call still in flight: the autoreply turns,
 background memory extraction and the calls your own handlers make through
-`ctx.tools.ai`, which reject with an `AbortError`. A slow provider never keeps
+`ctx.tools.ai`, which reject with an `AbortError`. With [durability](./durability), a message whose
+answer was cut is answered on the next start. A slow provider never keeps
 the process alive. A call that exceeds `timeoutMs` rejects with
 `AITimeoutError`.
 

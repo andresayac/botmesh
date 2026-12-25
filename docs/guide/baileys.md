@@ -35,6 +35,9 @@ const provider = new BaileysProvider({ session: 'my-bot' })
   apart, and `editedMessages: 'ignore'` drops edits. Only the author of a
   message this process has seen can edit it: an edit of someone else's
   message, of the bot's own or of an original no longer cached is dropped.
+- What people wrote **while the bot was disconnected** is processed on reconnect if
+  it is less than 24 hours old. `offlineMessages: { maxAge: '2h' }` changes the limit
+  and `'drop'` ignores it all.
 - `ctx.voice()` and `ctx.sticker()` accept URLs and streams (downloaded with
   the same SSRF checks as other media); `ctx.poll()` needs 2 to 12 unique
   options.

@@ -315,9 +315,12 @@ d.metrics()  // { inboundJournaled, inboundDuplicates, inboundReplayed, inboundD
 - **Retención.** Los registros `done` y `sent` se purgan tras `retention` (por
   defecto `7d`). Mantenla más larga que la ventana de reentrega más larga de tus
   canales, porque una reentrega solo se reconoce mientras su registro existe.
+- **Durante la parada.** Lo que llega mientras `bot.stop()` termina se anota y se
+  procesa en el siguiente arranque, igual que una respuesta de la IA cortada a medias.
 - **Cierre ante fallos.** Si el journal no puede anotar un mensaje entrante, el
-  mensaje no se despacha. Se emite un `'error'` y el dedupe en memoria olvida el
-  mensaje, así que una reentrega se procesa. Con `failOpen: true` se despacha sin
+  mensaje no se despacha. Se emite un `'error'` y se avisa al canal: el webhook
+  responde `503`, y el polling de Telegram e IMAP no avanzan. Además el bot lo
+  reintenta tras 1, 5 y 15 segundos. Con `failOpen: true` se despacha sin
   journal.
 - **Tamaño del contenido.** El contenido saliente se anota como JSON, con los
   Buffers en base64. Un contenido de más de `outbox.maxPayloadBytes` (1 MiB por

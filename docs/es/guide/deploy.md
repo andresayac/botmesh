@@ -57,8 +57,8 @@ pm2 stop my-bot
 ```
 
 `pm2 restart` y `pm2 stop` solo apagan el bot de forma ordenada si atiende la
-señal: añade el manejador de [Apagado ordenado](#apagado-ordenado) (ni el core
-ni el `bot.js` generado instalan uno). PM2 mata el proceso `kill_timeout` ms
+señal, algo que el `bot.js` generado hace con
+[`stopOnSignals()`](#apagado-ordenado). PM2 mata el proceso `kill_timeout` ms
 después de `SIGINT` (1600 ms por defecto), así que deja `--kill-timeout` por
 encima del timeout del drain.
 
@@ -201,23 +201,31 @@ anterior no puede abrir un archivo migrado a un esquema más nuevo.
 
 ## Apagado ordenado
 
-`bot.stop()` desconecta el provider y termina las conversaciones activas. Con
-`{ drain: true }` antes **espera los envíos en vuelo**, para que un despliegue
-no corte una respuesta a la mitad:
+`bot.stop({ drain: true })` deja de aceptar mensajes, **termina los que ya aceptó**
+(handlers, sus envíos, los mensajes en cola de cada chat y las respuestas de la IA) y
+después se desconecta. `stopOnSignals()` lo llama cuando la plataforma pide al
+proceso que termine:
 
 ```ts
-async function shutdown(signal: string) {
-  bot.logger.info({ signal }, 'apagando')
-  await bot.stop({ drain: true, timeout: '15s' }) // una duración o ms
-  process.exit(0)
-}
-process.once('SIGINT', () => void shutdown('SIGINT'))
-process.once('SIGTERM', () => void shutdown('SIGTERM'))
+import { stopOnSignals } from '@botmesh/core'
+
+stopOnSignals(bot, {
+  timeout: '15s',                        // espera máxima del trabajo en curso
+  cleanup: () => { server.close() },     // opcional: corre cuando el bot ya paró
+})
+await bot.start()
 ```
+
+Atiende `SIGINT` y `SIGTERM` y termina con código 0, o 1 si algo falló. Una segunda
+señal, o una parada que tarda 10 s más que `timeout`, termina el proceso al momento.
+Da a la plataforma más tiempo que ese (`stop_grace_period: 30s` en Compose,
+`terminationGracePeriodSeconds` en Kubernetes). Los proyectos creados con
+`create-botmesh` ya lo llaman. Para atender las señales por tu cuenta, llama a
+`await bot.stop({ drain: true, timeout: '15s' })` y después a `process.exit()`.
 
 | Opción | Tipo | Default | Descripción |
 |---|---|---|---|
-| `drain` | `boolean` | `false` | Esperar los envíos en vuelo antes de parar |
+| `drain` | `boolean` | `false` | Terminar los mensajes aceptados y sus envíos antes de parar |
 | `timeout` | `string \| number` | `10000` | Espera máxima del drain (una duración como `'15s'`, o ms) |
 
 Las respuestas que siguen enviándose cuando empieza `stop()`, y las que el
@@ -225,15 +233,22 @@ provider ya aceptó, se registran en el log de mensajes (hooks `after('send')`
 y escritura en el store, hasta 5 s) antes de cerrar el store, con o sin
 `drain`.
 
-Tras el drain no queda nada corriendo: los mensajes que esperaban en la cola de
-un chat se descartan, no arranca ninguna conversación nueva hasta `start()`,
+Un mensaje que llega mientras el bot se detiene no se acepta: el webhook responde
+`503` para que la plataforma lo reenvíe, y el polling de Telegram e IMAP lo dejan
+para el siguiente arranque. Un canal por socket (Baileys, Discord) no puede volver a
+pedirlo. Estos mensajes cuentan en `metrics().dropped.stopped`. Una conversación que
+espera una respuesta no retiene el drain.
+
+Tras el drain (o su timeout) no queda nada corriendo: los mensajes que esperaban en
+la cola de un chat se descartan, no arranca ninguna conversación nueva hasta `start()`,
 las respuestas en pausa que seguían esperando resuelven con `{ skipped: true }`
 y los `ctx.stream()` en curso se cancelan sin volver a tocar el transporte
 (resuelven con `cancelled: true`). Ningún temporizador del bot mantiene vivo el
 proceso después.
 
-Con [durabilidad](./durabilidad), un mensaje descartado así sigue en el journal
-y se procesa en el siguiente arranque.
+Con [durabilidad](./durabilidad) no se pierde nada de lo aceptado: lo descartado, lo
+que llegó durante la parada y una respuesta de la IA cortada a medias quedan en el
+journal y se procesan en el siguiente arranque.
 
 ## Comprobaciones de salud
 

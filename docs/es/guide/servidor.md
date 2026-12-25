@@ -172,6 +172,15 @@ petición cuando ya han llegado sus cabeceras.
 `ingest()` recibe el body crudo como `Buffer` (por defecto) o como string
 UTF-8 con `body: 'text'`. `TelegramProvider` acepta los dos.
 
+### Qué significa el código de respuesta
+
+`ingest()` responde `200` cuando el bot **aceptó** el mensaje: anotado en el
+[journal](./durabilidad) o, sin durabilidad, guardado y en cola. Si el bot está parado
+o parándose, o su store o su journal no responden, contesta `503`. Meta, Telegram,
+Twilio y la mayoría de las plataformas reenvían entonces el webhook, y el
+[dedupe](./conceptos#dedupe-de-entrada) descarta lo que ya se procesó. Por eso una ruta
+propia debe hacer `await provider.ingest(...)` y responder con el código que devuelve.
+
 ### Límite de tamaño por ruta
 
 Sube `maxBodyBytes` en las rutas que lo necesiten, por ejemplo el MIME crudo
@@ -256,9 +265,16 @@ sigue cuadrando). Los providers que autentican un token en la URL lo leen de ah�
 | `TelegramProvider` (`polling: false`) | Por defecto (`buffer`) o `body: 'text'` |
 | `EvolutionProvider`, `GoHighLevelProvider`, `TikTokProvider` | Por defecto (`buffer`) |
 | `TwilioProvider` | Por defecto. Configura `webhookUrl` (la URL pública exacta que firma Twilio), o `webhookPath` detrás de un proxy propio (el ingress pasa la query de la petición, que Twilio también firma) |
-| `WPPConnectProvider` | Por defecto. El token del webhook llega en la query string (`?token=…`) o en una cabecera (`x-webhook-token` o `Authorization: Bearer`) |
+| `WPPConnectProvider` | Por defecto, con `webhook.autoDownload: false` (o un `maxBodyBytes` mayor). El token del webhook llega en la query string (`?token=…`) o en una cabecera (`x-webhook-token` o `Authorization: Bearer`) |
 | `GupshupProvider` | Por defecto. El token llega en la query string de la URL del callback (`?token=…`, `webhookTokenParam`) o en la cabecera `x-webhook-token` |
 | `EmailProvider` | Por defecto, con un `maxBodyBytes` mayor |
+
+Cuando el gateway incrusta la media en el webhook como base64 (`webhook.autoDownload`
+en wppconnect-server, activado por defecto; `webhookBase64` en Evolution), un archivo de
+más de unos 700 KB supera el límite de 1 MiB: el ingress responde `413`, registra un
+error y ese mensaje se pierde. Desactiva la incrustación, porque el provider descarga la
+media bajo demanda, o sube `maxBodyBytes` en esa ruta a unas 1,4 veces el archivo más
+grande que aceptes.
 
 Sin el ingress, monta una ruta en tu framework y pasa tú la URL:
 `provider.ingest(body, headers, req.originalUrl)` (WPPConnect, Gupshup, y

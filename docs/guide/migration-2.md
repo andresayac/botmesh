@@ -219,7 +219,8 @@ not gated by the bot while it runs.
 `bot.stop()` on a running bot now emits `'stopping'` right after inbound is closed,
 before the drain and before the transport stops; `'stopped'` still comes last. Cancel
 long work there (model calls, downloads): the transport can still deliver what is
-in flight. `@botmesh/ai` aborts its in-flight model calls on `'stopping'` (it used to
+in flight. The event carries `{ drain, signal }`: with a drain, finish the work and
+cancel it only when `signal` aborts. `@botmesh/ai` does that with its model calls (it used to
 wait for `'stopped'`, after the transport had stopped).
 
 ## Persistent flows checkpoint when they start

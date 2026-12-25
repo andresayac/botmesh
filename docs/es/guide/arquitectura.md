@@ -136,10 +136,10 @@ flowchart LR
     style A4 stroke-dasharray: 5 5
 ```
 
-`stop()` cierra la entrada y cancela los broadcasts, emite `'stopping'` (ahí los plugins
-cancelan el trabajo largo; `@botmesh/ai` aborta sus llamadas al modelo), detiene o pausa los pasos que
-producen trabajo nuevo (scheduler, barrido de durabilidad), opcionalmente drena los
-envíos en curso (`stop({ drain: true })`), cierra los envíos pausados y aborta las
+`stop()` cierra la entrada y cancela los broadcasts, emite `'stopping'` (ahí, si no hay
+drain, los plugins cancelan el trabajo largo; `@botmesh/ai` aborta sus llamadas al modelo), detiene o pausa los pasos que
+producen trabajo nuevo (scheduler, barrido de durabilidad), opcionalmente termina los
+mensajes aceptados y sus envíos (`stop({ drain: true })`), cierra los envíos pausados y aborta las
 conversaciones (los checkpoints se conservan), y después detiene el resto de pasos en
 orden inverso (el paso `storage` deja antes que terminen, hasta 5 s, los envíos en vuelo y las filas
 del log de los envíos que el provider ya aceptó, y luego cierra el store). Si `start()` falla, los pasos ya arrancados se deshacen en orden

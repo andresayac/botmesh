@@ -24,7 +24,7 @@ const m = bot.metrics()
 //   conversations: { started, completed, ended, guarded, cancelled, timedOut, retriesExceeded, errored, avgDurationMs, active },
 //   flows: { registro: { started, completed, ended, guarded, cancelled, timedOut, retriesExceeded, errored, avgDurationMs } },
 //   messages: { in, out, outFailed },
-//   dropped: { duplicate, blocked, handoff, echo? },
+//   dropped: { duplicate, blocked, handoff, echo?, stopped?, failed? },
 //   presenceSkipped: { typing, markRead },
 //   triggered,   // llamadas a bot.trigger() que iniciaron una conversación
 //   errors,      // errores reportados en bot.on('error')
@@ -34,6 +34,9 @@ const m = bot.metrics()
 - `messages.in` cuenta los mensajes e interacciones de entrada aceptados
   tras las listas de acceso y el dedupe. `out` / `outFailed` cuentan los
   envíos que el provider aceptó o rechazó.
+- `dropped.stopped` cuenta los mensajes rechazados porque el bot estaba parado o
+  parándose, y `dropped.failed` los que su store o su journal no pudo anotar. El
+  canal lo sabe, así que la mayoría los reenvía. Solo aparecen cuando pasan de cero.
 - `dropped.duplicate` cuenta las reentregas que descarta el
   [dedupe de entrada](./conceptos#dedupe-de-entrada), `blocked` los mensajes,
   interacciones y llamadas que descartan la blacklist / whitelist (cada
@@ -76,7 +79,7 @@ El prefijo por defecto es `botmesh_` (`prefix: 'botwa_'` produce los nombres her
 `flow_started_total{flow}`, `flow_ended_total{flow,outcome}`,
 `flow_duration_avg_seconds{flow}`, `messages_in_total`,
 `messages_out_total{result}` (`sent` / `failed`),
-`inbound_dropped_total{reason}` (`duplicate` / `blocked` / `handoff`, más `echo` con `echoFilter`),
+`inbound_dropped_total{reason}` (`duplicate` / `blocked` / `handoff`, más `echo` con `echoFilter`, y `stopped` / `failed` cuando ocurren),
 `presence_skipped_total{kind}` (`typing` / `mark_read`),
 `triggers_total` y `errors_total`. Un prefijo o un nombre de label inválido
 lanza `TypeError`.

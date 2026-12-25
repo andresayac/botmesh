@@ -21,7 +21,7 @@ const provider = new GupshupProvider({
   source: '917834811114',                          // the app's number
   webhookToken: process.env.GUPSHUP_WEBHOOK_TOKEN!, // callback: …/gupshup?token=<it>
 })
-// POST /gupshup → res.sendStatus(provider.ingestRequest({ url: req.originalUrl, body, headers }))
+// POST /gupshup → res.sendStatus(await provider.ingestRequest({ url: req.originalUrl, body, headers }))
 ```
 
 - Buttons go out as quick replies (up to 3), then as a list (up to 10),
@@ -35,7 +35,10 @@ const provider = new GupshupProvider({
   pasted raw into `?token=` also matches (a literal `+` is not read as a
   space), and so does its percent-encoded form.
 - `chatId` = the sender's phone digits (no `+`), exactly what the send API
-  expects.
+  expects. A user with a WhatsApp username may arrive without a phone: turn on
+  `enableBSUID` for the app in Gupshup (otherwise it holds those messages), and
+  their `chatId` is the business-scoped id (`CO.1349…`). Pass `identityMap` (any
+  `Map` you load and save) to keep the phone as their id across restarts.
 - Media only from public URLs. Gupshup also documents IP allow-listing: do
   both in production.
 

@@ -13,9 +13,8 @@ cuando las necesitas.
   `package.json`, o archivos `.mjs`). Los paquetes no traen build de CommonJS.
 - **Un gestor de procesos** reinicia el bot cuando termina: PM2, systemd,
   `restart: unless-stopped` de Docker o tu orquestador. Ver [Despliegue](./deploy).
-- **Apagado ordenado**: ante `SIGTERM`/`SIGINT`, llama a
-  `await bot.stop({ drain: true, timeout: '15s' })` para que las respuestas en
-  vuelo se envíen y se registren antes de que el proceso termine
+- **Apagado ordenado**: llama a `stopOnSignals(bot)` para que `SIGTERM` y
+  `SIGINT` dejen al bot terminar las respuestas en curso antes de salir
   ([Apagado ordenado](./deploy#apagado-ordenado)).
 - **Fija las versiones** (commitea el lockfile). Mientras los paquetes estén en beta, lee las [páginas de migración](./migracion-estable) antes de
   cada actualización.

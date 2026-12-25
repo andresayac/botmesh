@@ -222,8 +222,7 @@ package READMEs):
   redelivery of the original after an edit is processed again (Telegram and Messenger); edits
   reach an active conversation as answers (documented, `isEditedMessage()` filters them). The
   earlier core LOWs remain (`markRead` under coordination after `stop()` rejects, a re-split
-  journaled part's order not pinned by a test, `@botmesh/ai` aborting on `'stopping'` before the
-  drain, `ctx.edit` text not split).
+  journaled part's order not pinned by a test, `ctx.edit` text not split).
 - core ergonomics: scheduler callbacks (`bot.delay/every/schedule`) are typed
   `() => void | Promise<void>`, so `() => bot.resume(chatId)` (returns `Promise<boolean>`) does not
   type-check; `AIToolContext.ctx` is optional although autoreply always sets it.

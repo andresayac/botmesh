@@ -24,7 +24,7 @@ const m = bot.metrics()
 //   conversations: { started, completed, ended, guarded, cancelled, timedOut, retriesExceeded, errored, avgDurationMs, active },
 //   flows: { signup: { started, completed, ended, guarded, cancelled, timedOut, retriesExceeded, errored, avgDurationMs } },
 //   messages: { in, out, outFailed },
-//   dropped: { duplicate, blocked, handoff, echo? },
+//   dropped: { duplicate, blocked, handoff, echo?, stopped?, failed? },
 //   presenceSkipped: { typing, markRead },
 //   triggered,   // bot.trigger() calls that started a conversation
 //   errors,      // errors reported on bot.on('error')
@@ -34,6 +34,9 @@ const m = bot.metrics()
 - `messages.in` counts inbound messages and interactions accepted after
   the access lists and dedupe. `out` / `outFailed` count the sends the
   provider accepted or rejected.
+- `dropped.stopped` counts messages refused because the bot was stopped or
+  stopping, and `dropped.failed` those its store or journal could not record. The
+  channel was told, so most deliver them again. Both appear only once above zero.
 - `dropped.duplicate` counts redeliveries dropped by
   [inbound dedupe](./concepts#inbound-dedupe), `blocked` the messages,
   interactions and calls dropped by the blacklist / whitelist (every
@@ -75,7 +78,7 @@ The default prefix is `botmesh_` (`prefix: 'botwa_'` produces the legacy `botwa_
 `flow_started_total{flow}`, `flow_ended_total{flow,outcome}`,
 `flow_duration_avg_seconds{flow}`, `messages_in_total`,
 `messages_out_total{result}` (`sent` / `failed`),
-`inbound_dropped_total{reason}` (`duplicate` / `blocked` / `handoff`, plus `echo` with `echoFilter`),
+`inbound_dropped_total{reason}` (`duplicate` / `blocked` / `handoff`, plus `echo` with `echoFilter`, and `stopped` / `failed` once they happen),
 `presence_skipped_total{kind}` (`typing` / `mark_read`),
 `triggers_total` and `errors_total`. An invalid prefix or label name throws
 `TypeError`.

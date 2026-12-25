@@ -109,7 +109,7 @@ export function createWebhookHandler({ provider, bot, adminToken }) {
       if (url.pathname === '/webhook' && req.method === 'POST') {
         // Raw bytes + headers: ingest() checks X-Hub-Signature-256 and returns the status to answer
         const raw = await readRawBody(req)
-        return reply(provider.ingest(raw, req.headers))
+        return reply(await provider.ingest(raw, req.headers))
       }
       if (url.pathname === '/notify/shipped' && req.method === 'POST') {
         // Called by your backend, never by Meta: protected by a shared token
@@ -188,8 +188,9 @@ option instead.
 | `POST /notify/shipped` without the token / with invalid JSON | `401` / `400` |
 | `GET /healthz` | `200 ok` |
 
-`ingest()` returns right after dispatching the events, so Meta gets its
-`200` at once while the handlers run. The admin token is compared in constant
+`ingest()` resolves as soon as the bot has stored the events, so Meta gets its
+`200` at once while the handlers run. If the store is down, or the bot is
+stopping, it resolves `503` and Meta delivers the webhook again. The admin token is compared in constant
 time, and the route only accepts 4 KiB.
 
 ### 5. Running it

@@ -12,9 +12,8 @@ leave running. Each item links to the page with the details. Work through
   `package.json`, or `.mjs` files). The packages ship no CommonJS build.
 - **A process manager** restarts the bot when it exits: PM2, systemd,
   Docker `restart: unless-stopped` or your orchestrator. See [Deployment](./deploy).
-- **Graceful shutdown**: on `SIGTERM`/`SIGINT` call
-  `await bot.stop({ drain: true, timeout: '15s' })` so replies in flight are
-  sent and recorded before the process exits
+- **Graceful shutdown**: call `stopOnSignals(bot)` so `SIGTERM` and `SIGINT`
+  let the bot finish the replies in progress before the process exits
   ([Graceful shutdown](./deploy#graceful-shutdown)).
 - **Pin your versions** (commit the lockfile). While the packages are in beta, read the [migration pages](./stable-migration) before each upgrade.
 

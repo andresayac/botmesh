@@ -100,12 +100,13 @@ de 24 horas: ver [Ventana de 24 h](./ventana-24h).
 ## ¿Cómo detengo el bot correctamente?
 
 ```ts
-process.on('SIGINT', async () => {
-  console.log('🛑 Apagando...')
-  await bot.stop({ drain: true }) // espera envíos en curso y respuestas en pausa (hasta `timeout`, 10 s por defecto)
-  process.exit(0)
-})
+import { stopOnSignals } from '@botmesh/core'
+
+stopOnSignals(bot) // SIGINT y SIGTERM: termina lo que está en curso y sale
+await bot.start()
 ```
+
+Ver [Apagado ordenado](./deploy#apagado-ordenado).
 
 ## ¿Puedo tener varios bots en el mismo proceso?
 

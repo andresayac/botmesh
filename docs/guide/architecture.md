@@ -135,10 +135,10 @@ flowchart LR
     style A4 stroke-dasharray: 5 5
 ```
 
-`stop()` closes inbound and cancels broadcasts, emits `'stopping'` (plugins cancel
-long work there, e.g. `@botmesh/ai` aborts its model calls), stops or pauses the steps that
-produce new work (scheduler, durability sweeper), optionally drains in-flight sends
-(`stop({ drain: true })`), closes paced sends and aborts conversations (checkpoints
+`stop()` closes inbound and cancels broadcasts, emits `'stopping'` (without a drain,
+plugins cancel long work there, e.g. `@botmesh/ai` aborts its model calls), stops or pauses the steps that
+produce new work (scheduler, durability sweeper), optionally finishes the accepted
+messages and their sends (`stop({ drain: true })`), closes paced sends and aborts conversations (checkpoints
 are kept), then stops the remaining steps in reverse order (the `storage` step first
 lets sends still in flight and the ledger rows of sends the provider already accepted
 land, up to 5 s, before it closes the store). If `start()` fails, the

@@ -38,6 +38,9 @@ const provider = new BaileysProvider({ session: 'my-bot' })
   ediciones. Solo el autor de un mensaje que el proceso ha visto puede
   editarlo: la edición de un mensaje ajeno, de uno del bot o de un original
   que ya no está en caché se descarta.
+- Lo que la gente escribió **mientras el bot estaba desconectado** se procesa al
+  reconectar si tiene menos de 24 horas. `offlineMessages: { maxAge: '2h' }` cambia el
+  límite y `'drop'` lo ignora todo.
 - `ctx.voice()` y `ctx.sticker()` aceptan URLs y streams (descargados con los
   mismos controles anti-SSRF que el resto de la media); `ctx.poll()` necesita
   de 2 a 12 opciones distintas.

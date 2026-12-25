@@ -304,9 +304,12 @@ d.metrics()  // { inboundJournaled, inboundDuplicates, inboundReplayed, inboundD
 - **Retention.** `done` and `sent` records are purged after `retention` (default
   `7d`). Keep it longer than the longest redelivery window of your channels, because
   a redelivery is only recognised while its record still exists.
+- **While stopping.** What arrives while `bot.stop()` finishes is journaled and
+  processed on the next start, as is an AI answer that was cut short.
 - **Fail-closed.** If the journal cannot record an inbound event, the event is not
-  dispatched. An `'error'` is emitted and the in-memory dedupe forgets the event, so
-  a redelivery is processed. Set `failOpen: true` to dispatch without the journal
+  dispatched. An `'error'` is emitted and the channel is told: a webhook answers
+  `503`, and Telegram polling and IMAP do not advance. The bot also retries it after
+  1, 5 and 15 seconds. Set `failOpen: true` to dispatch without the journal
   instead.
 - **Payload size.** Outbound content is journaled as JSON, with Buffers
   base64-encoded. A payload over `outbox.maxPayloadBytes` (default 1 MiB), or one

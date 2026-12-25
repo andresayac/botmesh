@@ -145,7 +145,8 @@ Escucha con `bot.on(evento, fn)` (también `bot.once` y `bot.off`):
 | `qr` | `string` | Un QR (o código de vinculación) para enlazar la cuenta (Baileys). |
 | `connection` | `ConnectionUpdate` | Cambió el estado de conexión del transporte. |
 | `ready` | ninguno | El transporte está conectado. |
-| `started` / `stopping` / `stopped` | ninguno | Ciclo de vida. `stopping` llega antes del drain: cancela ahí el trabajo largo. |
+| `started` / `stopped` | ninguno | Ciclo de vida |
+| `stopping` | `{ drain, signal }` | Empezó `stop()`. Con `drain`, termina el trabajo en curso y cancélalo solo cuando `signal` aborte (venció el drain); sin él, `signal` aborta justo después de este evento. |
 | `message` | `MessageContext` | Tras cada mensaje procesado, aunque un handler lo haya consumido. |
 | `command:unknown` | `{ ctx, command }` | Un `/comando` que nadie registró. |
 | `error` | `{ error, ctx? }` | Error de un handler, hook, store o provider. Siempre se emite. |
