@@ -8,6 +8,7 @@
  * written through either object is the same state.
  */
 import type { Logger } from 'pino'
+import type { SubjectDataHandler } from '../subjectData.js'
 
 import type { HookSystem } from '../../hooks/HookSystem.js'
 import type { IStore } from '../../store/IStore.js'
@@ -143,6 +144,8 @@ export interface BotKernel {
   readonly inflightEvents: Set<Promise<void>>
   readonly tools: Record<string, unknown>
   readonly disposables: DisposableList
+  /** What plugins registered with `ctx.onSubjectData()`. */
+  readonly subjectHandlers: Set<{ source: string; handler: SubjectDataHandler }>
   readonly state: LifecycleState
   readonly events: BotEventSink
   /** Late-bound handoff check (`bot.isHandedOff`, a subclass may override it). */

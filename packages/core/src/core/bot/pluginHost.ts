@@ -111,6 +111,11 @@ export class PluginHost {
       tools: this.k.tools,
       config: config ?? {},
       onDispose: (fn: () => void) => disposables.push(fn),
+      onSubjectData: (handler) => {
+        const entry = { source: spec.name, handler }
+        this.k.subjectHandlers.add(entry)
+        disposables.push(() => this.k.subjectHandlers.delete(entry))
+      },
     }
     const reportAsync = (result: unknown) => {
       if (isThenable(result)) result.then(undefined, (error: unknown) => this.k.events.error({ error }))

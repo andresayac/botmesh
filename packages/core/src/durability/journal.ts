@@ -60,6 +60,14 @@ function stale(id: string, token: number, record: { fencingToken: number; state:
   return new StaleLeaseError(id, token, record?.fencingToken ?? -1, record?.state ?? 'missing')
 }
 
+async function discardEntry(kv: DurableKv, table: DurableTable, key: string): Promise<void> {
+  for (let i = 0; i < MAX_CAS_ATTEMPTS; i++) {
+    const entry = await kv.get(table, key)
+    if (!entry || await kv.remove(table, key, entry.version)) return
+  }
+  throw new Error(`durability: record ${key} keeps changing and could not be removed`)
+}
+
 /* ============================================================================
  * Inbox
  * ========================================================================== */
@@ -185,6 +193,8 @@ export class KvInbox implements InboxJournal {
     all.sort((a, b) => a.receivedAt - b.receivedAt || (a.id < b.id ? -1 : 1))
     return filter.limit !== undefined ? all.slice(0, filter.limit) : all
   }
+
+  discard(id: string): Promise<void> { return discardEntry(this.kv, this.table, id) }
 
   async purge(o: { doneBefore: number; includeDead?: boolean }): Promise<number> {
     let n = 0
@@ -341,12 +351,7 @@ export class KvOutbox implements OutboxJournal {
       : { result: undefined })
   }
 
-  async discard(key: string): Promise<void> {
-    for (let i = 0; i < MAX_CAS_ATTEMPTS; i++) {
-      const entry = await this.kv.get(this.table, key)
-      if (!entry || await this.kv.remove(this.table, key, entry.version)) return
-    }
-  }
+  discard(key: string): Promise<void> { return discardEntry(this.kv, this.table, key) }
 
   async purge(o: { before: number }): Promise<number> {
     let n = 0

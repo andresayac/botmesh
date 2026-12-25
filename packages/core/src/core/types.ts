@@ -15,6 +15,7 @@ import type {
   CallEvent, ChatId, ConnectionUpdate, DefaultTools, DeliveryStatus, GroupEvent, InboundReaction, MessageContext,
   MessageDeletion, MessageRef, OutboundContent, PollVote, PresenceEvent, SendOptions,
 } from './provider.js'
+import type { SubjectDataHandler } from './subjectData.js'
 import type { TypeTrigger, WelcomeTrigger } from './triggers.js'
 
 /* ============================================================================
@@ -231,6 +232,11 @@ export interface PluginContext<TTools extends object = DefaultTools> {
   config: Record<string, unknown>
   /** Register extra cleanup to run when the plugin is unplugged. */
   onDispose(fn: () => void): void
+  /**
+   * Take part in `bot.exportSubject()` and `bot.deleteSubject()` with the personal data the
+   * plugin keeps outside the bot's own records. Undone when the plugin is unplugged.
+   */
+  onSubjectData(handler: SubjectDataHandler): void
 }
 
 /**

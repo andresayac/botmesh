@@ -81,7 +81,7 @@ import type { UserDataService } from '../user/UserDataService.js'
 import type { UserData } from '../user/types.js'
 import { MetricsCollector, type BotMetricsSnapshot, type ConversationEndedEvent, type ConversationStartedEvent } from '../ops/metrics.js'
 import { type BroadcastOptions, type BroadcastResult } from '../ops/broadcast.js'
-import { deleteSubjectData, exportSubjectData, type SubjectDataExport, type SubjectDeletionResult } from './subjectData.js'
+import { deleteSubjectData, exportSubjectData, type SubjectDataExport, type SubjectDataOptions, type SubjectDeletionResult } from './subjectData.js'
 import { type TriggerOptions, type TriggerResult } from '../ops/trigger.js'
 import type { I18n } from '../i18n/I18n.js'
 import type { ConversationHandoverEvent, CoordinatorEvents, Fence, LeaseLossReason } from '../coordination/types.js'
@@ -234,7 +234,7 @@ export interface ConversationTarget {
   threadId?: string
 }
 
-export type { SubjectDataExport, SubjectDeletionResult } from './subjectData.js'
+export type { SubjectDataExport, SubjectDataFailure, SubjectDataHandler, SubjectDataOptions, SubjectDeletionResult } from './subjectData.js'
 
 /**
  * The bot engine. Register handlers, flows, conversations, hooks and plugins, then
@@ -1123,17 +1123,29 @@ export class Bot extends EventEmitter {
    */
   purgeExpiredUserData(): Promise<number> { return this.users.purgeExpired() }
 
-  /** Export normalized data associated with one subject in this bot namespace. */
-  exportSubject(userId: UserId): Promise<SubjectDataExport> {
-    return exportSubjectData(this.ops.subjectDeps(), userId)
+  /**
+   * Everything this bot keeps about one person: their messages and direct chats, AI histories,
+   * open flows, `ctx.user` profile and what the plugins hold. Check `failures`: a part that
+   * could not be read is listed there.
+   */
+  exportSubject(userId: UserId, options?: SubjectDataOptions): Promise<SubjectDataExport> {
+    return exportSubjectData(this.ops.subjectDeps(), userId, options)
   }
 
   /**
-   * Delete normalized subject data in this bot namespace, including the handoff of chat
-   * `userId` and the subject's live or dormant conversations.
+   * Erase what {@link exportSubject} returns, the person's records in the durable journals and
+   * their live conversations. Check `failures` before confirming the erasure to anyone, and
+   * see the privacy guide for what stays outside the bot (backups, the messaging platform,
+   * the AI provider).
+   *
+   * @example
+   * ```ts
+   * const { failures } = await bot.deleteSubject('573001112233@s.whatsapp.net')
+   * if (failures.length) throw new Error(`not erased yet: ${failures.map((f) => f.source).join(', ')}`)
+   * ```
    */
-  deleteSubject(userId: UserId): Promise<SubjectDeletionResult> {
-    return deleteSubjectData(this.ops.subjectDeps(), userId)
+  deleteSubject(userId: UserId, options?: SubjectDataOptions): Promise<SubjectDeletionResult> {
+    return deleteSubjectData(this.ops.subjectDeps(), userId, options)
   }
 
   /* =========================================================================

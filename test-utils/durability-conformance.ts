@@ -189,6 +189,19 @@ export function runDurabilityConformance(name: string, harness: DurabilityHarnes
       await backend.inbox.replay('unknown', T0) // no-op
     })
 
+    it('discard removes a record in any state, for good', async () => {
+      for (const id of ['open', 'leased', 'waiting', 'done', 'dead', 'keep']) await backend.inbox.append(msg(id), T0)
+      await backend.inbox.claimOne('leased', { now: T0, leaseMs: 60_000, owner: 'w' })
+      for (const [id, dead] of [['waiting', false], ['dead', true]] as const) {
+        const r = await backend.inbox.claimOne(id, { now: T0, leaseMs: 100, owner: 'w' })
+        await backend.inbox.fail(id, r!.fencingToken, 'x', { now: T0, ...(dead ? { dead } : { retryAt: T0 + 1e9 }) })
+      }
+      const r = await backend.inbox.claimOne('done', { now: T0, leaseMs: 100, owner: 'w' })
+      await backend.inbox.ack('done', r!.fencingToken, T0)
+      for (const id of ['open', 'leased', 'waiting', 'done', 'dead', 'missing']) await backend.inbox.discard!(id)
+      expect((await backend.inbox.list()).map((x) => x.id)).toEqual(['keep'])
+    })
+
     it('list filters by state; purge drops old done records only', async () => {
       for (const id of ['old', 'new', 'dead', 'open']) await backend.inbox.append(msg(id), T0)
       const c = Object.fromEntries((await backend.inbox.claim({ ...LEASE, now: T0, limit: 10, partitions: () => true })).map((r) => [r.id, r]))

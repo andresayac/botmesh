@@ -237,6 +237,7 @@ export class DurableEngine implements DurabilityControl {
   private readonly outboxLeaseMs: number
   private readonly pollMs: number
   private readonly retentionMs: number
+  private readonly deadRetentionMs: number
   private readonly failOpen: boolean
   private readonly now: () => number
 
@@ -319,6 +320,7 @@ export class DurableEngine implements DurabilityControl {
     this.outboxLeaseMs = leaseMs(config.outbox?.leaseMs, 'durability.outbox.leaseMs')
     this.pollMs = Math.max(10, ms(config.pollMs, 1_000, 'durability.pollMs'))
     this.retentionMs = ms(config.retention, 7 * 24 * 3600_000, 'durability.retention')
+    this.deadRetentionMs = ms(config.deadRetention, 30 * 24 * 3600_000, 'durability.deadRetention')
     this.failOpen = config.failOpen === true
     const mediaRefs = config.inbox?.mediaRefs
     if (mediaRefs !== undefined && typeof mediaRefs !== 'boolean') throw new ConfigValidationError('durability.inbox.mediaRefs', 'a boolean', mediaRefs)
@@ -1044,6 +1046,21 @@ export class DurableEngine implements DurabilityControl {
 
   sweep(): Promise<void> { return this.runSweep(false) }
 
+  /**
+   * Remove every journaled event `match` accepts, and every send to a chat it accepts or caused
+   * by a removed event (data-subject erasure). Resolves with how many records went.
+   */
+  async forget(match: (record: { chatId?: string; senderId?: string }) => boolean): Promise<number> {
+    const { inbox, outbox } = this
+    const events = (await inbox.list()).filter((r) => match(whoOf(r.payload)))
+    if (events.length > 0 && !inbox.discard) throw new Error('this durability backend cannot remove inbox records (InboxJournal.discard)')
+    const causes = new Set(events.map((r) => r.id))
+    const sends = (await outbox.list()).filter((r) => match({ chatId: r.chatId }) || (r.causationId !== undefined && causes.has(r.causationId)))
+    for (const r of events) await inbox.discard!(r.id)
+    for (const r of sends) await outbox.discard(r.key)
+    return events.length + sends.length
+  }
+
   private runSweep(reclaimOwn: boolean): Promise<void> {
     if (this.sweeping) return this.sweeping
     const pass = (async () => {
@@ -1074,6 +1091,9 @@ export class DurableEngine implements DurabilityControl {
         this.lastPurge = now
         try {
           await this.inbox.purge({ doneBefore: now - this.retentionMs })
+          if (this.deadRetentionMs > 0) {
+            await this.inbox.purge({ doneBefore: now - Math.max(this.deadRetentionMs, this.retentionMs), includeDead: true })
+          }
           await this.outbox.purge({ before: now - this.retentionMs })
         } catch (error) { this.deps.logger.warn({ err: error }, 'durability purge failed') }
       }
@@ -1093,3 +1113,10 @@ export class DurableEngine implements DurabilityControl {
   }
 }
 
+
+/** The chat and sender of a journaled event, read without rebuilding it. */
+function whoOf(payload: JsonValue): { chatId?: string; senderId?: string } {
+  const event = payload as { message?: { chatId?: string; senderId?: string }; interaction?: { chatId?: string; senderId?: string } } | null
+  const { chatId, senderId } = event?.message ?? event?.interaction ?? {}
+  return { ...(typeof chatId === 'string' ? { chatId } : {}), ...(typeof senderId === 'string' ? { senderId } : {}) }
+}

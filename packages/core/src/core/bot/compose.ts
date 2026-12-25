@@ -119,6 +119,7 @@ export function composeBot(host: ComposeHost, inputConfig: BotConfig, fields: Co
   k.access = { blacklist: fields.blacklist, whitelist: fields.whitelist }
   k.tools = {}
   k.disposables = new DisposableList()
+  k.subjectHandlers = new Set()
   k.flowRoutes = new FlowRouteLog()
   k.chatWrites = new KeyedQueue()
   k.externalSends = new ExternalSendClock()
