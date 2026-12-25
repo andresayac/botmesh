@@ -315,9 +315,17 @@ function matchContact(
 /**
  * Parse a webhook body into drafts (sync, no identity state). The provider
  * resolves them with its session-wide {@link IdentityResolver}.
+ *
+ * Meta sends the webhooks of every number of an app to the same URL: with `own`, the
+ * messages and statuses of another `phone_number_id` are skipped and reported to
+ * `own.onForeign`. User id changes are kept: a BSUID belongs to the business, not to a number.
  * @internal
  */
-export function extractDrafts(body: GraphWebhookBody, logger: IdentityLogger): InboundDraft[] {
+export function extractDrafts(
+  body: GraphWebhookBody,
+  logger: IdentityLogger,
+  own?: { phoneNumberId: string; onForeign(phoneNumberId: string): void },
+): InboundDraft[] {
   const drafts: InboundDraft[] = []
   if (body?.object !== 'whatsapp_business_account') return drafts
   const drop = (item: string, reason: string, messageId?: string): void => {
@@ -353,6 +361,12 @@ export function extractDrafts(body: GraphWebhookBody, logger: IdentityLogger): I
           previous: { bsuid: previous, ...(prevParent !== undefined ? { parentBsuid: prevParent } : {}) },
           next: { bsuid: current, ...(nextParent !== undefined ? { parentBsuid: nextParent } : {}) },
         })
+      }
+
+      const target = value.metadata?.phone_number_id
+      if (own && target !== undefined && target !== null && String(target) !== own.phoneNumberId) {
+        own.onForeign(String(target))
+        continue
       }
 
       const pendingEvents: InboundDraft[] = []

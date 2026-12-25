@@ -192,7 +192,7 @@ describe('CloudAPIProvider: session window per business number', () => {
     closed.delete(USER)
 
     // The user writes to A: A's window opens, B's stays closed, and B's queue is not drained by A.
-    a.ingest(rawFixture('message-text'))
+    a.ingest(rawFixture('message-text').replaceAll('PNID', 'PNID_A'))
     await flush()
     expect(await a.sessionWindow!.isOpen(USER)).toBe(true)
     expect(await b.sessionWindow!.isOpen(USER)).toBe(false)
@@ -200,7 +200,7 @@ describe('CloudAPIProvider: session window per business number', () => {
     expect(calls.filter((c) => c.url.includes('PNID_A'))).toHaveLength(0)
 
     // The user writes to B: B delivers its own queue from B's number.
-    b.ingest(rawFixture('message-text'))
+    b.ingest(rawFixture('message-text').replaceAll('PNID', 'PNID_B'))
     await flush()
     const last = calls.at(-1)!
     expect(last.url).toContain('/PNID_B/messages')
@@ -219,7 +219,7 @@ describe('CloudAPIProvider: session window per business number', () => {
     const now = (): number => 1751400310_000
     const a = new CloudAPIProvider({ ...cfgA, sessionWindow: { store, now } })
     const b = new CloudAPIProvider({ ...cfgB, sessionWindow: { store, now } })
-    a.ingest(rawFixture('message-text'))
+    a.ingest(rawFixture('message-text').replaceAll('PNID', 'PNID_A'))
     await flush()
     expect(await a.sessionWindow!.state(USER)).toBe('open')
     expect(await b.sessionWindow!.state(USER)).toBe('unknown')
