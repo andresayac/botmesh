@@ -38,7 +38,7 @@ export function createContextFactory(
       tools: k.tools,
       send: gated<Sender>((chatId, content, opts) => out.send(chatId, content, opts, chatId === inbound.from ? 'ctx' : 'api'), beforeSend),
       canRenderForm: k.provider.canRenderForm ? (d, o) => k.provider.canRenderForm!(d, o) : undefined,
-      typing: (chatId, state) => out.typing(chatId, state),
+      typing: (chatId, state, options) => out.typing(chatId, state, options),
       handoff: (chatId, opts) => handoff(chatId, opts),
       user: k.users.for(inbound.senderId),
       i18n: k.i18n,

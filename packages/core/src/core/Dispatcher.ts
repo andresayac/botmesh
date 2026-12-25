@@ -208,7 +208,7 @@ export class Dispatcher {
    * run — used by `bot.trigger()` to start a conversation in order with the chat.
    * Called from the job currently holding the same key's slot, `job` runs inline.
    */
-  runExclusive<T>(ctx: Pick<DispatchContext, 'from' | 'sender' | 'isGroup'>, job: () => Promise<T>): Promise<T> {
+  runExclusive<T>(ctx: Pick<DispatchContext, 'from' | 'sender' | 'isGroup' | 'threadId'>, job: () => Promise<T>): Promise<T> {
     // Re-entrant call from the job that already holds this key's slot (a handler or
     // command doing `await bot.trigger(...)` for its own chat): queuing behind ourselves
     // would deadlock the chat forever, and we already have exclusivity — run inline.

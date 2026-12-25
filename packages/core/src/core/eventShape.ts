@@ -7,7 +7,7 @@
  * compatibility (see {@link isUnknownEventKind}).
  */
 
-const KNOWN_KINDS = new Set(['message', 'interaction', 'connection', 'status', 'reaction', 'poll-vote', 'group', 'presence', 'call'])
+const KNOWN_KINDS = new Set(['message', 'interaction', 'connection', 'status', 'reaction', 'poll-vote', 'message-deleted', 'group', 'presence', 'call'])
 
 /** A well-formed event whose string `kind` this core does not handle (ignored, not reported). */
 export function isUnknownEventKind(event: unknown): boolean {
@@ -25,6 +25,8 @@ export function invalidEventReason(event: unknown): string | undefined {
       return typeof event.update.state === 'string' ? undefined : 'connection.update.state must be a string'
     case 'status': return isObject(event.status) ? undefined : 'status.status must be an object'
     case 'reaction': return isObject(event.reaction) ? undefined : 'reaction.reaction must be an object'
+    case 'message-deleted':
+      return isObject(event.deletion) ? refReason('message-deleted.deletion', event.deletion.ref) : 'message-deleted.deletion must be an object'
     case 'poll-vote': return isObject(event.vote) ? undefined : 'poll-vote.vote must be an object'
     case 'group':
     case 'presence':

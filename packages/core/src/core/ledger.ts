@@ -4,7 +4,7 @@
  * {@link MessageLog} that keeps the bot's outbound rows.
  */
 
-import type { ChatId, DeliveryStatus, MessageRef, OutboundContent, SendOptions, StoredChat, StoredMessage, UserId } from './types.js'
+import type { ChatId, DeliveryStatus, MessageDeletion, MessageRef, OutboundContent, SendOptions, StoredChat, StoredMessage, UserId } from './types.js'
 import type { IStore } from '../store/IStore.js'
 import type { StoreNamespace } from '../store/NamespacedStore.js'
 import { KeyedQueue } from '../utils/keyedQueue.js'
@@ -134,6 +134,7 @@ export class MessageLog {
             status,
             error: status === 'failed' ? input.error : existing?.error,
             quoted: input.options?.quoted,
+            ...(input.options?.threadId !== undefined ? { threadId: input.options.threadId } : {}),
             raw: input.raw,
           }
         }),
@@ -194,6 +195,29 @@ export class MessageLog {
         timestamp: existing?.timestamp ?? normalizeTimestamp(status.timestamp),
       }
     })
+  }
+
+  /**
+   * Record that a message was deleted for everyone. `refused` when it names someone who neither
+   * wrote the stored message nor is a checked admin: WhatsApp does not verify that claim, so it
+   * must not erase another person's message. Otherwise resolves the row as it was, if any.
+   */
+  async deleted(deletion: MessageDeletion, policy: 'erase' | 'keep'): Promise<{ refused: boolean; message?: StoredMessage }> {
+    let refused = false
+    let message: StoredMessage | undefined
+    await this.write(deletion.ref, (existing) => {
+      if (!existing) return undefined
+      if (deletion.deletedBy !== undefined && !deletion.byAdmin && existing.senderId !== undefined && existing.senderId !== deletion.deletedBy) {
+        refused = true
+        return undefined
+      }
+      message = existing
+      const deletedAt = normalizeTimestamp(deletion.timestamp)
+      if (policy === 'keep') return { ...existing, deletedAt }
+      const { body: _body, raw: _raw, location: _location, contacts: _contacts, quoted: _quoted, ...row } = existing
+      return { ...row, deletedAt }
+    })
+    return { refused, ...(message ? { message } : {}) }
   }
 
   /**

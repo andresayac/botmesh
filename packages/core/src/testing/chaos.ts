@@ -851,7 +851,7 @@ export function cloneInboundEvent(event: InboundEvent): InboundEvent {
  * ========================================================================== */
 
 const EVENT_KINDS: ReadonlySet<string> = new Set<EventKind>([
-  'message', 'interaction', 'status', 'reaction', 'poll-vote', 'connection', 'group', 'presence', 'call',
+  'message', 'interaction', 'status', 'reaction', 'poll-vote', 'message-deleted', 'connection', 'group', 'presence', 'call',
 ])
 const SEND_ERROR_KINDS: ReadonlySet<string> = new Set<ChaosSendErrorKind>([
   'rate-limited', 'unreachable', 'payload-too-large', 'outside-window', 'unsupported', 'disconnected',

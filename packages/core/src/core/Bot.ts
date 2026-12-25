@@ -43,6 +43,7 @@ import type {
   PresenceEvent,
   CallEvent,
   DeliveryStatus,
+  MessageDeletion,
   MessageContext,
   MessageType,
   OutboundContent,
@@ -151,6 +152,8 @@ export interface BotEvents {
   presence: PresenceEvent
   /** Forwarded provider event: outbound delivery/read receipt. */
   status: DeliveryStatus
+  /** Forwarded provider event: a message was deleted for everyone (see `BotConfig.deletedMessages`). */
+  'message-deleted': MessageDeletion
   /** A chat was handed off to a human (`bot.handoff()` / `ctx.handoff()`). */
   handoff: HandoffEvent
   /** A handed-off chat was given back to the bot (`bot.resume()`). */
@@ -227,6 +230,8 @@ export interface ConversationTarget {
   from: ChatId
   sender: UserId
   isGroup: boolean
+  /** Topic or thread of the chat (see `ChatInfo.threadId`). */
+  threadId?: string
 }
 
 export type { SubjectDataExport, SubjectDeletionResult } from './subjectData.js'

@@ -56,7 +56,7 @@ const MOVED_TO_INTERNAL = [
 const MOVED_TO_SPI = [
   'KvDurability', 'KvInbox', 'KvOutbox', 'MemoryKv', 'StaleLeaseError', 'computeBackoff', 'DEFAULT_BACKOFF',
   'MemoryScheduleStore', 'isScheduleClaimable', 'applyScheduleComplete', 'MemoryLeaseProvider', 'messageKey',
-  'legacyMessageKey', 'supportsUserData', 'toInboundLocation', 'formReplyBody', 'parseFormReply',
+  'legacyMessageKey', 'supportsUserData', 'toInboundLocation', 'toInboundContacts', 'formReplyBody', 'parseFormReply',
   'assertFormDefinition', 'validateFormValues', 'parseFieldAnswer', 'parseFormDate', 'formOptionEntries',
   'isFieldRequired', 'selectionBounds', 'I18n', 'normalizeLocale', 'noopTracer', 'NOOP_TRACING', 'errorTypeOf',
   'formatTraceparent', 'parseTraceparent',

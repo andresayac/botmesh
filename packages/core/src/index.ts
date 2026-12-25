@@ -70,6 +70,8 @@ export type {
   DefaultTools,
   InboundEvent,
   InboundLocation,
+  InboundContact,
+  MessageDeletion,
   InboundMessage,
   InboundInteraction,
   DeliveryStatus,

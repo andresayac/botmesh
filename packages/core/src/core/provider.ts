@@ -86,6 +86,13 @@ export interface ChatInfo {
   /** Convenience mirror of `kind === 'group'`; provider sets it, core only reads. */
   isGroup: boolean
   isBroadcast: boolean
+  /**
+   * Topic or thread the message was written in, when one chat holds several (Telegram
+   * topics). Opaque. Replies through `ctx` go to the same thread, and conversations and AI
+   * history are separate per thread. A transport whose threads are chats of their own
+   * (Discord) leaves it out.
+   */
+  threadId?: string
   participants?: UserId[]
   /** Transport-native extras (WA group subject cache, Discord guildId, ...). */
   platformData?: Record<string, unknown>
@@ -268,6 +275,11 @@ export interface InboundMessage<TRaw = unknown> {
    * coordinates. `body` stays the place name/address (or `''`) for text matching.
    */
   location?: InboundLocation
+  /**
+   * The contact cards of a `type: 'contact'` message; build them with `toInboundContacts()`
+   * (`@botmesh/core/spi`). `body` stays the name for text matching.
+   */
+  contacts?: InboundContact[]
 
   /** Provider-native payload (proto.IWebMessageInfo, webhook JSON, gateway obj). */
   raw: TRaw
@@ -331,6 +343,42 @@ export interface DeliveryStatus {
 }
 
 /**
+ * A contact card a user shared, normalized by the provider (`InboundMessage.contacts`,
+ * `ctx.sharedContacts`).
+ *
+ * @category Provider
+ */
+export interface InboundContact {
+  name?: string
+  /** Phone numbers as the card gives them (format varies); may be empty. */
+  phones: string[]
+  /** The contact's user id on this transport, when the card carries it. */
+  userId?: UserId
+}
+
+/**
+ * A user (or a group admin) deleted a message for everyone, as emitted on
+ * `bot.on('message-deleted', …)`.
+ *
+ * @category Provider
+ */
+export interface MessageDeletion {
+  ref: MessageRef
+  /**
+   * Who deleted it. Omitted when the platform does not say, or vouches for the deletion itself.
+   * Core ignores a deletion whose `deletedBy` is not the author of the stored message, unless
+   * `byAdmin` is set.
+   */
+  deletedBy?: UserId
+  /** The provider checked that `deletedBy` is an admin of the group. */
+  byAdmin?: boolean
+  /** When it was deleted, in epoch milliseconds (receive time when the transport sends none). */
+  timestamp: number
+  /** Set by core: the message as it was stored, before its content was erased. */
+  message?: StoredMessage
+}
+
+/**
  * A reaction to a message, as emitted on `bot.on('reaction', …)`.
  *
  * @category Provider
@@ -383,6 +431,7 @@ export type InboundEvent<TRaw = unknown> =
   | { kind: 'interaction'; interaction: InboundInteraction<TRaw> }
   | { kind: 'status'; status: DeliveryStatus }
   | { kind: 'reaction'; reaction: InboundReaction }
+  | { kind: 'message-deleted'; deletion: MessageDeletion }
   | { kind: 'poll-vote'; vote: PollVote }
   | { kind: 'connection'; update: ConnectionUpdate }
   | { kind: 'group'; event: GroupEvent }
@@ -483,6 +532,8 @@ export interface SendOptions {
   idempotencyKey?: string
   quoted?: MessageRef
   mentions?: UserId[]
+  /** Topic or thread of the chat to send to (see {@link ChatInfo.threadId}); `ctx` sends fill it in. */
+  threadId?: string
   /**
    * Reply INTO a time-boxed interaction (Discord interaction token, Telegram
    * callback). Providers that lack the concept ignore it.
@@ -660,7 +711,9 @@ export interface DraftOptions {
    * stop control never call it.
    */
   onStop?: () => void
-  /** Transport-native passthrough (e.g. Telegram `message_thread_id`). */
+  /** Topic or thread of the chat (see {@link ChatInfo.threadId}). */
+  threadId?: string
+  /** Transport-native passthrough. */
   platformData?: Record<string, unknown>
 }
 
@@ -902,7 +955,7 @@ export interface IProvider<TRaw = unknown> {
    * `metrics().presenceSkipped`), so a direct caller of the provider sees the same
    * behaviour. `checkPresenceWhileDisconnected` (`@botmesh/core/testing`) checks it. */
   markRead?(refs: MessageRef[]): Promise<void>
-  typing?(chatId: ChatId, state?: 'typing' | 'recording' | 'paused'): Promise<void>
+  typing?(chatId: ChatId, state?: 'typing' | 'recording' | 'paused', options?: { threadId?: string }): Promise<void>
   deleteMessage?(ref: MessageRef): Promise<void>
   editMessage?(ref: MessageRef, content: OutboundContent): Promise<SendResult<TRaw>>
   acknowledgeInteraction?(interactionId: string, opts?: { text?: string; defer?: boolean }): Promise<void>
@@ -997,6 +1050,13 @@ export interface MessageContext<TTools extends object = DefaultTools, TRaw = unk
    * `undefined` otherwise. Named `sharedLocation` because `ctx.location()` SENDS one.
    */
   sharedLocation?: InboundLocation
+  /**
+   * The contact cards the user shared (`type === 'contact'`), normalized by the provider;
+   * `undefined` otherwise. `ctx.contact()` SENDS one.
+   */
+  sharedContacts?: InboundContact[]
+  /** Topic or thread of the chat this message belongs to (see {@link ChatInfo.threadId}). */
+  threadId?: string
   ref: MessageRef
   raw: TRaw
   /**
@@ -1201,7 +1261,7 @@ export interface BuildContextDeps<TRaw = unknown> {
   tools: object
   send(chatId: ChatId, content: OutboundContent, options?: SendOptions): Promise<SendResult<TRaw>>
   markRead?(ref: MessageRef): Promise<void>
-  typing?(chatId: ChatId, state: 'typing' | 'recording' | 'paused'): Promise<void>
+  typing?(chatId: ChatId, state: 'typing' | 'recording' | 'paused', options?: { threadId?: string }): Promise<void>
   deleteMessage?(ref: MessageRef): Promise<void>
   acknowledgeInteraction?(id: string, text?: string): Promise<void>
   downloadMedia?(ref: MediaRef): Promise<Buffer | NodeJS.ReadableStream>
@@ -1243,7 +1303,7 @@ export interface BuildContextDeps<TRaw = unknown> {
    * Paces text replies (delay + typing indicator) around `send`; omitted → sent immediately.
    * May resolve a `skipped` result instead of sending when the reply is cancelled during the wait.
    */
-  pace?(chatId: ChatId, text: string, opts: ReplyOptions | undefined, send: () => Promise<SentMessage>): Promise<SentMessage>
+  pace?(chatId: ChatId, text: string, opts: ReplyOptions | undefined, send: () => Promise<SentMessage>, threadId?: string): Promise<SentMessage>
   /**
    * Native edit through the bot's outbound pipeline (`before`/`after('send')` hooks, ledger);
    * resolves `skipped` when a hook blocked it. Omitted → `ctx.edit` degrades to a new send.
@@ -1306,6 +1366,12 @@ export interface StoredMessage {
   quoted?: MessageRef
   /** Normalized shared location of an inbound `location` message (see {@link InboundMessage.location}). */
   location?: InboundLocation
+  /** Contact cards of an inbound `contact` message (see {@link InboundMessage.contacts}). */
+  contacts?: InboundContact[]
+  /** Topic or thread of the chat (see {@link ChatInfo.threadId}). */
+  threadId?: string
+  /** When the message was deleted for everyone (epoch ms); its content is gone unless `BotConfig.deletedMessages` is `'keep'`. */
+  deletedAt?: number
   raw?: unknown
 }
 
@@ -1741,6 +1807,12 @@ export interface BotConfig {
   connectionId?: string
   /** Persist provider-native payloads. Disabled by default to minimize PII. */
   persistRaw?: boolean
+  /**
+   * What happens to the stored copy of a message its author deletes for everyone:
+   * `'erase'` (default) removes its content and keeps an empty row with `deletedAt`;
+   * `'keep'` only sets `deletedAt`. Either way `bot.on('message-deleted')` gets the message.
+   */
+  deletedMessages?: 'erase' | 'keep'
   /**
    * Split a `text` send longer than the provider's `capabilities.maxTextLength` (UTF-16
    * code units) or `capabilities.maxTextBytes` (UTF-8) into several messages, sent in

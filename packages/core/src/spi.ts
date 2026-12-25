@@ -75,6 +75,8 @@ export type { LeaseInfo, Ticket, ChatTurn, Leadership, AcquireTurnOptions } from
 export { InboundFeed, InboundNotAcceptedError, ingestStatus } from './core/inboundFeed.js'
 export type { InboundFeedLogger } from './core/inboundFeed.js'
 export { toInboundLocation } from './core/location.js'
+export { toInboundContacts } from './core/contacts.js'
+export type { InboundContactInput } from './core/contacts.js'
 export type { InboundLocationInput } from './core/location.js'
 export { formReplyBody, parseFormReply } from './forms/reply.js'
 export {

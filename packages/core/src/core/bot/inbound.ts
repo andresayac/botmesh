@@ -191,6 +191,16 @@ export class InboundPipeline {
       case 'call': await this.handleCall(event.event); return
       case 'group': await this.dispatchHookEvent('group', event.event); return
       case 'presence': await this.dispatchHookEvent('presence', event.event); return
+      case 'message-deleted': {
+        const { deletion } = event
+        const found = await this.k.messageLog.deleted(deletion, this.k.config.deletedMessages ?? 'erase')
+        if (found.refused) {
+          this.k.logger.debug({ chatId: this.k.logId(deletion.ref.chatId) }, 'deletion by someone who is not the author; ignored')
+          return
+        }
+        await this.dispatchHookEvent('message-deleted', found.message ? { ...deletion, message: found.message } : deletion)
+        return
+      }
       case 'status':
         await this.k.messageLog.receipt(event.status)
         await this.dispatchHookEvent('status', event.status)
@@ -253,6 +263,8 @@ export class InboundPipeline {
       status: 'received',
       quoted: inbound.quoted?.ref,
       ...(inbound.location ? { location: { ...inbound.location } } : {}),
+      ...(inbound.contacts ? { contacts: inbound.contacts } : {}),
+      ...(inbound.chat.threadId !== undefined ? { threadId: inbound.chat.threadId } : {}),
       raw: config.persistRaw ? inbound.raw : undefined,
     }
     const writes = () => Promise.all([
