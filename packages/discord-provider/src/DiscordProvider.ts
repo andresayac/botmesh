@@ -291,6 +291,11 @@ export class DiscordProvider implements IProvider<unknown> {
     }
     if (t === 'INTERACTION_CREATE') this.learnAppId((d as { application_id?: unknown } | undefined)?.application_id)
     if (t === 'MESSAGE_UPDATE' && (!this.deliverEdits || !this.isNewEdit(d))) return
+    if (t === 'MESSAGE_DELETE_BULK') {
+      const bulk = d as { ids?: unknown; channel_id?: unknown } | null | undefined
+      for (const id of Array.isArray(bulk?.ids) ? bulk.ids : []) this.onGatewayDispatch('MESSAGE_DELETE', { id, channel_id: bulk?.channel_id })
+      return
+    }
     const event = parseDispatch(t, d, this._selfId)
     if (event?.kind === 'interaction') this.rememberInteraction(d)
     if (event) this.fan(event)
@@ -518,7 +523,7 @@ export class DiscordProvider implements IProvider<unknown> {
    * and 'recording'; it has no stop-typing primitive (the indicator expires on
    * its own or when a message is sent), so 'paused' is a no-op.
    */
-  async typing(chatId: ChatId, state?: 'typing' | 'recording' | 'paused'): Promise<void> {
+  async typing(chatId: ChatId, state?: 'typing' | 'recording' | 'paused', _options?: { threadId?: string }): Promise<void> {
     // Best-effort: nothing is sent while disconnected (IProvider "PRESENCE WHILE DISCONNECTED").
     if (!this.presenceReady) return
     if (state === 'paused') return

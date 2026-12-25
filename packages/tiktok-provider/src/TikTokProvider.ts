@@ -530,7 +530,7 @@ export class TikTokProvider implements IProvider<unknown> {
   }
 
   /** "Typing" indicator (auto-hides after 5 s). DMs only; no-op elsewhere and for `paused`. */
-  async typing(chatId: ChatId, state?: 'typing' | 'recording' | 'paused'): Promise<void> {
+  async typing(chatId: ChatId, state?: 'typing' | 'recording' | 'paused', _options?: { threadId?: string }): Promise<void> {
     // Best-effort: nothing is sent while disconnected (IProvider "PRESENCE WHILE DISCONNECTED").
     if (!this.presenceReady) return
     if (state === 'paused') return

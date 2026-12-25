@@ -385,7 +385,7 @@ export class TwilioProvider implements IProvider<TwilioWebhookParams> {
    * it) is logged at debug and suppresses the chat for {@link TYPING_SUPPRESS_MS};
    * 429 / 5xx / network failures are logged at debug and retried on the next call.
    */
-  async typing(chatId: ChatId, state?: 'typing' | 'recording' | 'paused'): Promise<void> {
+  async typing(chatId: ChatId, state?: 'typing' | 'recording' | 'paused', _options?: { threadId?: string }): Promise<void> {
     // Best-effort: nothing is sent while disconnected (IProvider "PRESENCE WHILE DISCONNECTED").
     if (!this.presenceReady) return
     if (state === 'paused' || channelOf(chatId) !== 'whatsapp') return

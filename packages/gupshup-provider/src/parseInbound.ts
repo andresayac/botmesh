@@ -20,8 +20,8 @@
  * by `gsId` when present.
  */
 
-import { toInboundLocation } from '@botmesh/core/spi'
-import type { InboundEvent, InboundLocation, MediaRef, MessageType } from '@botmesh/core'
+import { toInboundContacts, toInboundLocation } from '@botmesh/core/spi'
+import type { InboundContact, InboundEvent, InboundLocation, MediaRef, MessageType } from '@botmesh/core'
 import type { GupshupCallback, GupshupEventPayload, GupshupMessagePayload } from './types.js'
 
 function str(value: unknown): string | undefined {
@@ -140,6 +140,7 @@ export function parseInbound(
   let text = ''
   let media: MediaRef | undefined
   let location: InboundLocation | undefined
+  let contacts: InboundContact[] | undefined
   const mediaKind = MEDIA_TYPES[type]
   if (type === 'text') {
     messageType = 'text'
@@ -165,8 +166,17 @@ export function parseInbound(
     location = toInboundLocation({ latitude: inner['latitude'], longitude: inner['longitude'], name: inner['name'], address: inner['address'] })
   } else if (type === 'contact') {
     messageType = 'contact'
-    const contacts: unknown[] = Array.isArray(inner['contacts']) ? inner['contacts'] : []
-    text = contacts
+    const cards: unknown[] = Array.isArray(inner['contacts']) ? inner['contacts'] : []
+    contacts = toInboundContacts(cards.map((c) => {
+      if (!isRecord(c)) return undefined
+      const phones = (Array.isArray(c['phones']) ? c['phones'] : []).filter(isRecord)
+      return {
+        name: isRecord(c['name']) ? c['name']['formatted_name'] : undefined,
+        phones: phones.map((p) => p['phone']),
+        userId: phones.map((p) => str(p['wa_id'])).find(Boolean),
+      }
+    }))
+    text = cards
       .map((c) => (isRecord(c) && isRecord(c['name']) ? str(c['name']['formatted_name']) : undefined))
       .filter(Boolean)
       .join(', ')
@@ -189,6 +199,7 @@ export function parseInbound(
       ...(quotedId ? { quoted: { ref: { id: quotedId, chatId: from, native: msg.context } } } : {}),
       ...(media ? { media } : {}),
       ...(location ? { location } : {}),
+      ...(contacts ? { contacts } : {}),
       raw: body,
     },
   }]

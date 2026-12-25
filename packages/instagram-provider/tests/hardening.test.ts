@@ -56,12 +56,12 @@ describe('Instagram outbound hardening', () => {
 })
 
 describe('Instagram inbound hardening', () => {
-  it('an unsent message (is_deleted) is not surfaced as a new message', () => {
+  it('an unsent message (is_deleted) is a deletion, not a new message', () => {
     const events = parseInbound({
       object: 'instagram',
       entry: [{ messaging: [{ sender: { id: 'U' }, timestamp: 1, message: { mid: 'm1', is_deleted: true } }] }],
     })
-    expect(events).toEqual([])
+    expect(events).toEqual([{ kind: 'message-deleted', deletion: { ref: { id: 'm1', chatId: 'U' }, deletedBy: 'U', timestamp: 1 } }])
   })
 })
 

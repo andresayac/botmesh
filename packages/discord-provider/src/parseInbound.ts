@@ -67,6 +67,13 @@ export function parseDispatch(t: string, d: unknown, selfId?: string | null): In
       const m = rec<DiscordMessagePayload>(d)
       return m && typeof m.edited_timestamp === 'string' ? parseMessageCreate(m, selfId) : undefined
     }
+    case 'MESSAGE_DELETE': {
+      // Discord checks who may delete but does not say who did.
+      const m = rec<{ id?: unknown; channel_id?: unknown }>(d)
+      return typeof m?.id === 'string' && typeof m.channel_id === 'string'
+        ? { kind: 'message-deleted', deletion: { ref: { id: m.id, chatId: m.channel_id }, timestamp: Date.now() } }
+        : undefined
+    }
     case 'INTERACTION_CREATE':
       return parseInteractionCreate(rec<DiscordInteractionPayload>(d))
     default:

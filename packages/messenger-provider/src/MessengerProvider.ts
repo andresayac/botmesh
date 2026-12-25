@@ -320,7 +320,7 @@ export class MessengerProvider implements IProvider<unknown> {
   }
 
   /** Typing indicator (sender_action 'typing_on' / 'typing_off'). */
-  async typing(chatId: ChatId, state?: 'typing' | 'recording' | 'paused'): Promise<void> {
+  async typing(chatId: ChatId, state?: 'typing' | 'recording' | 'paused', _options?: { threadId?: string }): Promise<void> {
     // Best-effort: nothing is sent while disconnected (IProvider "PRESENCE WHILE DISCONNECTED").
     if (!this.presenceReady) return
     const action = state === 'paused' ? 'typing_off' : 'typing_on'

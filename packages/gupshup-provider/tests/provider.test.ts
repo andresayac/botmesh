@@ -121,6 +121,13 @@ describe('GupshupProvider — inbound normalization', () => {
     expect(e.message.location).toEqual({ latitude: 19.1453658, longitude: 72.8552172 })
   })
 
+  it('normalizes shared contacts', () => {
+    const [e] = one({ app: 'A', timestamp: 1, type: 'message', payload: { id: 'M', source: '573', type: 'contact', sender: { phone: '573' }, payload: {
+      contacts: [{ name: { formatted_name: 'Ana' }, phones: [{ phone: '+57 300', wa_id: '57300' }] }, 'junk'],
+    } } } as never)
+    expect(e?.kind === 'message' && e.message.contacts).toEqual([{ name: 'Ana', phones: ['+57 300'], userId: '57300' }])
+  })
+
   it('reply context → quoted ref keyed by the Gupshup id (what send() returned)', () => {
     const [e] = one(REPLY)
     if (e?.kind !== 'message') throw new Error('expected message')
