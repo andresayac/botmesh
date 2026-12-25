@@ -11,7 +11,8 @@
  * IDENTITY: `chatId` = `senderId` = the customer's number as Gupshup reports
  * it (`sender.phone`, falling back to `source`): digits with country code, no
  * `+`. That is also the `destination` the send API expects, so a reply goes to
- * exactly the id that came in.
+ * exactly the id that came in. A user with a username may arrive without a phone,
+ * named by a business-scoped id (BSUID): see `identity.ts`.
  *
  * MESSAGE IDS: inbound refs carry the WhatsApp message id (`payload.id`).
  * Outbound refs carry the Gupshup message id (`messageId` from the send API =
@@ -53,7 +54,14 @@ function epochMs(value: unknown, now: () => number): number {
   return Number.isSafeInteger(ms) ? ms : now()
 }
 
-export function parseInbound(body: GupshupCallback, now: () => number = Date.now): InboundEvent<GupshupCallback>[] {
+/** Maps a phone and/or BSUID to the id the bot knows that person by. */
+export type ResolveParty = (phone: string | undefined, bsuid: string | undefined) => string | undefined
+
+export function parseInbound(
+  body: GupshupCallback,
+  now: () => number = Date.now,
+  resolve: ResolveParty = (phone, bsuid) => phone ?? bsuid,
+): InboundEvent<GupshupCallback>[] {
   if (!isRecord(body)) return []
   const timestamp = epochMs(body.timestamp, now)
 
@@ -62,7 +70,7 @@ export function parseInbound(body: GupshupCallback, now: () => number = Date.now
     const status = STATUS_MAP[String(ev.type ?? '')]
     const id = str(ev.gsId) ?? str(ev.id)
     if (!status || !id) return []
-    const recipient = str(ev.destination)
+    const recipient = resolve(str(ev.destination), str(ev.userId) ?? str(ev.user_id))
     const inner = isRecord(ev.payload) ? ev.payload : {}
     const code = typeof inner['code'] === 'number' && Number.isFinite(inner['code']) ? inner['code'] : undefined
     const reason = typeof inner['reason'] === 'string' ? inner['reason'] : undefined
@@ -80,7 +88,8 @@ export function parseInbound(body: GupshupCallback, now: () => number = Date.now
 
   if (body.type !== 'message') return []
   const msg = (body.payload ?? {}) as GupshupMessagePayload
-  const from = str(msg.sender?.phone) ?? str(msg.source)
+  const bsuid = str(msg.sender?.user_id) ?? str(msg.sender?.userId)
+  const from = resolve(str(msg.sender?.phone) ?? str(msg.source), bsuid)
   const id = str(msg.id) ?? ''
   if (!from) return []
   const inner = msg.payload ?? {}
@@ -91,6 +100,8 @@ export function parseInbound(body: GupshupCallback, now: () => number = Date.now
     id: from,
     ...(senderName ? { displayName: senderName } : {}),
     platformData: {
+      ...(bsuid ? { bsuid } : {}),
+      ...(msg.sender?.username ? { username: msg.sender.username } : {}),
       ...(msg.sender?.country_code ? { countryCode: msg.sender.country_code } : {}),
       ...(msg.sender?.dial_code ? { dialCode: msg.sender.dial_code } : {}),
     },

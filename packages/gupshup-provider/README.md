@@ -40,8 +40,8 @@ bot.when('balance', (ctx) => ctx.reply('Your balance is…'))
 await bot.start()
 
 const app = express()
-app.post('/gupshup', express.raw({ type: '*/*' }), (req, res) => {
-  res.sendStatus(provider.ingestRequest({ url: req.originalUrl, body: req.body, headers: req.headers }))
+app.post('/gupshup', express.raw({ type: '*/*' }), async (req, res) => {
+  res.sendStatus(await provider.ingestRequest({ url: req.originalUrl, body: req.body, headers: req.headers }))
 })
 app.listen(3000)
 ```
@@ -54,6 +54,8 @@ app.listen(3000)
 ## Identity
 
 `chatId` = `senderId` = `sender.phone` (digits with country code, no `+`), which is exactly the `destination` the send API expects. Inbound messages carry the WhatsApp id; outbound ones the Gupshup `messageId` (= `gsId` in callbacks), so statuses, reactions and quotes of bot messages link through `gsId`.
+
+A user with a WhatsApp username may arrive without a phone, named by a business-scoped id (`CO.1349…`). Turn on `enableBSUID` for the app, or Gupshup holds those messages. The provider keeps one id per person (the first one seen, preferring the phone) and sends to a BSUID through `userId`.
 
 ## Content
 
@@ -88,6 +90,7 @@ Inbound: text, media (`ctx.media`, expiring URL `urlExpiry`), location, contact,
 | `webhookTokenParam` | `'token'` | Query parameter read from the request URL (`ingestRequest()`, or `ingest()` with its third argument). |
 | `webhookTokenHeader` | `'x-webhook-token'` | Header read by `ingest()` and `ingestRequest()`. |
 | `allowUnsignedWebhooks` | `false` | Accept callbacks without the token. Isolated local development only. |
+| `identityMap` | in memory | BSUID → phone links (`get`/`set`; any `Map`), so a user keeps the phone as their id across restarts. |
 | `listButtonText` | `'Options'` (`DEFAULT_LIST_BUTTON_TEXT`) | Label of the list button when 4–10 buttons go out as a list (max 20 characters; e.g. `'Opciones'`). |
 | `baseUrl` | `https://api.gupshup.io` | API base (a proxy or a local simulator). |
 | `http` | `@botmesh/http` defaults | `secureFetch` options for every request. |

@@ -5,6 +5,7 @@
 
 import type { ProviderHttpOptions } from './http.js'
 import type { LoggerLike } from '@botmesh/core'
+import type { GupshupIdentityMap } from './identity.js'
 
 export interface GupshupProviderConfig {
   /** Account API key (`apikey` header). */
@@ -42,6 +43,12 @@ export interface GupshupProviderConfig {
    */
   listButtonText?: string
   /**
+   * Where the links between a business-scoped user id (BSUID) and a phone number are kept, so
+   * a user with a WhatsApp username keeps the same id after a restart. Any `Map` works; load
+   * it from your database at startup. Without it links are only kept in memory.
+   */
+  identityMap?: GupshupIdentityMap
+  /**
    * @deprecated Pass a `logger` (any `LoggerLike`, e.g. `pino({ level: 'debug' })`)
    * instead. Removal planned for v3.
    */
@@ -50,7 +57,12 @@ export interface GupshupProviderConfig {
 }
 
 export interface GupshupSender {
+  /** Missing for users with a WhatsApp username the business has not talked to recently. */
   phone?: string
+  /** Business-scoped user id (Gupshup's docs use both spellings). */
+  user_id?: string
+  userId?: string
+  username?: string
   name?: string
   country_code?: string
   dial_code?: string
@@ -73,6 +85,8 @@ export interface GupshupEventPayload {
   gsId?: string
   type?: string
   destination?: string
+  userId?: string
+  user_id?: string
   payload?: { code?: number; reason?: string; ts?: number; [key: string]: unknown }
   [key: string]: unknown
 }

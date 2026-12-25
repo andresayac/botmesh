@@ -54,33 +54,33 @@ describe('GupshupProvider — construction & lifecycle', () => {
 })
 
 describe('GupshupProvider — callback authentication', () => {
-  it('accepts the token in the header (ingest) or the URL query (ingestRequest)', () => {
+  it('accepts the token in the header (ingest) or the URL query (ingestRequest)', async () => {
     const { provider, events } = make()
-    expect(provider.ingest(json(TEXT), authed)).toBe(200)
-    expect(provider.ingestRequest({ url: `/gupshup?token=${TOKEN}`, body: json(TEXT) })).toBe(200)
-    expect(provider.ingestRequest({ url: `https://bot.example.com/gupshup?token=${TOKEN}`, body: TEXT })).toBe(200)
+    expect(await provider.ingest(json(TEXT), authed)).toBe(200)
+    expect(await provider.ingestRequest({ url: `/gupshup?token=${TOKEN}`, body: json(TEXT) })).toBe(200)
+    expect(await provider.ingestRequest({ url: `https://bot.example.com/gupshup?token=${TOKEN}`, body: TEXT })).toBe(200)
     expect(events).toHaveLength(3)
   })
 
-  it('rejects a missing or wrong token with 401 and emits nothing', () => {
+  it('rejects a missing or wrong token with 401 and emits nothing', async () => {
     const { provider, events } = make()
-    expect(provider.ingest(json(TEXT), {})).toBe(401)
-    expect(provider.ingest(json(TEXT), { 'x-webhook-token': 'nope' })).toBe(401)
-    expect(provider.ingestRequest({ url: '/gupshup?token=wrong', body: json(TEXT) })).toBe(401)
-    expect(provider.ingestRequest({ url: '/gupshup', body: json(TEXT) })).toBe(401)
+    expect(await provider.ingest(json(TEXT), {})).toBe(401)
+    expect(await provider.ingest(json(TEXT), { 'x-webhook-token': 'nope' })).toBe(401)
+    expect(await provider.ingestRequest({ url: '/gupshup?token=wrong', body: json(TEXT) })).toBe(401)
+    expect(await provider.ingestRequest({ url: '/gupshup', body: json(TEXT) })).toBe(401)
     expect(events).toHaveLength(0)
   })
 
-  it('honours custom header / param names', () => {
+  it('honours custom header / param names', async () => {
     const { provider } = make(undefined, { webhookTokenHeader: 'Authorization', webhookTokenParam: 'k' })
-    expect(provider.ingest(json(TEXT), { authorization: TOKEN })).toBe(200)
-    expect(provider.ingestRequest({ url: `/cb?k=${TOKEN}`, body: json(TEXT) })).toBe(200)
+    expect(await provider.ingest(json(TEXT), { authorization: TOKEN })).toBe(200)
+    expect(await provider.ingestRequest({ url: `/cb?k=${TOKEN}`, body: json(TEXT) })).toBe(200)
   })
 
-  it('400 for malformed JSON; 200 for the empty validation ping', () => {
+  it('400 for malformed JSON; 200 for the empty validation ping', async () => {
     const { provider } = make()
-    expect(provider.ingest('{oops', authed)).toBe(400)
-    expect(provider.ingest('', authed)).toBe(200)
+    expect(await provider.ingest('{oops', authed)).toBe(400)
+    expect(await provider.ingest('', authed)).toBe(200)
   })
 })
 
@@ -158,9 +158,9 @@ describe('GupshupProvider — inbound normalization', () => {
 describe('GupshupProvider — config defaults', () => {
   it('an explicit undefined in the config keeps the defaults', async () => {
     const { provider, calls, events } = make(undefined, { baseUrl: undefined, webhookTokenHeader: undefined, webhookTokenParam: undefined })
-    expect(provider.ingest(json(TEXT), authed)).toBe(200)
-    expect(provider.ingestRequest({ url: `/gupshup?token=${TOKEN}`, body: json(TEXT) })).toBe(200)
-    expect(provider.ingestRequest({ url: '/gupshup?undefined=x', body: json(TEXT) })).toBe(401)
+    expect(await provider.ingest(json(TEXT), authed)).toBe(200)
+    expect(await provider.ingestRequest({ url: `/gupshup?token=${TOKEN}`, body: json(TEXT) })).toBe(200)
+    expect(await provider.ingestRequest({ url: '/gupshup?undefined=x', body: json(TEXT) })).toBe(401)
     expect(events.filter((e) => e.kind === 'message')).toHaveLength(2)
     await provider.send('9', { kind: 'text', text: 'Hola' })
     expect(calls[0]!.url).toBe('https://api.gupshup.io/wa/api/v1/msg')
@@ -292,9 +292,9 @@ describe('GupshupProvider — IProvider contract', () => {
     bot.when('hi', async (ctx) => { await ctx.reply('Hola 👋') })
     bot.when('confirm_yes', async (ctx) => { await ctx.reply('Confirmado') })
     await bot.start()
-    expect(provider.ingest(json(TEXT), authed)).toBe(200)
+    expect(await provider.ingest(json(TEXT), authed)).toBe(200)
     await expect.poll(() => calls.length).toBe(1)
-    expect(provider.ingest(json(BUTTON_REPLY), authed)).toBe(200)
+    expect(await provider.ingest(json(BUTTON_REPLY), authed)).toBe(200)
     await expect.poll(() => calls.length).toBe(2)
     const texts = calls.map((c) => JSON.parse(form(c.body)['message']!).text)
     expect(texts).toEqual(['Hola 👋', 'Confirmado'])
