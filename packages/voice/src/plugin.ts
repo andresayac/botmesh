@@ -28,7 +28,7 @@
  * import { voicePlugin } from '@botmesh/voice'
  *
  * bot.plug(voicePlugin({
- *   stt: { provider: 'openai', model: 'whisper-1', apiKey: process.env.OPENAI_API_KEY },
+ *   stt: { provider: 'deepgram', model: 'nova-3', apiKey: process.env.DEEPGRAM_API_KEY },
  *   tts: { provider: 'elevenlabs', voiceId: '21m00Tcm4TlvDq8ikWAM', apiKey: process.env.ELEVENLABS_API_KEY },
  *   autoReplyWithVoice: true,
  * }))
@@ -46,6 +46,7 @@ import {
 } from '@botmesh/core'
 import { VoiceConfigError, VoiceError } from './errors.js'
 import type { SttConfig, TtsConfig } from './resolve.js'
+import { retiredModelNotices } from './retired.js'
 import { VoiceClient, type VoiceLimits } from './VoiceClient.js'
 
 /** Message types {@link AutoTranscribeOptions.types} can target. */
@@ -274,6 +275,11 @@ export function voicePlugin(config: VoicePluginConfig = {}): PluginSpec<VoicePlu
       function supportsVoice(): boolean {
         const kinds = bot.getProvider().capabilities?.contentKinds
         return !kinds || kinds.includes('voice')
+      }
+
+      for (const { message, over } of retiredModelNotices(cfg)) {
+        if (over) logger.error(message)
+        else logger.warn(message)
       }
 
       // Surface a misconfiguration at startup without crashing (install stays sync).

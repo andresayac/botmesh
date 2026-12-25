@@ -7,8 +7,8 @@
  * import { voicePlugin } from '@botmesh/voice'
  *
  * bot.plug(voicePlugin({
- *   stt: { provider: 'openai', model: 'gpt-4o-mini-transcribe' },
- *   tts: { provider: 'openai', voice: 'nova' },
+ *   stt: { provider: 'deepgram', model: 'nova-3' },
+ *   tts: { provider: 'elevenlabs', voiceId: '21m00Tcm4TlvDq8ikWAM' },
  * }))
  *
  * bot.when('hola', (ctx) => ctx.reply('¡Hola! 👋'))        // also matches a voice note saying "hola"

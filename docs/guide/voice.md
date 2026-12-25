@@ -18,6 +18,15 @@ pnpm add @botmesh/voice
   resolved on first use, and a non-fatal warmup logs a bad config (missing API
   key, unknown provider) at startup.
 
+::: warning OpenAI is shutting these models down
+`gpt-4o-mini-tts`, `tts-1` and `tts-1-hd` stop on **January 6, 2027**, with no
+replacement on the same endpoint: use ElevenLabs for TTS. `whisper-1`,
+`gpt-4o-transcribe` and `gpt-4o-mini-transcribe` stop on **February 26, 2027**:
+Deepgram works today, and support for `gpt-transcribe` is planned. The plugin
+logs a notice at startup when you use one of them. Compatible servers set
+through `baseUrl` are not affected.
+:::
+
 ## Quickstart
 
 ```ts
@@ -25,8 +34,8 @@ import { VOICE_NOTE } from '@botmesh/core'
 import { voicePlugin } from '@botmesh/voice'
 
 bot.plug(voicePlugin({
-  stt: { provider: 'openai', model: 'whisper-1', apiKey: process.env.OPENAI_API_KEY },
-  tts: { provider: 'openai', voice: 'nova', apiKey: process.env.OPENAI_API_KEY },
+  stt: { provider: 'deepgram', model: 'nova-3', apiKey: process.env.DEEPGRAM_API_KEY },
+  tts: { provider: 'elevenlabs', voiceId: '21m00Tcm4TlvDq8ikWAM', outputFormat: 'opus_48000_64', apiKey: process.env.ELEVENLABS_API_KEY },
 }))
 
 // A voice note saying "Hello." also fires this text trigger
@@ -96,7 +105,7 @@ notes, set `asText: true`:
 ```ts
 bot.plug(voicePlugin({
   stt: { provider: 'openai', model: 'gpt-4o-mini-transcribe' },
-  tts: { provider: 'openai', voice: 'nova' },
+  tts: { provider: 'elevenlabs', voiceId: '21m00Tcm4TlvDq8ikWAM', outputFormat: 'opus_48000_64' },
   autoTranscribe: { asText: true },
   autoReplyWithVoice: true, // the AI's answer goes back as a voice note
 }))

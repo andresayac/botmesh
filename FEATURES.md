@@ -518,7 +518,7 @@ bot.conversation('juego', async (c, ctx) => {
 import { voicePlugin } from '@botmesh/voice'
 
 bot.plug(voicePlugin({
-  stt: { provider: 'openai', model: 'whisper-1', apiKey: process.env.OPENAI_API_KEY },
+  stt: { provider: 'deepgram', model: 'nova-3', apiKey: process.env.DEEPGRAM_API_KEY },
   tts: { provider: 'elevenlabs', voice: 'rachel', apiKey: process.env.ELEVEN_API_KEY },
   autoReply: true,  // si el usuario envía audio, el bot responde con audio
 }))
