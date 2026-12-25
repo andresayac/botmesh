@@ -87,6 +87,18 @@ const MAX_SUPPRESSED = 10_000
 /** How far in the future a sender's `Date` header may be (clock skew) before the receive time is used. */
 const MAX_CLOCK_SKEW_MS = 5 * 60_000
 
+type ProvisionCallback = (user: string, renew: boolean, callback: (err: Error | null, accessToken?: string, expires?: number) => void) => void
+
+/** nodemailer's token hook. `expires: 1` (the past) makes it ask again at every login. */
+function provision(accessToken: () => string | Promise<string>): ProvisionCallback {
+  return (_user, _renew, callback) => {
+    Promise.resolve().then(accessToken).then(
+      (token) => callback(null, token, 1),
+      (err: unknown) => callback(err instanceof Error ? err : new Error(String(err))),
+    )
+  }
+}
+
 /** Why `ingest()` / IMAP processing did not emit a message. */
 export type EmailSkipReason = AutomatedReason | 'self' | 'bounce' | 'flood' | 'invalid' | 'too-large' | 'unauthenticated'
 
@@ -278,7 +290,11 @@ export class EmailProvider implements IProvider<EmailRaw> {
           processExisting: this.config.processExisting ?? 'unseen',
           maxMessageBytes: this.maxInboundBytes,
           onMessage: async (source, meta) => { await this.handleRaw(source, meta) },
-          onState: (state, reason, detail) => this.emitConnection(state, reason, detail),
+          onState: (state, reason, detail) => {
+            if (reason === 'sessionInvalid') this.running = false // no more retries: start() must work again
+            this.emitConnection(state, reason, detail)
+          },
+          retryAuth: typeof this.config.imap?.accessToken === 'function',
           logger: this.logger,
           reconnectBaseMs: this.config.reconnect?.baseMs ?? 1000,
           reconnectMaxMs: this.config.reconnect?.maxMs ?? 60_000,
@@ -336,11 +352,12 @@ export class EmailProvider implements IProvider<EmailRaw> {
     const imap = this.config.imap!
     const mod = await loadModule<{ ImapFlow: new (opts: Record<string, unknown>) => ImapClientLike }>('imapflow', 'IMAP inbound')
     const port = imap.port ?? 993
+    const accessToken = typeof imap.accessToken === 'function' ? await imap.accessToken() : imap.accessToken
     return new mod.ImapFlow({
       host: imap.host,
       port,
       secure: imap.secure ?? port !== 143,
-      auth: imap.accessToken ? { user: imap.user, accessToken: imap.accessToken } : { user: imap.user, pass: imap.pass },
+      auth: accessToken ? { user: imap.user, accessToken } : { user: imap.user, pass: imap.pass },
       logger: false,
       // imapflow re-enters IDLE only after this much inactivity (default 15 s): new mail would wait that long.
       autoIdleDelay: 1000,
@@ -360,8 +377,9 @@ export class EmailProvider implements IProvider<EmailRaw> {
       const create = mod.default?.createTransport ?? mod.createTransport
       if (!create) throw new ProviderError('nodemailer.createTransport not found')
       const port = smtp.port ?? 465
-      const auth = smtp.accessToken
-        ? { type: 'OAuth2', user: smtp.user, accessToken: smtp.accessToken }
+      const { accessToken } = smtp
+      const auth = accessToken
+        ? { type: 'OAuth2', user: smtp.user, ...(typeof accessToken === 'function' ? { provisionCallback: provision(accessToken) } : { accessToken }) }
         : smtp.user ? { user: smtp.user, pass: smtp.pass } : undefined
       this.transport = create({ host: smtp.host, port, secure: smtp.secure ?? port === 465, auth, ...smtp.options })
       return this.transport
@@ -428,7 +446,13 @@ export class EmailProvider implements IProvider<EmailRaw> {
     }
 
     const messageId = messageIdOf(email, source)
-    const chatId = await this.tracker.resolveInbound(email, sender, messageId)
+    let chatId: ChatId
+    try {
+      chatId = await this.tracker.resolveInbound(email, sender, messageId)
+    } catch (err) {
+      this.flood?.refund(sender) // it is retried: count it once
+      throw err
+    }
     this.fan({ kind: 'message', message: this.toInbound(email, messageId, chatId, sender, meta) })
     return undefined
   }
@@ -764,7 +788,12 @@ export class EmailProvider implements IProvider<EmailRaw> {
     if (info.rejected?.length && !info.accepted?.length) {
       throw new RecipientUnreachableError(chatId, `SMTP server rejected the recipient${info.response ? `: ${info.response}` : ''}`)
     }
-    await this.tracker.recordOutbound(chatId, id, thread ? undefined : { counterpart: to, subject: baseSubject(subject) })
+    try {
+      await this.tracker.recordOutbound(chatId, id, thread ? undefined : { counterpart: to, subject: baseSubject(subject) })
+    } catch (err) {
+      // The email is out: rejecting would make the caller (or the durable outbox) send it twice.
+      this.logger.error({ err }, 'email sent, but its thread state could not be saved; a reply may open a new thread')
+    }
     return { ref: { id, chatId } }
   }
 }

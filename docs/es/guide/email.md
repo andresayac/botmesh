@@ -36,6 +36,9 @@ const provider = new EmailProvider({
   haya autenticado. Las cabeceras hostiles quedan contenidas: se descartan las
   direcciones con caracteres de control, se ignoran los Message-ID enormes y
   se acota la cadena de `References`.
+- OAuth2 (Gmail, Microsoft 365): `accessToken: () => tokens.get()` en lugar de
+  `pass`. La función se llama en cada inicio de sesión, porque los tokens
+  caducan en una hora más o menos; una cadena fija deja de servir entonces.
 - `secure` es TLS implícito (por defecto salvo en el puerto IMAP 143, y solo
   en el puerto SMTP 465); contra un puerto en texto plano o con STARTTLS,
   `start()`/`send()` rechazan con un mensaje `TLS handshake failed` que dice

@@ -58,19 +58,33 @@ export interface ImapIngressOptions {
   logger: LoggerLike
   reconnectBaseMs: number
   reconnectMaxMs: number
+  /** Keep retrying after a refused login: the next attempt uses a fresh access token. */
+  retryAuth?: boolean
   /** UID cursor saved by a previous run: resume after it when UIDVALIDITY still matches. */
   resumeFrom?: EmailMailboxCursor
   /** Called with the cursor whenever it advances (persist it to resume after a restart). */
   onCursor?: (cursor: EmailMailboxCursor) => void | Promise<void>
 }
 
-/** True for IMAP authentication failures (imapflow sets `authenticationFailed`). */
+/** Attempts to process one message (its thread store may be down) before it is skipped. */
+const MAX_ATTEMPTS = 8
+const MAX_RETRY_DELAY_MS = 60_000
+
+/** Response codes (RFC 5530) of a login refused for now: the credentials may be fine. */
+const TEMPORARY_CODES = new Set(['UNAVAILABLE', 'LIMIT', 'INUSE', 'SERVERBUG', 'CONTACTADMIN'])
+
+/**
+ * True for IMAP authentication failures. imapflow sets `authenticationFailed` on any refused
+ * login, so a temporary refusal (too many connections, backend down) is told apart here.
+ */
 export function isAuthError(err: unknown): boolean {
   if (typeof err !== 'object' || err === null) return false
   const e = err as { authenticationFailed?: unknown; serverResponseCode?: unknown; responseText?: unknown; message?: unknown }
-  if (e.authenticationFailed === true) return true
   if (e.serverResponseCode === 'AUTHENTICATIONFAILED') return true
   const text = `${typeof e.responseText === 'string' ? e.responseText : ''} ${typeof e.message === 'string' ? e.message : ''}`
+  if (typeof e.serverResponseCode === 'string' && TEMPORARY_CODES.has(e.serverResponseCode.toUpperCase())) return false
+  if (/too many|temporar|try again|unavailable|rate limit/i.test(text)) return false
+  if (e.authenticationFailed === true) return true
   return /AUTHENTICATIONFAILED|invalid credentials|authentication failed/i.test(text)
 }
 
@@ -86,6 +100,8 @@ export class ImapIngress {
   private pendingUnseenScan = false
   private attempts = 0
   private timer?: ReturnType<typeof setTimeout>
+  /** Ends the wait before a message is retried. */
+  private wake?: () => void
   private chain: Promise<void> = Promise.resolve()
   private queued = false
   private savedCursor?: string
@@ -122,6 +138,7 @@ export class ImapIngress {
     this.stopped = true
     if (this.timer) clearTimeout(this.timer)
     this.timer = undefined
+    this.wake?.()
     const client = this.client
     this.client = undefined
     if (client) {
@@ -210,6 +227,7 @@ export class ImapIngress {
 
   private handleClose(): void {
     this.client = undefined
+    this.wake?.()
     if (this.stopped) return
     this.opts.onState('closed', 'transient', 'imap connection closed')
     this.scheduleReconnect()
@@ -228,7 +246,7 @@ export class ImapIngress {
       this.connect().catch((err: unknown) => {
         if (this.stopped) return
         const detail = err instanceof Error ? err.message : String(err)
-        if (isAuthError(err)) {
+        if (isAuthError(err) && !this.opts.retryAuth) {
           this.opts.onState('closed', 'sessionInvalid', detail)
           return
         }
@@ -282,6 +300,34 @@ export class ImapIngress {
     await this.saveCursor()
   }
 
+  /**
+   * Process one message, retrying with backoff: a failure is usually the thread store being
+   * down. `false` once the attempts run out (it stays unread for a human), `undefined` when
+   * the connection ended meanwhile.
+   */
+  private async deliver(client: ImapClientLike, source: Buffer, meta: ImapMessageMeta): Promise<boolean | undefined> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await this.opts.onMessage(source, meta)
+        return true
+      } catch (err) {
+        if (attempt === MAX_ATTEMPTS) {
+          this.opts.logger.error({ err, uid: meta.uid }, 'email processing failed; the message is skipped and left unread')
+          return false
+        }
+        this.opts.logger.warn({ err, uid: meta.uid, attempt }, 'email processing failed; retrying')
+      }
+      if (this.stopped || this.client !== client) return undefined
+      const delay = Math.min(this.opts.reconnectBaseMs * 2 ** (attempt - 1), MAX_RETRY_DELAY_MS)
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, delay)
+        this.wake = () => { clearTimeout(timer); resolve() }
+      })
+      this.wake = undefined
+      if (this.stopped || this.client !== client) return undefined
+    }
+  }
+
   private async processBatch(client: ImapClientLike, batch: number[]): Promise<void> {
     // Sizes first, so oversized mail is never downloaded.
     const sizes = new Map<number, number>()
@@ -312,24 +358,24 @@ export class ImapIngress {
       }
     }
     fetched.sort((a, b) => a.uid - b.uid)
+    const failed = new Set<number>()
     const byUid = new Map(fetched.map((m) => [m.uid, m]))
     for (const uid of batch) {
       if (this.stopped || this.client !== client) return
       const m = byUid.get(uid)
       if (m) {
         byUid.delete(uid)
-        try {
-          await this.opts.onMessage(m.source, { uid: m.uid, mailbox: this.opts.mailbox, internalDate: m.internalDate, uidValidity: this.uidValidity })
-        } catch (err) {
-          this.opts.logger.error({ err, uid: m.uid }, 'email processing failed')
-        }
+        const done = await this.deliver(client, m.source, { uid: m.uid, mailbox: this.opts.mailbox, internalDate: m.internalDate, uidValidity: this.uidValidity })
+        if (done === undefined) return // stopped or disconnected: the cursor stays before this message
+        if (!done) failed.add(uid)
       }
       this.lastUid = Math.max(this.lastUid, uid)
       // Saved per message: a stop() or drop before the batch ends must not replay what was delivered.
       await this.saveCursor()
     }
-    if (this.opts.markSeen && this.client === client) {
-      await client.messageFlagsAdd(batch, ['\\Seen'], { uid: true })
+    const seen = batch.filter((uid) => !failed.has(uid))
+    if (this.opts.markSeen && this.client === client && seen.length) {
+      await client.messageFlagsAdd(seen, ['\\Seen'], { uid: true })
     }
     await this.saveCursor()
   }

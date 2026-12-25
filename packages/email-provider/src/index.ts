@@ -13,6 +13,7 @@ export type {
   EmailProviderConfig,
   EmailRaw,
   ImapClientLike,
+  AccessToken,
   ImapConnectionOptions,
   ImapFetchedMessage,
   ImapMailboxLock,

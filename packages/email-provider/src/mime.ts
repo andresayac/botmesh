@@ -59,6 +59,13 @@ export interface ParsedEmail {
 }
 
 const MAX_DEPTH = 20
+/** MIME parts accepted in one message. An empty part costs the sender 4 bytes and us about 1 kB. */
+const MAX_PARTS = 1000
+/** Header lines accepted in one message, all its parts together. */
+const MAX_HEADER_LINES = 10_000
+
+/** What is left of the limits of one message; parsing throws when it runs out. */
+interface Budget { parts: number; headerLines: number }
 
 /* ---------------------------------------------------------------- headers */
 
@@ -184,7 +191,7 @@ function decodeTransfer(body: Buffer, encoding: string | undefined): Buffer {
   return body
 }
 
-function splitMultipart(body: Buffer, boundary: string): Buffer[] {
+function splitMultipart(body: Buffer, boundary: string, budget: Budget): Buffer[] {
   const s = body.toString('latin1')
   const delim = `--${boundary}`
   const parts: Buffer[] = []
@@ -205,6 +212,7 @@ function splitMultipart(body: Buffer, boundary: string): Buffer[] {
     if (s.startsWith('--', after)) { start = -1; break }
     const eol = s.indexOf('\n', after)
     if (eol === -1) { start = -1; break }
+    if (--budget.parts < 0) throw new Error(`email has more than ${MAX_PARTS} MIME parts`)
     start = eol + 1
     pos = start
   }
@@ -216,9 +224,12 @@ function firstHeader(headers: HeaderMap, name: string): string | undefined {
   return headers.get(name)?.[0]
 }
 
-/** Parse one MIME entity (recursively). */
-export function parsePart(buf: Buffer, depth = 0, defaultType = 'text/plain'): MimePart {
+/** Parse one MIME entity (recursively). Throws when it has too many parts or header lines. */
+export function parsePart(buf: Buffer, depth = 0, defaultType = 'text/plain', budget: Budget = { parts: MAX_PARTS, headerLines: MAX_HEADER_LINES }): MimePart {
   const { head, body } = splitHeaderBody(buf)
+  for (let i = head.indexOf(10); i !== -1; i = head.indexOf(10, i + 1)) {
+    if (--budget.headerLines < 0) throw new Error(`email has more than ${MAX_HEADER_LINES} header lines`)
+  }
   const headers = parseHeaders(head)
   const ct = parseHeaderParams(firstHeader(headers, 'content-type') ?? defaultType)
   const contentType = ct.value.includes('/') ? ct.value : defaultType
@@ -236,11 +247,16 @@ export function parsePart(buf: Buffer, depth = 0, defaultType = 'text/plain'): M
   const boundary = ct.params.boundary
   if (contentType.startsWith('multipart/') && boundary && depth < MAX_DEPTH) {
     const childDefault = contentType === 'multipart/digest' ? 'message/rfc822' : 'text/plain'
-    part.children = splitMultipart(body, boundary).map((b) => parsePart(b, depth + 1, childDefault))
+    part.children = splitMultipart(body, boundary, budget).map((b) => parsePart(b, depth + 1, childDefault, budget))
     return part
   }
   part.body = decodeTransfer(body, firstHeader(headers, 'content-transfer-encoding'))
   return part
+}
+
+/** Top headers of an attached message, without parsing the rest of it. */
+export function entityHeaders(entity: Buffer): HeaderMap {
+  return parseHeaders(splitHeaderBody(entity).head.subarray(0, 64 * 1024))
 }
 
 /** Decoded text of a leaf text part. */
@@ -318,8 +334,7 @@ function collect(part: MimePart, out: Collected): void {
     return
   }
   if (part.contentType === 'message/rfc822') {
-    const inner = parsePart(part.body)
-    const subject = decodeEncodedWords(firstHeader(inner.headers, 'subject') ?? '').trim()
+    const subject = decodeEncodedWords(firstHeader(entityHeaders(part.body), 'subject') ?? '').trim()
     out.attachments.push({
       filename: filenameOf(part) ?? `${(subject || 'message').replace(/[\\/:*?"<>|]+/g, '_')}.eml`,
       mimetype: 'message/rfc822',

@@ -34,6 +34,9 @@ const provider = new EmailProvider({
   authenticated. Hostile headers are contained: addresses with control
   characters are dropped, oversized Message-IDs ignored and `References`
   chains capped.
+- OAuth2 (Gmail, Microsoft 365): `accessToken: () => tokens.get()` instead of
+  `pass`. The function is called at every login, because tokens expire in about
+  an hour; a fixed string stops working then.
 - `secure` means implicit TLS (default except IMAP port 143, and only SMTP
   port 465); against a plain-text or STARTTLS port `start()`/`send()` reject
   with a `TLS handshake failed` message that says which option to set.
