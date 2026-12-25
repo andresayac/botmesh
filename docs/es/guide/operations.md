@@ -141,6 +141,9 @@ El mismo journal puede servir además como backend de durabilidad de un bot (`ev
 ### Campañas, plugins y despliegues
 
 `@botmesh/campaigns` descarta opt-outs, segmentos que no coinciden y destinatarios duplicados. El store reserva un hueco de envío por `(tenant, campaña, destinatario)` con TTL; `markSent` cuenta el envío y `markFailed` libera el hueco. `sendCampaign(bot, planner, …)` envía con `bot.broadcast()` y asienta cada delivery con el resultado real (aceptado, fallido, descartado por un hook o cancelado), emparejado por el chat de destino aunque el proveedor responda con un id canónico; si el propio broadcast rechaza, se liberan todos los huecos reservados.
+`eraseRecipient(tenant, recipient)` y `exportRecipient()` del store de campañas atienden las
+solicitudes de datos personales en todas las campañas, y `deleteCampaign()` elimina una terminada;
+un `deliveryId` codifica el id del destinatario: no lo escribas en los logs.
 
 `@botmesh/hub` valida manifiestos de plugins, compatibilidad con el runtime y permisos concedidos antes de habilitar un plugin. Los manifiestos se tratan como JSON no confiable (se comprueba el tipo de cada campo y se rechazan los permisos desconocidos) y el enable vuelve a comprobar los permisos de forma atómica, así que una reinstalación concurrente con más permisos nunca queda habilitada sin ellos. Las instalaciones y el enable/disable se persisten por tenant; por sí solo no ejecuta ni aísla código no confiable.
 

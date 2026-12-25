@@ -178,6 +178,7 @@ const bot = new Bot({ provider, durability: { backend: eventsDurability({ journa
 | `outbox.leaseMs` | `'60s'` | Préstamo de un envío en curso (20 ms como mínimo). |
 | `pollMs` | `'1s'` | Periodo del barrido en segundo plano (reintentos, préstamos vencidos). |
 | `retention` | `'7d'` | Cuánto se conservan los registros `done`/`sent` antes de purgarlos; `0` los conserva. |
+| `deadRetention` | `'30d'` | Cuánto se conservan los mensajes entrantes que fallaron del todo, para `replayInbound()`. Nunca menos que `retention`; `0` los conserva. |
 
 Las duraciones admiten un string (`'15s'`) o milisegundos, como todas las
 opciones de duración del bot.

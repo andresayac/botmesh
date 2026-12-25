@@ -351,7 +351,7 @@ bot.on('message-deleted', ({ ref, deletedBy, message }) => {
 - Informan de borrados Baileys, Evolution API, WPPConnect, Instagram y Discord. Los
   demás, Telegram incluido, no avisan a los bots.
 - Lo que el plugin de IA recuerda de la conversación va aparte: consulta
-  [Memoria](/es/guide/ia-memoria-rag).
+  [Memoria](/es/guide/ai-memoria-rag).
 
 ## Votos de encuestas
 

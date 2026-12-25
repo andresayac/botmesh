@@ -137,6 +137,9 @@ const result = await bot.deleteSubject(userId)
 result.userData // número de entradas borradas
 ```
 
+Las dos llamadas cubren mucho más que el perfil: mira
+[Datos personales y borrado](./privacidad).
+
 El borrado espera a las escrituras en curso de ese usuario, así que una
 escritura en cola no puede devolver los datos.
 

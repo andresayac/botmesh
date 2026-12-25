@@ -173,6 +173,7 @@ const bot = new Bot({ provider, durability: { backend: eventsDurability({ journa
 | `outbox.leaseMs` | `'60s'` | Lease of a send in flight (at least 20 ms). |
 | `pollMs` | `'1s'` | Period of the background sweeper (retries, expired leases). |
 | `retention` | `'7d'` | How long `done`/`sent` records are kept before they are purged; `0` keeps them. |
+| `deadRetention` | `'30d'` | How long incoming messages that failed for good are kept for `replayInbound()`. Never shorter than `retention`; `0` keeps them. |
 
 Durations take a string (`'15s'`) or milliseconds, like every duration option
 of the bot.

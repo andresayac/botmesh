@@ -41,7 +41,8 @@ Lo que queda en tus manos. El resto de la página explica cada punto.
   API de administración escuchan en una interfaz privada o detrás de
   autenticación.
 - **Atiende las solicitudes de borrado** con `bot.deleteSubject(userId)` (y
-  `bot.exportSubject(userId)` para las de acceso).
+  `bot.exportSubject(userId)` para las de acceso) y mira `result.failures`:
+  [Datos personales y borrado](./privacidad) dice qué se guarda y qué queda fuera del bot.
 
 ## Auditoría de seguridad (2026-10)
 

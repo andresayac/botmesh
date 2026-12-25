@@ -362,6 +362,12 @@ Métodos opcionales:
 - **Checkpoints condicionales** (`setCheckpointIf`/`clearCheckpointIf`):
   necesarios para un relevo seguro entre [réplicas](./replicas). Sin ellos, el
   bot avisa en el log cuando la coordinación está activa.
+- **Búsquedas por persona** (`getMessagesBySender`, `listConversations`): sin ellas,
+  [`deleteSubject()`](./privacidad) lee todos los mensajes de todos los chats.
+
+`listChats`, `listContacts` y `listCheckpoints` reciben `{ prefix }`. Devolver solo las claves
+que empiezan así es opcional, pero sin ello una base de datos compartida entre varios bots
+envía las filas de todos a cada uno.
 
 ## Docker
 
