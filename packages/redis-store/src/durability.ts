@@ -25,7 +25,7 @@ import { type DurableKv } from '@botmesh/core'
 import { KvDurability, type DurableKvEntry, type DurableKvIndex, type DurableTable } from '@botmesh/core/spi'
 import type { RedisLikeClient } from './RedisStore.js'
 import { DURABLE_WRITE_SCRIPT } from './durabilityScripts.js'
-import { asRedisLike, createOwnRedisClient, type AnyRedisClient, type RedisClusterConnectOptions } from './client.js'
+import { asRedisLike, closeOwnRedisClient, createOwnRedisClient, reconnectDelay, type AnyRedisClient, type RedisClusterConnectOptions } from './client.js'
 
 export interface RedisDurabilityOptions {
   /** An existing client or cluster client (e.g. the one given to `RedisStore`). The backend never closes it. */
@@ -59,6 +59,7 @@ function score(value: number | null): string {
 export class RedisDurableKv implements DurableKv {
   private readonly client: RedisLikeClient
   private readonly owned: boolean
+  private keepReconnecting = false
   readonly prefix: string
 
   constructor(opts: RedisDurabilityOptions = {}) {
@@ -70,6 +71,7 @@ export class RedisDurableKv implements DurableKv {
     this.client = asRedisLike((opts.client ?? createOwnRedisClient({
       url: opts.url,
       cluster: opts.cluster,
+      reconnectStrategy: (retries, cause) => (this.keepReconnecting ? reconnectDelay(retries) : cause),
       // node-redis re-throws an unheard 'error' event: a dropped node connection would crash the process.
       onError: (err: unknown) => {
         if (logger?.error) logger.error({ err }, 'RedisDurability client error')
@@ -83,11 +85,15 @@ export class RedisDurableKv implements DurableKv {
   private indexKey(tbl: DurableTable, index: keyof DurableKvIndex): string { return `${this.base(tbl)}:${index}` }
 
   async start(): Promise<void> {
-    if (this.owned && this.client.isOpen !== true) await this.client.connect()
+    if (!this.owned || this.client.isOpen === true) return
+    this.keepReconnecting = false // the first attempt fails fast; retry with backoff only once connected
+    await this.client.connect()
+    this.keepReconnecting = true
   }
 
   async stop(): Promise<void> {
-    if (this.owned && this.client.isOpen === true) await this.client.quit()
+    this.keepReconnecting = false
+    if (this.owned && this.client.isOpen === true) await closeOwnRedisClient(this.client)
   }
 
   async get(tbl: DurableTable, id: string): Promise<DurableKvEntry | undefined> {

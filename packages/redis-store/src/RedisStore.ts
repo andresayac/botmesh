@@ -55,7 +55,7 @@ import {
 import { LAYOUT_MARKER, storeKeys, type IndexedKind, type RedisKeyLayout, type StoreKeys } from './layout.js'
 import { assertOneSlot } from './slot.js'
 import {
-  createOwnRedisClient, guardNotStarted, isRedisClusterClient, resolveLayout, withClusterRetry,
+  closeOwnRedisClient, createOwnRedisClient, guardNotStarted, isRedisClusterClient, reconnectDelay, resolveLayout, withClusterRetry,
   type NativeRedisClusterClient, type RedisClusterConnectOptions,
 } from './client.js'
 import { RedisCoordinator, type RedisCoordinatorOptions } from './RedisCoordinator.js'
@@ -226,10 +226,7 @@ export interface RedisStoreOptions {
 }
 
 /** node-redis' default reconnect backoff: 0, 50, 100 … capped at 500 ms. */
-const reconnectDelay = (retries: number): number => Math.min(retries * 50, 500)
 
-/** How long stop() waits for the reply to QUIT before dropping the connection. */
-const QUIT_TIMEOUT_MS = 2_000
 
 function toStr(value: string | Buffer | null | undefined): string {
   if (value == null) return ''
@@ -1067,34 +1064,9 @@ export class RedisStore implements IStore {
     this.keepReconnecting = false // an in-flight reconnect loop gives up instead of retrying forever
     if (this.client.isOpen !== true) return
     try {
-      await this.closeOwnClient()
+      await closeOwnRedisClient(this.client)
     } catch (err) {
       this.logger?.error?.({ err }, 'RedisStore failed to close client')
-    }
-  }
-
-  /** Graceful QUIT (pending replies still arrive), bounded so stop() can never hang. */
-  private async closeOwnClient(): Promise<void> {
-    const { client } = this
-    if (client.isReady === false && client.disconnect) {
-      await client.disconnect()
-      return
-    }
-    const quit = client.quit()
-    quit.catch(() => {}) // still awaited below; this only covers the timeout path
-    let timer: NodeJS.Timeout | undefined
-    const timedOut = new Promise<true>((resolve) => {
-      timer = setTimeout(() => resolve(true), QUIT_TIMEOUT_MS)
-    })
-    try {
-      if ((await Promise.race([quit.then(() => false as const), timedOut])) && client.disconnect) {
-        // The socket closed cleanly after QUIT was written (e.g. the server
-        // restarted): node-redis then never settles QUIT. disconnect() flushes
-        // the queue (rejecting it) and only then complains the client is closed.
-        await client.disconnect().catch(() => {})
-      }
-    } finally {
-      clearTimeout(timer)
     }
   }
 }
