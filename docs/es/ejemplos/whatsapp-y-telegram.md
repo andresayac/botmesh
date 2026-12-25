@@ -16,7 +16,7 @@ providers, dos instancias de `Bot` en un proceso y una base de datos SQLite.
 
 ## Requisitos
 
-- Node.js 22.12 o superior y una carpeta vacía con `"type": "module"` en su
+- Node.js 22.19 o superior y una carpeta vacía con `"type": "module"` en su
   `package.json` ([Inicio rápido](/es/guide/inicio#_1-instalar)).
 - Un token de bot de Telegram de [@BotFather](https://t.me/BotFather) y un
   teléfono con WhatsApp para el número del bot.

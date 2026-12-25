@@ -15,7 +15,7 @@ unplug it.
 
 ## Prerequisites
 
-Node.js 22.12 or newer and an ESM project (`"type": "module"`), as in
+Node.js 22.19 or newer and an ESM project (`"type": "module"`), as in
 [Getting started](/guide/getting-started#requirements).
 
 ```bash

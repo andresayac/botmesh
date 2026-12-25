@@ -13,7 +13,7 @@ ticket, and handles abandoned or cancelled sessions with its own messages.
 
 ## Prerequisites
 
-Node.js 22.12 or newer and a folder with `"type": "module"` (see
+Node.js 22.19 or newer and a folder with `"type": "module"` (see
 [Getting started](/guide/getting-started#requirements)). Then install:
 
 ```bash

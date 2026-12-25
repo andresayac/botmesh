@@ -12,7 +12,7 @@ Un bot de soporte que responde a partir de un FAQ en Markdown que escribes tú, 
 
 ## Requisitos
 
-- Node.js 22.12 o superior.
+- Node.js 22.19 o superior.
 - Una API key de Anthropic en la variable de entorno `ANTHROPIC_API_KEY` (u
   otro proveedor de modelos, ver [más abajo](#otros-proveedores-de-modelos)).
 

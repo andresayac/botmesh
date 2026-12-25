@@ -14,7 +14,7 @@ Un asistente de barbería que reserva, lista y cancela citas llamando a tus func
 
 ## Requisitos
 
-- Node.js 22.12 o superior.
+- Node.js 22.19 o superior.
 - Una API key de Anthropic en la variable de entorno `ANTHROPIC_API_KEY` (u
   otro modelo con tool calling, ver [más abajo](#otros-proveedores-de-modelos)).
 

@@ -18,7 +18,7 @@ JSON sin datos personales, apagado ordenado y una imagen de Docker.
 
 ## Requisitos previos
 
-Node.js 22.12 o superior, como en [Inicio rápido](/es/guide/inicio#requisitos). Docker es opcional.
+Node.js 22.19 o superior, como en [Inicio rápido](/es/guide/inicio#requisitos). Docker es opcional.
 
 ```bash
 npm install @botmesh/core @botmesh/baileys @botmesh/sqlite-store better-sqlite3 pino
@@ -136,7 +136,7 @@ if (isMainModule(import.meta)) {
   "name": "support-bot",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.12" },
+  "engines": { "node": ">=22.19" },
   "scripts": {
     "start": "node --env-file-if-exists=.env src/bot.js",
     "dev": "botmesh dev src/bot.js"

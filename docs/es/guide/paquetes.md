@@ -60,9 +60,8 @@ encajan entre sí (ver [Inicio rápido](./inicio)).
 
 ## Requisitos
 
-- **Node.js 22 o posterior.** Todos los paquetes declaran
-  `"engines": { "node": ">=22" }`. El [inicio rápido](./inicio#requisitos)
-  recomienda 22.12 o posterior.
+- **Node.js 22.19 o posterior.** Todos los paquetes declaran
+  `"engines": { "node": ">=22.19.0" }`.
 - **Solo ESM.** Ningún paquete trae CommonJS: usa `import` (nunca `require()`),
   pon `"type": "module"` en tu `package.json` (o usa archivos `.mjs`) y, con
   TypeScript, `"module": "nodenext"`.

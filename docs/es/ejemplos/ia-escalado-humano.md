@@ -13,7 +13,7 @@ Un asistente de un proveedor de internet que resuelve lo que puede y, cuando no 
 
 ## Requisitos
 
-- Node.js 22.12 o superior.
+- Node.js 22.19 o superior.
 - Una API key de Anthropic en la variable de entorno `ANTHROPIC_API_KEY` (u
   otro modelo con tool calling, ver [más abajo](#otros-proveedores-de-modelos)).
 - `AGENTS_CHAT_ID`, el chat donde tus agentes reciben los resúmenes (por

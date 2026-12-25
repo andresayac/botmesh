@@ -20,7 +20,7 @@ pnpm add @botmesh/core @botmesh/ai @botmesh/baileys @anthropic-ai/sdk
 `@botmesh/baileys` is the channel used in the Quickstart (swap it for yours,
 e.g. `@botmesh/meta` or `@botmesh/telegram`); the last package is the SDK of
 your AI provider (see [Providers](#providers)).
-Requires **Node >= 22**.
+Requires **Node >= 22.19**.
 
 > **Beta.** botmesh is in beta: a plain install gets the beta, and `@beta` always resolves to the newest one (`latest` is moved by hand after each publish).
 

@@ -13,7 +13,7 @@ Un asistente de cocina en Telegram cuyas respuestas aparecen mientras el modelo 
 
 ## Requisitos
 
-- Node.js 22.12 o superior.
+- Node.js 22.19 o superior.
 - Un token de bot de Telegram de [@BotFather](https://t.me/BotFather) en
   `TELEGRAM_TOKEN`.
 - Una API key de Anthropic en `ANTHROPIC_API_KEY` (u otro proveedor de

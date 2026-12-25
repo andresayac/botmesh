@@ -9,7 +9,7 @@ transcripción, así que lo que lees es lo que obtienes.
 ## Ejecutar cualquier ejemplo
 
 1. Prepara un proyecto una vez, como en
-   [Inicio rápido](/es/guide/inicio#requisitos) (Node.js 22.12+,
+   [Inicio rápido](/es/guide/inicio#requisitos) (Node.js 22.19+,
    `"type": "module"`, `npm install @botmesh/core @botmesh/baileys`).
 2. Guarda el código del ejemplo como `bot.js`.
 3. Chatea con él en la terminal, sin teléfono:

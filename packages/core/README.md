@@ -16,7 +16,7 @@ npm install @botmesh/core @botmesh/baileys
 
 > **Beta.** botmesh is in beta: a plain install gets the beta, and `@beta` always resolves to the newest one (`latest` is moved by hand after each publish).
 
-Requires **Node >= 22** and ESM (`"type": "module"`). The core has no transport dependency: the transport package you pick brings its own.
+Requires **Node >= 22.19** and ESM (`"type": "module"`). The core has no transport dependency: the transport package you pick brings its own.
 
 ## Quickstart (30 seconds)
 

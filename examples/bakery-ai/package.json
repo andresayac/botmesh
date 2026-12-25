@@ -8,7 +8,7 @@
     "./bot": { "types": "./lib/bot.d.ts", "default": "./lib/bot.js" },
     "./shop": { "types": "./lib/shop.d.ts", "default": "./lib/shop.js" }
   },
-  "engines": { "node": ">=22" },
+  "engines": { "node": ">=22.19.0" },
   "license": "MIT",
   "scripts": {
     "build": "tsc",

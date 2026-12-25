@@ -6,7 +6,7 @@
   "description": "TikTok transport for @botmesh/core — TikTok API for Business: Business Messaging DMs and comment replies on owned videos via signed webhooks.",
   "main": "lib/index.js", "types": "lib/index.d.ts",
   "exports": { ".": { "types": "./lib/index.d.ts", "default": "./lib/index.js" } },
-  "engines": { "node": ">=22" },
+  "engines": { "node": ">=22.19.0" },
   "keywords": ["botmesh", "tiktok", "provider", "transport", "comments", "business-messaging"],
   "author": "Andres Aya", "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/andresayac/botmesh.git", "directory": "packages/tiktok-provider" },

@@ -15,7 +15,7 @@
 > type triggers) > catch-all > after hooks + 'message' event; first consumer
 > wins. Constructing a Bot REQUIRES a provider:
 > new Bot({ provider: new BaileysProvider({ session }) }).
-> ESM-only, Node >= 22 (scaffolded projects require Node >= 22.12). Start a project
+> ESM-only, Node >= 22.19. Start a project
 > with `npm create botmesh` or `pnpm add @botmesh/core @botmesh/baileys`.
 > Release line: @botmesh/core 2.x, the other public packages 1.x (currently the beta:
 > core 2.0.0-beta, the rest 1.0.0-beta). botmesh is in beta: a plain install gets the

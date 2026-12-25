@@ -14,7 +14,7 @@ Un asistente de tienda que responde con un LLM, no se sale del tema, rechaza lo 
 
 ## Requisitos
 
-- Node.js 22.12 o superior.
+- Node.js 22.19 o superior.
 - Una API key de Anthropic en la variable de entorno `ANTHROPIC_API_KEY` (u
   otro proveedor de modelos, ver [más abajo](#otros-proveedores-de-modelos)).
   Nunca escribas la key en el código.

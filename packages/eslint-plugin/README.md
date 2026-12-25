@@ -10,7 +10,7 @@ They complement the runtime `bot.lint()` / `lintFlows()` of [`@botmesh/core`](ht
 pnpm add -D eslint eslint-plugin-botmesh
 ```
 
-ESLint 9 or later (flat config), Node.js 22 or later, ESM only. No runtime dependencies; `eslint` is a peer dependency.
+ESLint 9 or later (flat config), Node.js 22.19 or later, ESM only. No runtime dependencies; `eslint` is a peer dependency.
 
 > **Beta.** botmesh is in beta: a plain install gets the beta, and `@beta` always resolves to the newest one (`latest` is moved by hand after each publish).
 

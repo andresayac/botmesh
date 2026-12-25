@@ -17,7 +17,7 @@ Webhook ingress for the [`@botmesh/core`](https://github.com/andresayac/botmesh/
 pnpm add @botmesh/server
 ```
 
-Node.js 22 or later, ESM only. It has no dependencies: bring the framework you already use, or none (`node:http` works).
+Node.js 22.19 or later, ESM only. It has no dependencies: bring the framework you already use, or none (`node:http` works).
 
 > **Beta.** botmesh is in beta: a plain install gets the beta, and `@beta` always resolves to the newest one (`latest` is moved by hand after each publish).
 

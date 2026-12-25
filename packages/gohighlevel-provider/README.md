@@ -104,7 +104,7 @@ Inbound: messages (the first attachment as `ctx.media`; every URL stays in `ctx.
 ## Notes
 
 - Timestamps are epoch **milliseconds**.
-- ESM only, Node.js 22 or later.
+- ESM only, Node.js 22.19 or later.
 
 ## Links
 

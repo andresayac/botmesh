@@ -14,7 +14,7 @@ A shop assistant that answers questions with an LLM, stays on topic, declines ev
 
 ## Prerequisites
 
-- Node.js 22.12 or newer.
+- Node.js 22.19 or newer.
 - An Anthropic API key in the `ANTHROPIC_API_KEY` environment variable (or
   another model provider, see [below](#other-model-providers)). Never write
   the key in the code.

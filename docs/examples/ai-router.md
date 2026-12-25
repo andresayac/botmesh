@@ -13,7 +13,7 @@ A phone-company bot where the model only classifies free text: payments and orde
 
 ## Prerequisites
 
-- Node.js 22.12 or newer.
+- Node.js 22.19 or newer.
 - An Anthropic API key in the `ANTHROPIC_API_KEY` environment variable (or
   another model provider, see [below](#other-model-providers)).
 

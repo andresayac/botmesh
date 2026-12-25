@@ -13,7 +13,7 @@ A cooking assistant on Telegram whose answers appear while the model writes them
 
 ## Prerequisites
 
-- Node.js 22.12 or newer.
+- Node.js 22.19 or newer.
 - A Telegram bot token from [@BotFather](https://t.me/BotFather) in
   `TELEGRAM_TOKEN`.
 - An Anthropic API key in `ANTHROPIC_API_KEY` (or another model provider, see

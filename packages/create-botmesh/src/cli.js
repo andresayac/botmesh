@@ -127,13 +127,13 @@ async function completeInteractively(args) {
   }
 }
 
-/** Oldest Node.js the generated project runs on (its scripts use `--env-file-if-exists`). */
-const MIN_NODE = [22, 12]
+/** Oldest Node.js the generated project runs on: `undici`, used by every channel, does not load on older ones. */
+const MIN_NODE = [22, 19]
 
 /**
  * A warning when `version` is older than the generated project needs, else undefined
- * (exported for tests). Older versions fail later with Node's own
- * `bad option: --env-file-if-exists`.
+ * (exported for tests). Older versions fail when the
+ * channel is imported (`Cannot read properties of undefined (reading 'bind')`).
  * @param {string} version e.g. `process.versions.node`
  * @returns {string | undefined}
  */
@@ -141,7 +141,7 @@ export function nodeVersionWarning(version) {
   const [major = 0, minor = 0] = String(version).split('.').map(Number)
   if (major > MIN_NODE[0] || (major === MIN_NODE[0] && minor >= MIN_NODE[1])) return undefined
   return 'Warning: Node.js ' + version + ' is too old for the generated project, which needs Node >= ' + MIN_NODE.join('.') +
-    ' (`npm start` and `npm run dev` use --env-file-if-exists). Upgrade Node before running it.'
+    ' (the channel packages do not load on older versions). Upgrade Node before running it.'
 }
 
 /**

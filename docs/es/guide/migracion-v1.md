@@ -33,7 +33,7 @@ qué cambia; la guía paso a paso con ejemplos de antes y después es
   catch-all para lo que nadie manejó es `bot.onMessage()`.
 - **En grupos, las conversaciones son por participante** por defecto
   (`conversationScope: 'chat'` recupera una por chat).
-- **Solo ESM, Node.js 22 o posterior** (ver [Paquetes y versiones](./paquetes)).
+- **Solo ESM, Node.js 22.19 o posterior** (ver [Paquetes y versiones](./paquetes)).
 - **Los flujos `.persistent()` solo sobreviven a un reinicio con un store
   persistente** ([Store persistente](./store)).
 

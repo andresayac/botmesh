@@ -10,7 +10,7 @@ Shared **Meta Graph API** helpers for the Meta transports of [`@botmesh/core`](h
 pnpm add @botmesh/graph-core
 ```
 
-Node.js 22 or later, ESM only. It depends only on `@botmesh/core` and Node's built-in `crypto`.
+Node.js 22.19 or later, ESM only. It depends only on `@botmesh/core` and Node's built-in `crypto`.
 
 > **Beta.** botmesh is in beta: a plain install gets the beta, and `@beta` always resolves to the newest one (`latest` is moved by hand after each publish).
 

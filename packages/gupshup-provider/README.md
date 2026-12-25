@@ -116,7 +116,7 @@ Inbound: text, media (`ctx.media`, expiring URL `urlExpiry`), location, contact,
 ## Notes
 
 - Timestamps are epoch **milliseconds**.
-- ESM only, Node.js 22 or later.
+- ESM only, Node.js 22.19 or later.
 
 ## Links
 

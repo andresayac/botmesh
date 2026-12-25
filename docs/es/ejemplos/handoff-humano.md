@@ -16,7 +16,7 @@ comandos y recupera el chat cuando lo cierran o dejan de contestar.
 
 ## Requisitos
 
-- Node.js 22.12 o superior y una carpeta vacía con `"type": "module"` en su
+- Node.js 22.19 o superior y una carpeta vacía con `"type": "module"` en su
   `package.json` ([Inicio rápido](/es/guide/inicio#_1-instalar)).
 
 ```bash

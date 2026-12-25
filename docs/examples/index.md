@@ -8,7 +8,7 @@ example's code and checks its transcript, so what you read is what you get.
 ## Run any example
 
 1. Set up a project once, as in
-   [Getting started](/guide/getting-started#requirements) (Node.js 22.12+,
+   [Getting started](/guide/getting-started#requirements) (Node.js 22.19+,
    `"type": "module"`, `npm install @botmesh/core @botmesh/baileys`).
 2. Save the example's code as `bot.js`.
 3. Chat with it in the terminal, no phone needed:

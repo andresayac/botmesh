@@ -15,7 +15,7 @@ vuelve atrás y empieza de nuevo.
 
 ## Requisitos previos
 
-Node.js 22.12 o superior y una carpeta con `"type": "module"` (ver
+Node.js 22.19 o superior y una carpeta con `"type": "module"` (ver
 [Inicio rápido](/es/guide/inicio#requisitos)). Después instala:
 
 ```bash
