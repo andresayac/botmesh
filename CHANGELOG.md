@@ -4,6 +4,19 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/). Versionado po
 
 ## [Unreleased]
 
+### Correcciones urgentes de la auditoría (2026-12)
+- `@botmesh/gohighlevel`: clave de firma nueva de HighLevel (en vigor desde el 21-12-2026; con la anterior todos los webhooks recibían 401), `publicKey` admite varias claves y el primer rechazo por firma se registra como error.
+- `@botmesh/core`: un comando desconocido cuya respuesta no se puede enviar ya no tumba el proceso; los validadores de email, número y selección múltiple ya no bloquean el bot con respuestas muy largas.
+- `@botmesh/chatwoot`, plantilla `meta` de `create-botmesh` y ejemplos de las guías: `GET //` o `POST //` responden 400 en lugar de terminar el proceso.
+- `@botmesh/baileys`: un cierre con código 500 reconecta con espera y conserva la sesión (antes la borraba). El lockfile pasa a `libsignal` 6.0.1; la 6.0.0 imprimía claves de sesión en la consola.
+- `@botmesh/meta`: cada provider atiende solo los mensajes y estados de su `phoneNumberId`.
+- `@botmesh/email`: un bot de solo email ya no se apaga al cortarse IMAP.
+- `@botmesh/flow-schema`: las URLs deben empezar por `http://` o `https://`; formas como `http:/../archivo` se leían como rutas locales en Windows.
+- `@botmesh/ai`: modelos por defecto vigentes en los presets `deepseek`, `qwen`, `kimi`, `groq` y `together`, con el razonamiento desactivado o al mínimo; opción nueva `extraBody`; `reasoning_content` se conserva en el bucle de herramientas. Las guías usan `gpt-5.4-mini` en lugar de modelos retirados.
+- `@botmesh/voice`: aviso al arrancar si se usa un modelo de voz de OpenAI con fecha de apagado (TTS el 06-01-2027, transcripción el 26-02-2027).
+- `@botmesh/wppconnect`: servidor recomendado `server-cli:1.3.103` (también en el sandbox, fijado por digest) y aviso de las versiones comprometidas de noviembre de 2026.
+- Node.js mínimo 22.19 en todos los paquetes, los proyectos generados y las guías.
+
 ### Docs: reorganización de las guías (2026-10-27)
 - La barra lateral de las guías (EN/ES, mismas posiciones) pasa a nueve secciones: Primeros pasos, Crear bots, Canales, IA, Datos y estado, Producción, Tests y herramientas, Referencia y Actualizar. Las páginas de paquetes privados (TikTok, control plane, sandbox) van en un subgrupo "Experimental" al final de su sección, con un aviso al principio.
 - La guía de canales se divide en una página por canal (Baileys, WhatsApp Cloud API, Evolution, WPPConnect, Twilio, Gupshup, HighLevel, Messenger, Instagram, Telegram, Discord, Email y TikTok); la página de canales queda como resumen (elegir canal, matriz de capacidades, contrato común) y conserva un encabezado por canal con el mismo ancla, así que los enlaces antiguos como `channels#botmesh-telegram` siguen funcionando.
