@@ -55,6 +55,9 @@ This registers:
 - A catch-all autoresponder that answers any **text** message no command,
   trigger or conversation consumed, keeping a per-chat history window
   (20 messages by default, `context.maxMessages`).
+- **Usage limits**, on by default: 30 messages per person every 10 minutes, 8000
+  characters per message, 40,000 of history, and an optional daily token budget
+  (`limits: { perUser, maxInputChars, maxHistoryChars, dailyTokens }`).
 - A `/reset` command that clears the chat's AI history and cancels its active
   conversation (`resetCommand: false` turns it off). If you also use
   `slashCommandsPlugin`, plug `aiPlugin` after it so this `/reset` wins.

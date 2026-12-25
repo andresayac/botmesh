@@ -22,6 +22,12 @@ export const AI_MESSAGES = deepFreeze({
   error: 'ai.error',
   /** Reply when the provider refuses (`stopReason === 'refusal'`) (unless `refusalMessage` is set). */
   refusal: 'ai.refusal',
+  /** `limits.perUser` reached (sent once until the user may write again). */
+  limitRate: 'ai.limit.rate',
+  /** Message longer than `limits.maxInputChars` (`{max}`). */
+  limitTooLong: 'ai.limit.tooLong',
+  /** `limits.dailyTokens` spent (sent once a day to each user). */
+  limitBudget: 'ai.limit.budget',
   /** Confirmation prompt of a `confirm: true` tool (`{tool}`: its title, `{args}`: a newline + one `• ` line per argument, or empty). */
   toolConfirm: 'ai.tools.confirm',
   /**
@@ -73,6 +79,11 @@ export const AI_LOCALES: Readonly<Record<'es' | 'en', LocaleMessages>> = deepFre
     ai: {
       error: '⚠️ Ahora no puedo responder, intenta luego.',
       refusal: 'No puedo ayudar con eso.',
+      limit: {
+        rate: 'Has enviado muchos mensajes seguidos. Espera unos minutos y vuelve a escribirme.',
+        tooLong: 'Tu mensaje es demasiado largo. Envíalo con menos de {max} caracteres.',
+        budget: 'Por hoy no puedo responder más preguntas. Vuelve a escribirme mañana.',
+      },
       tools: {
         confirm: 'Voy a: {tool}{args}\n¿Confirmas? (sí/no)',
         confirmButtons: 'Voy a: {tool}{args}\n¿Confirmas?',
@@ -103,6 +114,11 @@ export const AI_LOCALES: Readonly<Record<'es' | 'en', LocaleMessages>> = deepFre
     ai: {
       error: "⚠️ I can't answer right now, please try again later.",
       refusal: "I can't help with that.",
+      limit: {
+        rate: 'You have sent a lot of messages. Please wait a few minutes and write again.',
+        tooLong: 'Your message is too long. Please send it in under {max} characters.',
+        budget: "I can't answer any more questions today. Please write again tomorrow.",
+      },
       tools: {
         confirm: 'About to: {tool}{args}\nDo you confirm? (yes/no)',
         confirmButtons: 'About to: {tool}{args}\nDo you confirm?',

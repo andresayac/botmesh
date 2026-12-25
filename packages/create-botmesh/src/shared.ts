@@ -224,6 +224,8 @@ export function aiBotConfig(fields: string): string {
   return [
     '{',
     '    ' + fields + ',',
+    '    // In groups, answer only when mentioned: every AI answer is a paid call.',
+    "    groupMode: 'mentions',",
     '    // Built-in texts (commands, AI confirmations, Sí/No) in Spanish, like the persona.',
     '    // To serve more languages: list them here and translate PERSONA (see the i18n guide).',
     "    i18n: { defaultLocale: 'es', locales: ['es'] },",

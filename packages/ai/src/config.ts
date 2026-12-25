@@ -40,6 +40,19 @@ export function assertAIConfig(cfg: AIPluginConfig): void {
   timeoutMs('toolTimeoutMs', cfg.toolTimeoutMs)
   integer('maxTokens', cfg.maxTokens, 1)
   integer('context.maxMessages', cfg.context?.maxMessages, 0)
+  if (cfg.limits) {
+    const { perUser, maxInputChars, maxHistoryChars, dailyTokens } = cfg.limits
+    integer('limits.maxInputChars', maxInputChars, 1)
+    integer('limits.maxHistoryChars', maxHistoryChars, 0)
+    integer('limits.dailyTokens', dailyTokens, 1)
+    if (perUser) {
+      if (perUser.max === undefined) throw new RangeError('aiPlugin: limits.perUser needs a max')
+      integer('limits.perUser.max', perUser.max, 1)
+      let ms: number
+      try { ms = parseDuration(perUser.window) } catch { ms = NaN }
+      if (!Number.isFinite(ms) || ms <= 0) throw new RangeError(`aiPlugin: limits.perUser.window must be a positive duration ('10m', '1h' or ms), got ${show(perUser.window)}`)
+    }
+  }
   if (cfg.maxTokensField !== undefined && cfg.maxTokensField !== 'max_tokens' && cfg.maxTokensField !== 'max_completion_tokens') {
     throw new RangeError(`aiPlugin: maxTokensField must be 'max_tokens' or 'max_completion_tokens', got ${show(cfg.maxTokensField)}`)
   }

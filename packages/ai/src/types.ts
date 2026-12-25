@@ -125,6 +125,25 @@ export interface AIProvider {
   generate(input: GenerateInput): Promise<GenerateResult>
   stream(input: GenerateInput): AsyncIterable<string>
 }
+/**
+ * Limits of the autoresponder, so a stranger cannot run up the bill. Past one, the user gets a
+ * short localized notice (`ai.limit.*`) and the model is not called. Counters are kept in
+ * memory: each process has its own and a restart clears them.
+ */
+export interface AILimits {
+  /** Messages answered per sender in a sliding window. Default `{ max: 30, window: '10m' }`; `false` removes it. */
+  perUser?: { max: number; window: number | string } | false
+  /** Longest message answered, in characters. Default 8000. */
+  maxInputChars?: number
+  /** Characters of history sent with each call: the oldest messages are left out. Default 40000. */
+  maxHistoryChars?: number
+  /**
+   * Tokens (input + output) per UTC day. Every call of the plugin counts, but only the
+   * autoresponder stops when they run out. Default: no budget.
+   */
+  dailyTokens?: number
+}
+
 export interface AIConfig {
   provider?: AIProviderName
   model?: string
@@ -166,6 +185,8 @@ export interface AIConfig {
    */
   timeoutMs?: number
   context?: { maxMessages?: number }
+  /** Usage limits of the autoresponder (see {@link AILimits}). On by default; `false` removes them all. */
+  limits?: AILimits | false
   autoReply?: boolean
   resetCommand?: boolean
   errorMessage?: string

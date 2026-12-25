@@ -41,6 +41,7 @@ import { toRagConfig } from './rag.js'
 import { AIToolCancelledError, type AIToolEvent } from './tools/types.js'
 import { editsMessages, isConfirmButtonId, isLiveConfirmButton, suspendingConfirmer } from './tools/autoreplyConfirm.js'
 import { AI_MESSAGES, aiText } from './i18n.js'
+import { AutoreplyLimits, DEFAULT_LIMITS, type LimitReason } from './limits.js'
 import { formatMarkdown, formatMarkdownStream, type TextFormat } from './format.js'
 import type { BotTracing } from '@botmesh/core'
 
@@ -62,6 +63,8 @@ export type AIPluginConfig = AIConfig & {
 }
 
 const DEFAULT_CONFIRM_TIMEOUT = '2m'
+
+const LIMIT_TEXT = { rate: AI_MESSAGES.limitRate, tooLong: AI_MESSAGES.limitTooLong, budget: AI_MESSAGES.limitBudget } as const satisfies Record<LimitReason, string>
 
 interface InflightTurn {
   done: Promise<void>
@@ -88,8 +91,9 @@ export function aiPlugin(config: AIPluginConfig = {}): PluginSpec<AIPluginConfig
         // Not fatal (a call may pass its own `model`), but the autoresponder would fail on every message.
         ctx.logger.warn(`ai provider "${cfg.provider}" has no default model: set aiPlugin({ model: '...' }) or every call without its own model fails`)
       }
-      const provider: AIProvider = injected ?? lazy!
-      const ctxMgr = new ContextManager(bot.getStore(), { maxMessages: cfg.context?.maxMessages })
+      const limits = new AutoreplyLimits(cfg.limits)
+      const provider: AIProvider = limits.meter(injected ?? lazy!)
+      const ctxMgr = new ContextManager(bot.getStore(), { maxMessages: cfg.context?.maxMessages, maxChars: limits.maxHistoryChars })
       const rag = toRagConfig(cfg.rag)
       const client = new AIClient(provider, ctxMgr, {
         persona: cfg.persona,
@@ -153,6 +157,15 @@ export function aiPlugin(config: AIPluginConfig = {}): PluginSpec<AIPluginConfig
         bot.onMessage(async (mctx: MessageContext) => {
           // Blank text (only whitespace) is not a question: no model call, no empty history turn.
           if (mctx.type !== 'text' || !mctx.body?.trim()) return
+          const limited = limits.check(mctx.sender, mctx.body)
+          if (limited) {
+            ctx.logger.warn({ reason: limited.reason }, 'ai autoreply skipped: usage limit reached')
+            if (limited.notify) {
+              const max = (cfg.limits || undefined)?.maxInputChars ?? DEFAULT_LIMITS.maxInputChars
+              await mctx.reply(aiText(mctx, LIMIT_TEXT[limited.reason], { max }))
+            }
+            return
+          }
           const key = chatKeyOf(mctx)
           // Markdown from the model → this chat's own markup (or none): `ctx.textFormat` is the
           // provider's per-chat format (Twilio WhatsApp vs SMS), else `capabilities.textFormat`.
