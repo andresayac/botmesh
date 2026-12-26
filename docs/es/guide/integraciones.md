@@ -370,7 +370,7 @@ interacciones y los mensajes propios del bot nunca se moderan.
 | Acción | Cómo se ejecuta | Sin soporte |
 | --- | --- | --- |
 | `delete` | `provider.deleteMessage(ref)` | `'unsupported'`. Sin `provider` en la config usa `ctx.delete()` y reporta `'attempted'` |
-| `kick` | `provider.groups.removeParticipants(chatId, [userId])` | `'unsupported'` y se degrada a `mute` (`kickFallback: 'none'` lo evita) |
+| `kick` | `provider.groups.removeParticipants(chatId, [userId])` | `'unsupported'`, o `'failed'` si el bot no es administrador del grupo; en ambos casos se degrada a `mute` (`kickFallback: 'none'` lo evita) |
 | `mute` | Estado interno: los mensajes del usuario se ignoran durante `muteMs` (por defecto 10 min) | Siempre disponible |
 | `warn` | `bot.send` al grupo, citando el mensaje y mencionando al usuario | `'failed'` si el envío falla |
 
@@ -420,9 +420,10 @@ restrictivo.
 
 - El estado (ventanas de spam, advertencias, silencios) vive en memoria y
   se pierde al reiniciar.
-- Ningún provider del monorepo expone todavía
-  `groups.removeParticipants` / `getAdmins`, así que `kick` se degrada a
-  `mute` y la detección de admins depende de `admins` / `isAdmin`.
+- Solo `@botmesh/baileys` expone `groups.removeParticipants` /
+  `getAdmins`, y el bot debe ser administrador del grupo. En los demás
+  canales `kick` se degrada a `mute` y la detección de admins depende de
+  `admins` / `isAdmin`.
 - `GroupAdminApi` y `ModerationProvider.groups` son `@experimental`
   (fuera de semver) hasta que `@botmesh/core` defina una capacidad de
   grupos para los providers; su forma puede cambiar en una versión minor.

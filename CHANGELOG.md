@@ -17,6 +17,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/). Versionado po
 - `ctx.edit()` edita los textos del bot, y `SendOptions.mentions` ya menciona a personas.
 - El texto numerado conserva los enlaces de los botones y los títulos y descripciones de las listas, y una tarjeta envía su imagen.
 
+### Administración de grupos en Baileys (2026-12)
+- `@botmesh/baileys`: `provider.groups` para miembros, administradores, ajustes, enlaces de invitación y solicitudes de ingreso, con los mismos ids que `ctx.sender`. Lo que WhatsApp rechaza llega como `GroupRequestError` o con `ok: false` por persona. Falta probarlo en grupos reales.
+- `@botmesh/core`: el evento `'group'` admite `action: 'join-request'`.
+- `@botmesh/moderation`: con Baileys, `kick` ya expulsa si el bot es administrador, y los administradores del grupo dejan de ser moderados. Una expulsión fallida silencia a la persona, como antes una no soportada.
+
 ### Tercera fase de la auditoría: mensajes que no se pierden, parada ordenada y datos personales (2026-12)
 - `@botmesh/core` y los canales: un mensaje que el bot no puede aceptar (parado, parándose, o con el store o el journal caídos) ya no se pierde. Los webhooks responden 503, Telegram en polling conserva su offset e IMAP su cursor, y la plataforma lo entrega de nuevo. En rutas propias hay que usar `await provider.ingest(...)`. `metrics().dropped` añade `stopped` y `failed`.
 - `@botmesh/baileys`: se procesan al reconectar los mensajes recibidos durante una desconexión de menos de 24 horas (`offlineMessages`); `bot.on('status')` informa de entregas, lecturas y envíos rechazados (`receipts`).

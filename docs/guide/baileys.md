@@ -31,6 +31,10 @@ const provider = new BaileysProvider({ session: 'my-bot' })
   Try them on real phones first: WhatsApp has broken them before.
 - `ctx.edit()` corrects a text the bot sent (about 15 minutes), and
   `bot.send(chat, content, { mentions: [userId] })` mentions people; write `@number` in the text too.
+- `provider.groups` manages groups: members, admins, settings, invite links and join
+  requests ([details](https://github.com/andresayac/botmesh/tree/main/packages/baileys-provider#groups)).
+  The bot must be a group admin for most changes. A request to enter arrives as
+  `bot.on('group')` with `action: 'join-request'`.
 - Anti-ban send rate limiting is on by default (`rateLimit`).
 - Reactions and [deletes](/guide/messages#deleted-messages) arrive as events, never as messages, so a
   catch-all handler or an open `ask` does not take them as text. A **text
@@ -53,5 +57,5 @@ const provider = new BaileysProvider({ session: 'my-bot' })
 
 - [Channels](/guide/channels): choosing a channel, the capability matrix and the cross-channel contract.
 - [Rate limiting (anti-ban)](/guide/rate-limiting): the send pacing that is on by default.
-- [Sub-APIs](/guide/sub-apis): groups, profile and privacy through the native socket.
+- [Sub-APIs](/guide/sub-apis): groups, and profile and privacy through the native socket.
 - [Package README](https://github.com/andresayac/botmesh/tree/main/packages/baileys-provider)

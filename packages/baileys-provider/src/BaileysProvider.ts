@@ -63,7 +63,8 @@ import {
   PollTracker, POLL_CACHE_MAX, decryptVote, fromStoredPoll, pollCreationOf, pollUpdateOf, recordVote, tally, toStoredPoll,
   type TrackedPoll,
 } from './polls.js'
-import type { BaileysAuthState, BaileysNativeMessage, BaileysSocket, PollStore } from './types.js'
+import { createGroups } from './groups.js'
+import type { BaileysAuthState, BaileysGroups, BaileysNativeMessage, BaileysSocket, PollStore } from './types.js'
 import { contextInfoOf, editedMessageOf, editProtocolKey, encryptedEditTarget, isStatusPost, isSystemMessage, openedEdit, toInbound, toInteraction } from './toInbound.js'
 import { parseBaileysMediaRef, serializeBaileysMediaRef } from './mediaRef.js'
 import { isRevoke, statusOfReceipt, statusOfUpdate } from './receipts.js'
@@ -299,6 +300,19 @@ const OFFLINE_MAX_AGE_MS = 24 * 60 * 60_000
 export class BaileysProvider implements IProvider<BaileysNativeMessage> {
   readonly id = 'baileys'
   readonly capabilities: ProviderCapabilities
+  /**
+   * Group administration: members, admins, settings, invite links and join requests.
+   * WhatsApp-only, so it is not part of `IProvider`; `@botmesh/moderation` uses it to kick.
+   */
+  readonly groups: BaileysGroups = createGroups({
+    socket: () => {
+      if (!this.sock) throw new ProviderError('Provider not connected')
+      return this.sock
+    },
+    acquire: (chatId) => this.rateLimiter.acquire(chatId),
+    canonicalId: (jid, alt) => this.canonicalId(jid, alt),
+    forms: (...jids) => this.jidCandidates(...jids),
+  })
 
   private readonly config: BaileysProviderConfig
   private readonly offlineMaxAgeMs: number
@@ -723,6 +737,7 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
     if (e['message-receipt.update']) await step('message-receipt.update', () => this.onGroupReceipts(e['message-receipt.update']!))
     if (e['call']) await step('call', () => this.onCalls(e['call']!))
     if (e['group-participants.update']) await step('group-participants.update', () => this.onGroupParticipants(e['group-participants.update']!))
+    if (e['group.join-request']) await step('group.join-request', () => this.onJoinRequest(e['group.join-request']!))
     if (e['presence.update']) await step('presence.update', () => this.onPresence(e['presence.update']!))
   }
 
@@ -1080,6 +1095,7 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
       if (id) participants.push(id)
     }
     const actor = e.author || e.authorPn ? await this.canonicalId(e.author, e.authorPn) : ''
+    if (e.action === 'promote' || e.action === 'demote') this.groupAdmins.delete(e.id)
     this.fan({
       kind: 'group',
       event: {
@@ -1089,6 +1105,15 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
         actor: actor || undefined,
       },
     })
+  }
+
+  /** Someone asks to enter a group that approves its members. A withdrawn or answered request is not reported. */
+  private async onJoinRequest(e: BaileysEventMap['group.join-request']): Promise<void> {
+    if (e.action !== 'created') return
+    const requester = await this.canonicalId(e.participant, e.participantPn)
+    if (!requester) return
+    const actor = e.author || e.authorPn ? await this.canonicalId(e.author, e.authorPn) : ''
+    this.fan({ kind: 'group', event: { chatId: await this.canonicalId(e.id), action: 'join-request', participants: [requester], actor: actor || undefined } })
   }
 
   private async onPresence(p: BaileysEventMap['presence.update']): Promise<void> {

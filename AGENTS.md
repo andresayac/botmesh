@@ -186,6 +186,7 @@ Son los errores que más caro han salido. Respétalos aunque un cambio "parezca"
 - Los gateways REST de WhatsApp (Evolution, WPPConnect) comparten `@botmesh/wa-gateway-kit` (`WaIdentityStore`, cliente REST, media). Lo común entre ambos va ahí, no copiado en cada provider.
 - La firma de un webhook se calcula sobre los **bytes crudos** del body, nunca sobre JSON re-serializado.
 - Las descargas de media y las peticiones salientes a URLs externas pasan por `secureFetch` de `@botmesh/http` (anti-SSRF, validación de redirecciones, timeouts y límites de tamaño).
+- `provider.groups` de Baileys (`src/groups.ts`) recibe y devuelve ids canónicos; antes de expulsar, ascender o aprobar busca el JID con el que el grupo conoce a la persona. No está en `IProvider`: `@botmesh/moderation` lo detecta por su forma (`GroupAdminApi`). `GroupRequestError` vive en su propio módulo para que los `.d.ts` públicos no lleguen a los tipos de Baileys.
 - Los botones y listas nativos de Baileys son opt-in (`interactive: 'native'`, en `src/interactive.ts`); por defecto son texto numerado. WhatsApp Web rechaza mezclar botones de respuesta con enlaces, más de 10 respuestas o más de 3 enlaces: lo que no cabe se degrada, nunca se envía. La Cloud API los tiene siempre.
 
 ## Tests

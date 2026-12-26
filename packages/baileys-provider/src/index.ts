@@ -21,6 +21,10 @@ export { BaileysProvider } from './BaileysProvider.js'
 export type { BaileysProviderConfig, QrConfig } from './BaileysProvider.js'
 export type { BaileysNativeMessage, BaileysSocket, BaileysAuthState } from './types.js'
 export type { InteractiveMode, BaileysNativePayload, BaileysInteractive, BaileysButton, BaileysCarouselCard } from './types.js'
+export { GroupRequestError } from './groupErrors.js'
+export type {
+  BaileysGroups, BaileysGroupInfo, BaileysGroupMember, BaileysGroupSettings, GroupMemberResult, GroupJoinRequest,
+} from './types.js'
 export type { BrowserConfig, BrowserPreset } from './browser.js'
 export type { PollStore, StoredPoll, PollOption } from './types.js'
 export type { InboundMediaConfig, RemoteMediaConfig } from './MediaProcessor.js'

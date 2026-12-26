@@ -9,7 +9,7 @@
  * `@botmesh/baileys/internal` (`socketOf`, `authStateOf`, no semver).
  */
 
-import type { MediaSource } from '@botmesh/core'
+import type { ChatId, MediaSource, UserId } from '@botmesh/core'
 
 /**
  * A Baileys message (`WAMessage` of the installed Baileys release): the `raw` of an inbound
@@ -120,4 +120,92 @@ export interface BaileysInteractive {
 /** The payload of `ctx.sendNative('baileys', payload)`. */
 export interface BaileysNativePayload {
   interactive: BaileysInteractive
+}
+
+/** A member of a {@link BaileysGroupInfo}. `userId` is the same id their messages carry. */
+export interface BaileysGroupMember {
+  userId: UserId
+  /** `'owner'` is WhatsApp's superadmin, the group's creator. */
+  role: 'owner' | 'admin' | 'member'
+}
+
+/** What WhatsApp reports about a group. */
+export interface BaileysGroupInfo {
+  chatId: ChatId
+  subject: string
+  description?: string
+  createdBy?: UserId
+  /** Epoch milliseconds. */
+  createdAt?: number
+  size: number
+  /** May be empty for a group the bot is not in (`inviteInfo()`). */
+  members: BaileysGroupMember[]
+  onlyAdminsSend: boolean
+  onlyAdminsEdit: boolean
+  membersCanAdd: boolean
+  approveJoins: boolean
+}
+
+/** Settings of `provider.groups.setSettings()`; the ones left out do not change. */
+export interface BaileysGroupSettings {
+  onlyAdminsSend?: boolean
+  /** Only admins can change the name, description and picture. */
+  onlyAdminsEdit?: boolean
+  membersCanAdd?: boolean
+  /** New members wait for an admin's approval. */
+  approveJoins?: boolean
+  disappearing?: 'off' | '24h' | '7d' | '90d'
+}
+
+/** What happened to one person in a member operation. */
+export interface GroupMemberResult {
+  userId: UserId
+  ok: boolean
+  /**
+   * WhatsApp's code when it refused, if it gave one. `403` on an add: their privacy settings do
+   * not allow it, send them the invite link. `404`: not in the group, or no pending request.
+   */
+  code?: number
+}
+
+/** A person waiting to be let into a group. */
+export interface GroupJoinRequest {
+  userId: UserId
+  /** Epoch milliseconds. */
+  requestedAt?: number
+}
+
+/**
+ * Group administration (`provider.groups`). Most changes need the bot to be an admin. An
+ * operation WhatsApp refuses as a whole rejects with `GroupRequestError`; one it refuses for
+ * some people resolves, with `ok: false` for them. Changes go through the rate limiter.
+ */
+export interface BaileysGroups {
+  info(chatId: ChatId): Promise<BaileysGroupInfo>
+  /** Every group the bot is in. */
+  list(): Promise<BaileysGroupInfo[]>
+  /** Admins, the owner included. */
+  getAdmins(chatId: ChatId): Promise<UserId[]>
+  /** People whose privacy settings refuse the add are left out: compare `members`. */
+  create(subject: string, userIds: UserId[]): Promise<BaileysGroupInfo>
+  leave(chatId: ChatId): Promise<void>
+  setSubject(chatId: ChatId, subject: string): Promise<void>
+  /** An empty string removes the description. */
+  setDescription(chatId: ChatId, description: string): Promise<void>
+  /** One request per setting, in order: an error can leave the first ones applied. */
+  setSettings(chatId: ChatId, settings: BaileysGroupSettings): Promise<void>
+  addParticipants(chatId: ChatId, userIds: UserId[]): Promise<GroupMemberResult[]>
+  removeParticipants(chatId: ChatId, userIds: UserId[]): Promise<GroupMemberResult[]>
+  promote(chatId: ChatId, userIds: UserId[]): Promise<GroupMemberResult[]>
+  demote(chatId: ChatId, userIds: UserId[]): Promise<GroupMemberResult[]>
+  inviteLink(chatId: ChatId): Promise<string>
+  /** Cancel the current invite link and return the new one. */
+  revokeInviteLink(chatId: ChatId): Promise<string>
+  /** Look at a group before joining it. Takes a link or its code. */
+  inviteInfo(link: string): Promise<BaileysGroupInfo>
+  /** Join by link or code. If the group approves its members, the bot is not in until an admin accepts. */
+  join(link: string): Promise<ChatId | undefined>
+  joinRequests(chatId: ChatId): Promise<GroupJoinRequest[]>
+  approveJoin(chatId: ChatId, userIds: UserId[]): Promise<GroupMemberResult[]>
+  rejectJoin(chatId: ChatId, userIds: UserId[]): Promise<GroupMemberResult[]>
 }

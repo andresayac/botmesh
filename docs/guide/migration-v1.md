@@ -19,7 +19,7 @@ what changes; the step-by-step guide with before/after examples is
 | `ctx.key` / `ctx.rawMessage` | `ctx.ref` (`{ id, chatId, native? }`) / `ctx.raw` |
 | `usePairingCode` + `pairing_code` event | `pairingPhoneNumber` on `BaileysProvider`; the code arrives in the `qr` event |
 | `sendButtons` | `ctx.buttons()`; on Baileys it needs `interactive: 'native'`, otherwise it is numbered text |
-| `bot.groups`, `bot.profile`, `bot.privacy`… | Removed from the core: see [Sub-APIs](./sub-apis) |
+| `bot.groups`, `bot.profile`, `bot.privacy`… | Removed from the core; groups are now `provider.groups` on Baileys: see [Sub-APIs](./sub-apis) |
 
 ## Behaviour that changes
 

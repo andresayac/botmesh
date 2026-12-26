@@ -33,6 +33,11 @@ const provider = new BaileysProvider({ session: 'my-bot' })
   Pruébalos antes en teléfonos reales: WhatsApp ya los ha roto alguna vez.
 - `ctx.edit()` corrige un texto que envió el bot (unos 15 minutos) y
   `bot.send(chat, contenido, { mentions: [userId] })` menciona a personas; escribe también `@número` en el texto.
+- `provider.groups` administra grupos: miembros, administradores, ajustes, enlaces de
+  invitación y solicitudes de ingreso
+  ([detalles](https://github.com/andresayac/botmesh/tree/main/packages/baileys-provider#groups)).
+  Para casi todos los cambios el bot debe ser administrador del grupo. Una solicitud de
+  ingreso llega por `bot.on('group')` con `action: 'join-request'`.
 - El rate limiting anti-baneo de envíos está activado por defecto
   (`rateLimit`).
 - Las reacciones y los [borrados](/es/guide/mensajes#mensajes-borrados) llegan como eventos, nunca como mensajes,
@@ -57,5 +62,5 @@ const provider = new BaileysProvider({ session: 'my-bot' })
 
 - [Canales](/es/guide/canales): elegir un canal, la matriz de capacidades y el contrato común de los canales.
 - [Rate limiting (anti-ban)](/es/guide/rate-limiting): el ritmo de envío que viene activado por defecto.
-- [Sub-APIs](/es/guide/sub-apis): grupos, perfil y privacidad a través del socket nativo.
+- [Sub-APIs](/es/guide/sub-apis): grupos, y perfil y privacidad a través del socket nativo.
 - [README del paquete](https://github.com/andresayac/botmesh/tree/main/packages/baileys-provider)

@@ -445,7 +445,8 @@ export type InboundEvent<TRaw = unknown> =
  */
 export interface GroupEvent {
   chatId: ChatId
-  action: 'add' | 'remove' | 'promote' | 'demote' | 'update'
+  /** `'join-request'`: the participant asks to enter and an admin must accept them (Baileys). */
+  action: 'add' | 'remove' | 'promote' | 'demote' | 'update' | 'join-request'
   participants: UserId[]
   actor?: UserId
 }
