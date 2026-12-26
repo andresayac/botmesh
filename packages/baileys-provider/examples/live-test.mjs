@@ -230,6 +230,8 @@ export function wireLiveTest({ bot, provider, core, baileys, results, where, ses
   let unlinked = false
   const place = (ctx) => (ctx.isGroup ? 'grupo' : 'privado')
   const has = (id) => id in CHECKS
+  // Read from the message as it came: `ctx.sender` is already translated to the phone number.
+  const cameAsLid = ({ raw, isGroup }) => ((isGroup ? raw?.key?.participant : raw?.key?.remoteJid) ?? '').endsWith('@lid')
 
   bot.on('qr', (payload) => {
     askedToLink = true
@@ -304,7 +306,7 @@ export function wireLiveTest({ bot, provider, core, baileys, results, where, ses
     active.add(ctx.from)
     if (!old) {
       results.mark(`texto.${place(ctx)}`)
-      if (ctx.sender.endsWith('@lid')) results.mark(`lid.${place(ctx)}`)
+      if (cameAsLid(ctx)) results.mark(`lid.${place(ctx)}`)
       if (ctx.timestamp && ctx.timestamp < startedAt - 5000) results.mark('offline')
       const since = results.data.sessions[key]?.since
       if (since && Date.now() - since >= DAY && has(`dia.${where}`)) results.mark(`dia.${where}`)
@@ -324,7 +326,7 @@ export function wireLiveTest({ bot, provider, core, baileys, results, where, ses
     bot.when('ayuda grupo', async (ctx) => {
       active.add(ctx.from)
       if (ctx.isGroup) results.mark('texto.grupo')
-      if (ctx.isGroup && ctx.sender.endsWith('@lid')) results.mark('lid.grupo')
+      if (ctx.isGroup && cameAsLid(ctx)) results.mark('lid.grupo')
       await ctx.reply(ctx.isGroup ? GROUP_HELP : 'Envíalo dentro del grupo de prueba.')
     })
     command('encuesta', (ctx) => ctx.poll('¿Funciona la encuesta?', ['Sí', 'No']))
