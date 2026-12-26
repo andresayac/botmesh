@@ -86,7 +86,7 @@ PRUEBA DE BAILEYS CON UN TELÉFONO REAL
 
 Necesitas: un número de PRUEBA para el bot, otro teléfono para escribirle y un grupo de
 prueba con los dos y una tercera persona. No uses el número de un bot en producción.
-Ctrl+C detiene el bot. En cada chat, lo primero es enviar: prueba
+Ctrl+C detiene el bot. En cada chat, lo primero es enviar: prueba (basta una vez)
 
 1. Vincular con la versión publicada
    ${RUN} --anterior
@@ -219,10 +219,21 @@ const GROUP_HELP = [
  * Register the handlers. `core` and `baileys` are the modules of the version under test.
  * `where` is `carpeta`, `sqlite` or `cifrada`; `old` limits the bot to what the published version has.
  */
-export function wireLiveTest({ bot, provider, core, baileys, results, where, session = 'live', old = false, imported = false, pairing = 'qr', stillClosedMs = 60_000 }) {
+export function wireLiveTest({ bot, provider, core, baileys, results, where, session = 'live', old = false, imported = false, pairing = 'qr', activeFile, stillClosedMs = 60_000 }) {
   const startedAt = Date.now()
   const key = `${where}:${session}`
-  const active = new Set()
+  // Chat ids, so the file lives with the sessions and not with the results.
+  const active = new Set(activeFile && existsSync(activeFile) ? JSON.parse(readFileSync(activeFile, 'utf8')) : [])
+  const activate = (chatId) => {
+    if (active.has(chatId)) return
+    active.add(chatId)
+    if (activeFile) writeFileSync(activeFile, JSON.stringify([...active]), { mode: 0o600 })
+  }
+  const isActive = (ctx) => {
+    if (active.has(ctx.from)) return true
+    console.log('   Ignorado: envía antes "prueba" en ese chat.')
+    return false
+  }
   const deletable = new Set()
   let askedToLink = false
   let wasReady = false
@@ -303,7 +314,7 @@ export function wireLiveTest({ bot, provider, core, baileys, results, where, ses
 
   // Only the chats that asked for the test get an answer: nobody else who writes to the number does.
   bot.when('prueba', async (ctx) => {
-    active.add(ctx.from)
+    activate(ctx.from)
     if (!old) {
       results.mark(`texto.${place(ctx)}`)
       if (cameAsLid(ctx)) results.mark(`lid.${place(ctx)}`)
@@ -316,15 +327,15 @@ export function wireLiveTest({ bot, provider, core, baileys, results, where, ses
 
   /** A command that answers only in the chats that sent `prueba`. */
   const command = (trigger, run) => bot.when(trigger, async (ctx) => {
-    if (!active.has(ctx.from)) { console.log('   Ignorado: envía antes "prueba" en ese chat.'); return }
+    if (!isActive(ctx)) return
     await run(ctx)
   })
 
   if (!old) {
     // Asking for help starts the test in that chat too.
-    bot.when('ayuda', async (ctx) => { active.add(ctx.from); await ctx.reply(HELP) })
+    bot.when('ayuda', async (ctx) => { activate(ctx.from); await ctx.reply(HELP) })
     bot.when('ayuda grupo', async (ctx) => {
-      active.add(ctx.from)
+      activate(ctx.from)
       if (ctx.isGroup) results.mark('texto.grupo')
       if (ctx.isGroup && cameAsLid(ctx)) results.mark('lid.grupo')
       await ctx.reply(ctx.isGroup ? GROUP_HELP : 'Envíalo dentro del grupo de prueba.')
@@ -431,7 +442,7 @@ export function wireLiveTest({ bot, provider, core, baileys, results, where, ses
     })
 
     bot.onMessage(async (ctx) => {
-      if (!active.has(ctx.from)) return
+      if (!isActive(ctx)) return
       if (baileys.isEditedMessage(ctx)) {
         results.mark('edicion')
         await ctx.reply('✏️ Edición recibida.')
@@ -529,7 +540,7 @@ async function main() {
     ignoreBroadcasts: true,
   })
   const bot = new core.Bot({ provider })
-  wireLiveTest({ bot, provider, core, baileys, results, where, session, old, imported: args.importar, pairing: phone ? 'codigo' : 'qr' })
+  wireLiveTest({ bot, provider, core, baileys, results, where, session, old, imported: args.importar, activeFile: join(SESSIONS, 'chats.json'), pairing: phone ? 'codigo' : 'qr' })
 
   const measure = () => {
     const size = sizeOf(where === 'carpeta' ? join(SESSIONS, session) : databaseFile)
