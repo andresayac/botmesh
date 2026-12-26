@@ -1,14 +1,15 @@
 /**
  * toOutbound — map a transport-neutral {@link OutboundContent} to a Baileys
- * `AnyMessageContent`. WhatsApp has no reliable native buttons/lists, so those
- * degrade to numbered text; Cloud-API-only kinds (`template`) and `native`
- * throw {@link UnsupportedContentError}, as does content WhatsApp cannot carry
- * (an invalid poll, an unusable media source).
+ * `AnyMessageContent`. Buttons, lists and cards are native or numbered text (see
+ * `interactive.ts`); the Cloud-API-only `template` throws {@link UnsupportedContentError},
+ * as does content WhatsApp cannot carry (an invalid poll, an unusable media source).
  */
 
 import { existsSync } from 'node:fs'
 import type { AnyMessageContent, WAMessage, WAMessageKey } from '@whiskeysockets/baileys'
 import { ProviderError, UnsupportedContentError, type MessageRef, type OutboundContent } from '@botmesh/core'
+import { buttonsText, cardContent, listText, nativeButtons, nativeContent, nativeList, type Upload } from './interactive.js'
+import type { InteractiveMode } from './types.js'
 import { toMediaUpload, resolveRemoteMedia, makeSticker, transcodeToOpus, mediaToBufferFor, type RemoteMediaConfig, type WAMediaUpload } from './MediaProcessor.js'
 
 /** WhatsApp shows at most 12 poll options. */
@@ -28,11 +29,6 @@ function vcard(phone: string, displayName?: string): string {
     `TEL;type=CELL;type=VOICE;waid=${digits}:${oneLine}\n` +
     'END:VCARD'
   )
-}
-
-function numberedButtons(text: string, rows: Array<{ title: string }>, footer?: string): string {
-  const menu = rows.map((r, i) => `${i + 1}) ${r.title}`).join('\n')
-  return [text, '', menu, footer ? `\n${footer}` : ''].filter(Boolean).join('\n')
 }
 
 /**
@@ -60,7 +56,7 @@ function reactionKey(target: MessageRef): WAMessageKey {
   return { remoteJid: target.chatId, id: target.id, fromMe: false }
 }
 
-export async function toOutbound(content: OutboundContent, remoteMedia: RemoteMediaConfig = {}): Promise<AnyMessageContent> {
+export async function toOutbound(content: OutboundContent, remoteMedia: RemoteMediaConfig = {}, interactive: InteractiveMode = 'text'): Promise<AnyMessageContent> {
   const upload = async (media: Parameters<typeof toMediaUpload>[0]): Promise<WAMediaUpload> => {
     let source: WAMediaUpload
     try {
@@ -118,14 +114,14 @@ export async function toOutbound(content: OutboundContent, remoteMedia: RemoteMe
     case 'reaction':
       return { react: { text: content.emoji, key: reactionKey(content.target) } }
     case 'buttons':
-      return { text: numberedButtons(content.text, content.buttons.map((b) => ({ title: b.title })), content.footer) }
+      return (interactive === 'native' ? nativeButtons(content) : undefined) ?? { text: buttonsText(content) }
     case 'list':
-      return { text: numberedButtons(content.text, content.sections.flatMap((s) => s.rows), content.footer) }
+      return (interactive === 'native' ? nativeList(content) : undefined) ?? { text: listText(content) }
     case 'card':
-      return { text: [content.title, content.body].filter(Boolean).join('\n') }
+      return cardContent(content, interactive, upload as Upload)
     case 'template':
       throw new UnsupportedContentError('template', 'WhatsApp templates require the Cloud API transport, not Baileys.')
     case 'native':
-      throw new UnsupportedContentError('native', 'Baileys has no native-component surface.')
+      return nativeContent(content, upload as Upload)
   }
 }

@@ -24,7 +24,7 @@ import {
   slashCommandsPlugin,
   type MessageContext,
 } from '@botmesh/core'
-import { BaileysProvider } from '../lib/index.js'
+import { BaileysProvider, type BaileysNativePayload } from '../lib/index.js'
 
 // =============================================================================
 // 1. CREAR EL BOT — inyectas el transporte (WhatsApp vía Baileys)
@@ -38,6 +38,7 @@ const bot = new Bot({
     session: SESSION,
     sessionsDir: './sessions',
     qr: { terminal: true, small: true },
+    interactive: 'native',             // botones y listas reales (por defecto: texto numerado)
     // pairingPhoneNumber: '+57300XXXXXXX',   // alternativa al QR
     markOnlineOnConnect: false,        // no le "robes" las notificaciones push al teléfono
     ignoreNewsletters: true,
@@ -87,6 +88,8 @@ bot.plug(slashCommandsPlugin, {
     '  • registrar → flujo de registro (ask + validate + choose)',
     '  • soporte   → conversación async con espera y timeout',
     '  • visitas   → demo de inyección de dependencias',
+    '  • botones, enlaces, lista, copiar, carrusel → mensajes interactivos',
+    '  • editar    → el bot corrige su propio mensaje',
   ].join('\n'),
 })
 
@@ -105,6 +108,55 @@ bot.when(['adios', 'chao', 'bye'], async (ctx: MessageContext) => {
 // Regex — detecta números largos (por ejemplo, un número de pedido)
 bot.when(/\d{4,}/, async (ctx: MessageContext) => {
   await ctx.reply(`🔢 Detecté un número largo en tu mensaje: "${ctx.body}"`)
+})
+
+// Mensajes interactivos: un toque llega con el id del botón o de la fila.
+bot.when('botones', async (ctx: MessageContext) => {
+  await ctx.buttons('¿Confirmas el pedido?', [{ id: 'pedido:si', title: 'Sí' }, { id: 'pedido:no', title: 'No' }])
+})
+
+bot.when('enlaces', async (ctx: MessageContext) => {
+  await ctx.buttons('Más información:', [{ id: 'web', title: 'Abrir la web', url: 'https://botmesh.afaya.com.co/' }])
+})
+
+bot.when('lista', async (ctx: MessageContext) => {
+  await bot.send(ctx.from, {
+    kind: 'list', text: 'Elige del menú', buttonText: 'Ver menú', footer: 'Demo',
+    sections: [
+      { title: 'Bebidas', rows: [{ id: 'menu:cafe', title: 'Café', description: 'Recién hecho' }, { id: 'menu:te', title: 'Té' }] },
+      { title: 'Postres', rows: [{ id: 'menu:torta', title: 'Torta' }] },
+    ],
+  })
+})
+
+bot.when('copiar', async (ctx: MessageContext) => {
+  await ctx.sendNative('baileys', {
+    interactive: { body: 'Tu cupón:', buttons: [{ type: 'copy', title: 'Copiar código', code: 'NAVIDAD' }] },
+  } satisfies BaileysNativePayload)
+})
+
+// 1x1 PNG, para no depender de una imagen externa.
+const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+
+bot.when('carrusel', async (ctx: MessageContext) => {
+  await ctx.sendNative('baileys', {
+    interactive: {
+      body: 'Productos de hoy',
+      cards: ['Pan', 'Torta', 'Galletas'].map((name) => ({
+        image: PIXEL, body: name, buttons: [{ type: 'reply' as const, id: `compra:${name}`, title: 'Comprar' }],
+      })),
+    },
+  } satisfies BaileysNativePayload)
+})
+
+bot.when(/^(pedido|menu|compra):/, async (ctx: MessageContext) => {
+  await ctx.reply(ctx.interaction ? `✅ Tocaste: ${ctx.interaction.data}` : 'Eso lo escribiste tú, no es un toque.')
+})
+
+bot.when('editar', async (ctx: MessageContext) => {
+  const sent = await ctx.reply('Mensaje con un herror')
+  await new Promise((resolve) => { setTimeout(resolve, 2000) })
+  await ctx.edit(sent.ref, 'Mensaje corregido')
 })
 
 // =============================================================================

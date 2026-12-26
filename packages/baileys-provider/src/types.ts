@@ -9,6 +9,8 @@
  * `@botmesh/baileys/internal` (`socketOf`, `authStateOf`, no semver).
  */
 
+import type { MediaSource } from '@botmesh/core'
+
 /**
  * A Baileys message (`WAMessage` of the installed Baileys release): the `raw` of an inbound
  * message, the `native` of a `MessageRef` and the `raw` of a `SendResult`. Opaque: its
@@ -76,4 +78,46 @@ export interface PollStore {
   get(pollId: string): Promise<StoredPoll | null | undefined>
   set(pollId: string, poll: StoredPoll): Promise<void>
   delete(pollId: string): Promise<void>
+}
+
+/** How `buttons`, `list` and `card` content is sent (`BaileysProviderConfig.interactive`). */
+export type InteractiveMode = 'text' | 'native'
+
+/** A button of a {@link BaileysInteractive} message. Only `reply` buttons send something back to the bot. */
+export type BaileysButton =
+  | { type: 'reply'; id: string; title: string }
+  | { type: 'url'; title: string; url: string }
+  | { type: 'call'; title: string; phoneNumber: string }
+  | { type: 'copy'; title: string; code: string }
+
+/** A card of a carousel: an image or a video, its text and its buttons. */
+export interface BaileysCarouselCard {
+  image?: MediaSource
+  video?: MediaSource
+  body?: string
+  footer?: string
+  buttons: BaileysButton[]
+}
+
+/**
+ * WhatsApp-only interactive content, sent with
+ * `ctx.sendNative('baileys', { interactive } satisfies BaileysNativePayload)`. It has either
+ * `cards` (a carousel) or `buttons` and/or an `offer`.
+ */
+export interface BaileysInteractive {
+  title?: string
+  body?: string
+  footer?: string
+  image?: MediaSource
+  video?: MediaSource
+  /** Up to 10 `reply` buttons, or up to 3 of the other types; WhatsApp Web refuses a mix. */
+  buttons?: BaileysButton[]
+  /** An offer card: a tap copies `code`, or opens `url` when there is no code. */
+  offer?: { text: string; code?: string; url?: string; expiresAt?: number | Date }
+  cards?: BaileysCarouselCard[]
+}
+
+/** The payload of `ctx.sendNative('baileys', payload)`. */
+export interface BaileysNativePayload {
+  interactive: BaileysInteractive
 }

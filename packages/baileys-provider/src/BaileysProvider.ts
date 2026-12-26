@@ -12,6 +12,7 @@ import { Boom } from '@hapi/boom'
 import NodeCache from '@cacheable/node-cache'
 import makeWASocket, {
   AuthFileCorruptError,
+  type AnyMessageContent,
   type BaileysEventMap,
   type GroupParticipant,
   type WAMessage,
@@ -19,6 +20,7 @@ import makeWASocket, {
   type WAMessageKey,
   fetchLatestBaileysVersion,
   makeCacheableSignalKeyStore,
+  normalizeMessageContent,
   toNumber,
   useMultiFileAuthState,
 } from '@whiskeysockets/baileys'
@@ -45,6 +47,7 @@ import {
   ProviderError,
   RateLimitedError,
   RecipientUnreachableError,
+  UnsupportedContentError,
   PayloadTooLargeError,
   parseDuration,
 } from '@botmesh/core'
@@ -61,11 +64,12 @@ import {
   type TrackedPoll,
 } from './polls.js'
 import type { BaileysAuthState, BaileysNativeMessage, BaileysSocket, PollStore } from './types.js'
-import { contextInfoOf, editedMessageOf, editProtocolKey, encryptedEditTarget, isStatusPost, isSystemMessage, openedEdit, toInbound } from './toInbound.js'
+import { contextInfoOf, editedMessageOf, editProtocolKey, encryptedEditTarget, isStatusPost, isSystemMessage, openedEdit, toInbound, toInteraction } from './toInbound.js'
 import { parseBaileysMediaRef, serializeBaileysMediaRef } from './mediaRef.js'
 import { isRevoke, statusOfReceipt, statusOfUpdate } from './receipts.js'
 import { toCallEvent } from './toCallEvent.js'
 import { toOutbound } from './toOutbound.js'
+import type { InteractiveMode } from './types.js'
 import type { RemoteMediaConfig } from './MediaProcessor.js'
 import { RateLimiter, type RateLimitConfig } from './RateLimiter.js'
 import {
@@ -136,6 +140,12 @@ export interface BaileysProviderConfig {
    * 24 hours old; `{ maxAge }` sets another limit (`'2h'`, or milliseconds) and `'drop'` ignores them.
    */
   offlineMessages?: 'deliver' | 'drop' | { maxAge: number | string }
+  /**
+   * How `buttons`, `list` and `card` content is sent. `'text'` (default): numbered text.
+   * `'native'`: real WhatsApp buttons and lists, and `capabilities.buttons` / `lists` are `true`;
+   * what WhatsApp cannot show (more than 10 replies or 3 links) still goes out as numbered text.
+   */
+  interactive?: InteractiveMode
   qr?: QrConfig
   /**
    * The bot's phone number (international format, e.g. `'+57 300 123 4567'`): log in with
@@ -270,6 +280,9 @@ export function mapSendError(err: unknown, chatId: ChatId): ProviderError {
   return wrapped
 }
 
+/** Content whose text can mention people (`SendOptions.mentions`). */
+const MENTION_KINDS = new Set<OutboundContent['kind']>(['text', 'image', 'video', 'document', 'buttons', 'list', 'card'])
+
 /** Encrypted edits waiting for their decrypted text. */
 const MAX_ENCRYPTED_EDITS = 200
 const GROUP_ADMINS_TTL_MS = 60_000
@@ -285,17 +298,7 @@ const OFFLINE_MAX_AGE_MS = 24 * 60 * 60_000
  */
 export class BaileysProvider implements IProvider<BaileysNativeMessage> {
   readonly id = 'baileys'
-  readonly capabilities: ProviderCapabilities = {
-    contentKinds: ['text', 'image', 'video', 'audio', 'voice', 'document', 'sticker', 'location', 'contact', 'poll', 'reaction', 'buttons', 'list', 'card'],
-    maxTextLength: 65536,
-    buttons: false, lists: false, polls: true, reactions: true, edit: false,
-    typing: true, presence: true, readReceipts: true, groups: true, templates: false,
-    interactionsRequireAck: false, pushIngress: false,
-    exclusiveSession: true, // one WhatsApp Web socket per session: with N replicas only the elected one connects
-    streaming: 'none', // no live preview: ctx.stream() sends sentence chunks with typing
-    forms: 'degraded', // flow().form() asks field by field
-    textFormat: 'whatsapp', // WhatsApp markup: *bold* _italic_ ~strike~
-  }
+  readonly capabilities: ProviderCapabilities
 
   private readonly config: BaileysProviderConfig
   private readonly offlineMaxAgeMs: number
@@ -340,6 +343,21 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
 
   constructor(config: BaileysProviderConfig = {}) {
     this.config = config
+    if (config.interactive !== undefined && config.interactive !== 'text' && config.interactive !== 'native') {
+      throw new TypeError(`BaileysProvider: interactive must be 'text' or 'native', got ${JSON.stringify(config.interactive)}`)
+    }
+    const native = config.interactive === 'native'
+    this.capabilities = {
+      contentKinds: ['text', 'image', 'video', 'audio', 'voice', 'document', 'sticker', 'location', 'contact', 'poll', 'reaction', 'buttons', 'list', 'card', 'native'],
+      maxTextLength: 65536,
+      buttons: native, lists: native, polls: true, reactions: true, edit: true,
+      typing: true, presence: true, readReceipts: true, groups: true, templates: false,
+      interactionsRequireAck: false, pushIngress: false,
+      exclusiveSession: true, // one WhatsApp Web socket per session: with N replicas only the elected one connects
+      streaming: 'none', // no live preview: ctx.stream() sends sentence chunks with typing
+      forms: 'degraded', // flow().form() asks field by field
+      textFormat: 'whatsapp', // WhatsApp markup: *bold* _italic_ ~strike~
+    }
     this.logger = config.logger ?? pino({
       level: config.debug ? 'debug' : 'error',
     })
@@ -481,7 +499,8 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
     // Everything below rejects through mapSendError, so send() only ever rejects
     // with ProviderError subclasses (rate-limiter timeouts and resets included).
     try {
-      const waContent = await toOutbound(content, this.config.remoteMedia)
+      const mapped = await toOutbound(content, this.config.remoteMedia, this.config.interactive)
+      const waContent = options?.mentions?.length && MENTION_KINDS.has(content.kind) ? { ...mapped, mentions: options.mentions } as AnyMessageContent : mapped
       const waOptions: Record<string, unknown> = {}
       if (options?.quoted?.native) waOptions.quoted = options.quoted.native
       const resolvedJid = await this.resolveJid(chatId)
@@ -493,6 +512,30 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
       return { ref: { id: sent.key.id ?? '', chatId, native: sent }, raw: sent }
     } catch (err) {
       throw mapSendError(err, chatId)
+    }
+  }
+
+  /**
+   * Replace the text of a message the bot sent. WhatsApp only applies an edit made within about
+   * 15 minutes of sending, and does not report one it ignores. Anything but text over a text
+   * message rejects with `UnsupportedContentError` (`ctx.edit()` then sends a new message).
+   */
+  async editMessage(ref: MessageRef, content: OutboundContent): Promise<SendResult<BaileysNativeMessage>> {
+    if (content.kind !== 'text') throw new UnsupportedContentError(content.kind, 'Baileys edits text messages only.')
+    const key = keyOfRef(ref, true)
+    if (!key.fromMe) throw new UnsupportedContentError('text', "WhatsApp only lets the bot edit its own messages.")
+    const original = normalizeMessageContent((ref.native as Partial<WAMessage> | undefined)?.message ?? this.msgCache.get(cacheKey(key))?.message)
+    if (original && Object.keys(original).some((part) => part !== 'conversation' && part !== 'extendedTextMessage' && part !== 'messageContextInfo')) {
+      throw new UnsupportedContentError('text', 'Baileys edits text messages only; this one was not text.')
+    }
+    if (!this.sock) throw new ProviderError('Provider not connected')
+    try {
+      await this.rateLimiter.acquire(ref.chatId)
+      if (!this.sock) throw new ProviderError('Provider not connected')
+      const raw = await this.sock.sendMessage(key.remoteJid ?? ref.chatId, { text: content.text, edit: key })
+      return { ref, raw }
+    } catch (err) {
+      throw mapSendError(err, ref.chatId)
     }
   }
 
@@ -747,7 +790,9 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
     // Seed identity from the authoritative mapping for bare-LID keys.
     await this.seedIdentity(message.key)
     await this.seedQuotedIdentity(message)
-    this.fan({ kind: 'message', message: toInbound(message, this.identity) })
+    const inbound = toInbound(message, this.identity)
+    const interaction = toInteraction(message, inbound, (jid) => this.identity.canonical(normalize(jid)) === this.self().id)
+    this.fan(interaction ? { kind: 'interaction', interaction } : { kind: 'message', message: inbound })
   }
 
   private acceptsOffline(message: WAMessage): boolean {

@@ -63,6 +63,7 @@ interface BaileysProviderConfig {
   session?: string            // session id, 'default' by default
   sessionsDir?: string        // root folder for sessions, './sessions' by default
   pairingPhoneNumber?: string // the bot's phone in international format: pair with a code instead of a QR
+  interactive?: 'text' | 'native' // buttons, lists and cards: numbered text (default) or native (see Buttons and lists)
   qr?: QrConfig               // how to show the QR (terminal, small size by default)
   rateLimit?: RateLimitConfig // anti-ban send pacing (on by default)
   reconnect?: boolean | { maxAttempts?: number; baseMs?: number; capMs?: number } // true by default
@@ -198,6 +199,42 @@ With WhatsApp usernames, some contacts **never** expose their number: they alway
 - Set `.timeout()` on flows (or `timeout` on `c.ask`/`c.waitText`) so an orphaned conversation closes itself. The user restarts it with the trigger or with a command such as `/reset`.
 - If you store per-person data (CRM, preferences), store `platformData.phoneNumber` and `platformData.lid` too, so you can reconcile the two records.
 
+## Buttons and lists
+
+By default `ctx.buttons()` and the `list` and `card` contents arrive as numbered text. With `interactive: 'native'` they are real WhatsApp buttons and lists:
+
+```ts
+const provider = new BaileysProvider({ session: 'my-bot', interactive: 'native' })
+
+bot.when('order', (ctx) => ctx.buttons('Confirm the order?', [
+  { id: 'order:yes', title: 'Yes' },
+  { id: 'order:no', title: 'No' },
+]))
+bot.when('order:yes', (ctx) => ctx.reply('Done!')) // a tap arrives with the id of the button
+```
+
+- **Limits:** up to 10 reply buttons, or up to 3 link buttons (`url`). WhatsApp Web refuses a mix, so links next to reply buttons are written in the text. What does not fit goes out as numbered text.
+- **Taps** are interactions, as on the Cloud API: `ctx.interaction.data` and `ctx.body` are the id. Link, call and copy buttons send nothing back. In a group, a tap on another bot's buttons is an ordinary message with the visible text.
+- **Any client can send any id.** Check what the person may do; do not take an id as proof that you offered it.
+
+For what only WhatsApp has (carousels, call and copy buttons, offers) use `sendNative`, which works in both modes and rejects what WhatsApp would not show:
+
+```ts
+import type { BaileysNativePayload } from '@botmesh/baileys'
+
+await ctx.sendNative('baileys', {
+  interactive: {
+    body: 'Today',
+    cards: [
+      { image: 'https://example.com/pie.jpg', body: 'Pie', buttons: [{ type: 'reply', id: 'buy:pie', title: 'Buy' }] },
+      { image: 'https://example.com/cake.jpg', body: 'Cake', buttons: [{ type: 'url', title: 'See', url: 'https://example.com/cake' }] },
+    ],
+  },
+} satisfies BaileysNativePayload)
+```
+
+According to [Baileys' compatibility table](https://baileys.wiki/messaging/interactive-messages), reply buttons, links and lists show on Android, iPhone, Web, Windows and Mac; carousels and 1:1 copy buttons do not show on Mac. It says nothing about lists in groups. WhatsApp has broken these messages before (they did not show with Baileys 7.2.4), so try them on your own phones, and keep typed answers working.
+
 ## Polls and votes
 
 `ctx.poll(question, options, multiSelect?)` sends a native poll: a non-empty question and 2 to 12 unique, non-empty options (votes select an option by the hash of its name, so duplicates would be indistinguishable); anything else rejects with `UnsupportedContentError`. Votes reach the bot as a `poll` event, already decrypted and with the full tally:
@@ -270,11 +307,11 @@ The session folder (`creds.json` and the Signal keys) **is** the account: whoeve
 
 | Capability | Value | Notes |
 | --- | --- | --- |
-| `buttons` | ❌ | degrade to numbered text |
-| `lists` | ❌ | degrade to numbered text |
+| `buttons` | with `interactive: 'native'` | otherwise numbered text (see [Buttons and lists](#buttons-and-lists)) |
+| `lists` | with `interactive: 'native'` | otherwise numbered text |
 | `polls` | ✅ | native poll sending and vote reading with the `poll` event (see [Polls and votes](#polls-and-votes)) |
 | `reactions` | ✅ | send and receive; `senderId` is whoever reacts |
-| `edit` | ❌ | |
+| `edit` | ✅ | text messages of the bot, within WhatsApp's limit of about 15 minutes |
 | `typing` | ✅ | `composing` / `recording` / `paused` |
 | `presence` | ✅ | `presence` events |
 | `readReceipts` | ✅ | `markRead` |
@@ -285,14 +322,14 @@ The session folder (`creds.json` and the Signal keys) **is** the account: whoeve
 
 ## Error mapping
 
-`send()` and `deleteMessage()` only reject with `ProviderError` subclasses from `@botmesh/core`. Failures from `sock.sendMessage`, the rate limiter and content preparation are converted like this:
+`send()`, `editMessage()` and `deleteMessage()` only reject with `ProviderError` subclasses from `@botmesh/core`. Failures from `sock.sendMessage`, the rate limiter and content preparation are converted like this:
 
 | Cause | Becomes |
 | --- | --- |
 | Baileys 429 | `RateLimitedError` (`retryAfterMs` comes from `retry-after`, 1 s by default) |
 | 413 or *too large* | `PayloadTooLargeError` |
 | 401 / 403, *forbidden*, *not-authorized*, *blocked* | `RecipientUnreachableError` |
-| `kind: 'template'` or `'native'` | `UnsupportedContentError` |
+| `kind: 'template'`, a `'native'` payload WhatsApp would not show, an edit of something that is not the bot's own text | `UnsupportedContentError` |
 | an invalid poll, a missing local media file, an unsupported media source, a voice note or sticker that cannot be converted (or whose `ffmpeg`/`sharp` cannot load) | `UnsupportedContentError` |
 | a media URL on a private host, or one that redirects there | `UnsupportedContentError` (over `remoteMedia.maxBytes`: `PayloadTooLargeError`) |
 | wait in the rate limiter queue longer than `maxWait` | `RateLimiterTimeout`, a subclass of `RateLimitedError` |
@@ -330,10 +367,10 @@ The names that moved to `/internal` are still exported by the main entry as `@de
 
 ## Limitations
 
-- **No native buttons or lists.** WhatsApp Web stopped supporting them for unofficial clients. Use numbered menus with `choose()` (in the DSL `flow().choose(...)` or in conversations `c.choose(...)`) or a native poll with `ctx.poll(question, options)`. `ctx.buttons(...)` and the `list` content still work, but arrive as numbered text.
+- **Native buttons and lists are opt-in** and not an official WhatsApp Web feature (see [Buttons and lists](#buttons-and-lists)). `choose()` menus and `ctx.poll(question, options)` work on every client.
 - **Poll votes:** without a `pollStore`, only those for polls the process has seen since it started are read, and the bot cannot vote (see [Polls and votes](#polls-and-votes)). If the answer must survive a restart, configure a `pollStore` or use `choose()`.
 - No templates and no 24-hour window: that belongs to the Cloud API.
-- Sent messages cannot be edited (`edit: false`).
+- Only text can be edited. WhatsApp ignores a late edit without telling the bot, and a message with buttons keeps them after it is answered.
 
 ## Troubleshooting
 

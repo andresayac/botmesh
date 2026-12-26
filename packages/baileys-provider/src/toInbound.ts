@@ -6,8 +6,8 @@
  */
 
 import { declaredSize } from './mediaDownload.js'
-import { normalizeMessageContent, toNumber, type WAMessage, type WAMessageKey, type proto } from '@whiskeysockets/baileys'
-import { type ChatInfo, type ChatKind, type InboundContact, type InboundLocation, type InboundMessage, type MediaRef, type MessageType, type QuotedRef, type SenderInfo } from '@botmesh/core'
+import { getInteractiveResponse, normalizeMessageContent, toNumber, type WAMessage, type WAMessageKey, type proto } from '@whiskeysockets/baileys'
+import { type ChatInfo, type ChatKind, type InboundContact, type InboundInteraction, type InboundLocation, type InboundMessage, type MediaRef, type MessageType, type QuotedRef, type SenderInfo } from '@botmesh/core'
 import { toInboundContacts, toInboundLocation } from '@botmesh/core/spi'
 import { isPnUser, isLidUser, normalize } from './jid.js'
 import { canonicalKey, type IdentityStore } from './identity.js'
@@ -204,6 +204,7 @@ export function toInbound(message: WAMessage, identity: IdentityStore): InboundM
   else if (m.buttonsResponseMessage) { type = 'buttons'; body = m.buttonsResponseMessage.selectedDisplayText ?? '' }
   else if (m.templateButtonReplyMessage) { type = 'buttons'; body = m.templateButtonReplyMessage.selectedDisplayText ?? '' }
   else if (m.listResponseMessage) { type = 'list'; body = m.listResponseMessage.title ?? '' }
+  else if (m.interactiveResponseMessage) { type = 'buttons'; body = m.interactiveResponseMessage.body?.text ?? '' }
 
   let media: MediaRef | undefined
   if (MEDIA_KINDS.has(type)) {
@@ -258,4 +259,17 @@ export function toInbound(message: WAMessage, identity: IdentityStore): InboundM
     ...(contacts ? { contacts } : {}),
     raw: message,
   }
+}
+
+/**
+ * The interaction of a tap on one of the bot's own buttons or list rows, with the id the bot gave
+ * it. `undefined` for anything else: an answer without an id, or, in a group, a tap on a message
+ * that is not known to be the bot's (`isSelf`), since another bot can use the same ids.
+ */
+export function toInteraction(message: WAMessage, inbound: InboundMessage<WAMessage>, isSelf: (jid: string) => boolean): InboundInteraction<WAMessage> | undefined {
+  const tap = getInteractiveResponse(message)
+  if (!tap?.id) return undefined
+  if (inbound.isGroup && !(tap.quotedParticipant && isSelf(tap.quotedParticipant))) return undefined
+  const { ref, chat, senderInfo, from, sender, chatId, senderId, isGroup, timestamp, raw } = inbound
+  return { interactionId: ref.id, ref, chat, senderInfo, from, sender, chatId, senderId, isGroup, kind: tap.type === 'list' ? 'list' : 'button', data: tap.id, timestamp, raw }
 }
