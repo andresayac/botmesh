@@ -5,6 +5,7 @@ Persistent storage for [`@botmesh/core`](https://github.com/andresayac/botmesh/t
 - **One file, no setup.** The schema is created and migrated when the file is opened.
 - **WAL** journal mode by default, for concurrent reads.
 - The same database can also hold durable scheduled tasks (`store.schedules()`) and the durable inbox/outbox (`store.durability()`).
+- **WhatsApp session** (`store.sessions()`, a `SQLiteSessionStore`): `@botmesh/baileys` keeps its linked session here instead of in a folder ([guide](https://botmesh.afaya.com.co/guide/baileys#session-in-a-database)).
 - Passes the same `IStore` conformance suite as every botmesh store.
 
 Best fit: **one bot process** on a VPS or in a container. For several replicas sharing state, use [`@botmesh/redis-store`](https://www.npmjs.com/package/@botmesh/redis-store).
@@ -76,9 +77,9 @@ Invalid numbers throw a `RangeError` from the constructor.
 
 ## Schema versions and upgrades
 
-The file records its layout in `PRAGMA user_version` (`SQLITE_SCHEMA_VERSION`, currently `2`). Opening it runs the pending migrations in order, each in its own transaction together with the version bump, so a failed step leaves the file at the last completed version and two processes never run a step twice. Existing rows are always kept.
+The file records its layout in `PRAGMA user_version` (`SQLITE_SCHEMA_VERSION`, currently `3`). Opening it runs the pending migrations in order, each in its own transaction together with the version bump, so a failed step leaves the file at the last completed version and two processes never run a step twice. Existing rows are always kept.
 
-Downgrades are not supported: **back up the file before upgrading** if you may need to roll back. A file written by a newer release is refused with `SQLiteSchemaVersionError`. Stop every process on the old version before the new one opens a shared file. The version 2 step only adds tables, so a version 2 file can be made readable by a release that writes version 1 with `PRAGMA user_version = 1` (with the `sqlite3` CLI, while nothing has the file open).
+Downgrades are not supported: **back up the file before upgrading** if you may need to roll back. A file written by a newer release is refused with `SQLiteSchemaVersionError`. Stop every process on the old version before the new one opens a shared file. The steps to versions 2 and 3 only add tables, so a file can be made readable by an earlier release by setting the version that release writes, for example `PRAGMA user_version = 2` (with the `sqlite3` CLI, while nothing has the file open).
 
 ## Table layout
 
@@ -94,6 +95,8 @@ Downgrades are not supported: **back up the file before upgrading** if you may n
 | `schedules` | task id | durable scheduler tasks (`store.schedules()`) |
 | `schedule_fences` | task id | last fencing token of each deleted durable task |
 | `durable` | table + id | durability journals (`store.durability()`) and other `DurableKv` documents |
+| `session_owners` | session | fencing token of the process that owns each session |
+| `session_records` | session + record name | `store.sessions()`: WhatsApp credentials and keys. **Whoever reads them can use the account** |
 
 ## Durable scheduled tasks and message processing
 

@@ -161,6 +161,9 @@ const provider = new BaileysProvider({ session: 'mi-bot', sessionsDir: './sessio
 La carpeta contiene las claves de la cuenta: trátala como una contraseña
 (permisos restringidos, copias cifradas, nunca en git ni en una imagen).
 
+Si el contenedor no tiene disco persistente, guarda la sesión
+[en una base de datos](./baileys#sesion-en-una-base-de-datos).
+
 ### Store
 
 El `MemoryStore` por defecto vive en RAM. En producción usa **`SQLiteStore`**

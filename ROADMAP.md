@@ -407,8 +407,8 @@ MCP se evalúa después de tener permisos, secretos y auditoría; no debe abrirs
 ### I. Providers y cobertura de canales
 
 - Completar normalización, receipts, edit/revoke, replies, mentions y media en providers actuales.
-- Auth state centralizado y cifrado para Baileys.
-- Lease por sesión para evitar dos procesos propietarios. Hecho para el arranque del provider (`exclusiveSession` + `providerSession: 'leader'`); falta el fencing del auth state de Baileys.
+- Auth state centralizado y cifrado para Baileys. Hecho: `sessionStore` y `encryptSessionStore` (Postgres, MySQL, SQLite y Redis).
+- Lease por sesión para evitar dos procesos propietarios. Hecho para el arranque del provider (`exclusiveSession` + `providerSession: 'leader'`) y para el auth state de Baileys con `sessionStore` (cada escritura lleva el token del dueño).
 - Matriz de capacidades y límites por canal.
 - Scaffolder y suite de conformidad para terceros.
 - Trust tiers: official, verified y community.

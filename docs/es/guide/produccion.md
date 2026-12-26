@@ -33,7 +33,8 @@ cuando las necesitas.
   `SQLiteStore` ([por qué](./store#sqlitestore)).
 - **Volúmenes y copias de seguridad**: la carpeta de la sesión de WhatsApp
   (`sessions/`) y la de datos (`data/`) están en disco persistente y se
-  respaldan juntas ([Copias de seguridad](./deploy#copias-de-seguridad)).
+  respaldan juntas ([Copias de seguridad](./deploy#copias-de-seguridad)), o la
+  sesión se guarda [en una base de datos](./baileys#sesion-en-una-base-de-datos).
 
 ### Secretos
 

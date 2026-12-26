@@ -2,7 +2,8 @@
 
 ## Do I need to scan the QR every time?
 
-**No.** The session is saved in `./sessions/`. You only scan the QR the first
+**No.** The session is saved in `./sessions/`, or
+[in a database](./baileys#session-in-a-database). You only scan the QR the first
 time. If the session is invalidated (you deleted the folder or WhatsApp
 unlinked the device), you'll need to scan again.
 

@@ -3,6 +3,7 @@
 Shared, persistent storage for [`@botmesh/core`](https://github.com/andresayac/botmesh/tree/main/packages/core) on MySQL or MariaDB, through [mysql2](https://www.npmjs.com/package/mysql2). Point any number of bot replicas at the same database and they share message logs, chats, contacts, `.persistent()` flow checkpoints, `ctx.user` data, AI conversation history and delivery cursors.
 
 - **Durable scheduled tasks** (`store.schedules()`, a `MysqlScheduleStore`): every occurrence is claimed by exactly one replica.
+- **WhatsApp session** (`store.sessions()`, a `MysqlSessionStore`): `@botmesh/baileys` keeps its linked session here instead of in a folder ([guide](https://botmesh.afaya.com.co/guide/baileys#session-in-a-database)).
 - Compare-and-set checkpoints (`setCheckpointIf`), used by `BotConfig.coordination`.
 - Ids and keys compare **byte for byte** (`VARBINARY`), never through a case- or accent-insensitive collation.
 - Tables are created on `start()` (`InnoDB`, `utf8mb4`, whatever the server defaults are). The package passes the same `IStore` conformance suite as every botmesh store.
@@ -90,6 +91,8 @@ bot.schedule('0 9 * * 1-5', { id: 'daily-report', timeZone: 'Europe/Madrid' }, a
 | `cursors` | key | delivery cursors (e.g. Telegram `update_id`), `WELCOME` markers, handoff index |
 | `user_data` | user id + namespace + key | `ctx.user` entries (exact JSON text, optional expiry, indexed) |
 | `schedules` | task id | durable scheduler tasks (`store.schedules()`) |
+| `session_owners` | session | fencing token of the process that owns each session |
+| `session_records` | session + record name | `store.sessions()`: WhatsApp credentials and keys. **Whoever reads them can use the account** |
 
 Every name gets the `tablePrefix`; keys are `VARBINARY(1024)`. A `VARCHAR` key would inherit the server collation (`utf8mb4_0900_ai_ci` on MySQL 8 is case- and accent-insensitive, so `abc` and `ABC` would share a row) and the `_bin` collations are `PAD SPACE`. All statements are parameterized.
 

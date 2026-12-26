@@ -22,6 +22,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/). Versionado po
 - `@botmesh/core`: el evento `'group'` admite `action: 'join-request'`.
 - `@botmesh/moderation`: con Baileys, `kick` ya expulsa si el bot es administrador, y los administradores del grupo dejan de ser moderados. Una expulsión fallida silencia a la persona, como antes una no soportada.
 
+### Sesión de Baileys en una base de datos (2026-12)
+
+- **`@botmesh/baileys`: nueva opción `sessionStore`.** Guarda la sesión de WhatsApp en Postgres, MySQL, SQLite o Redis en lugar de una carpeta. Solo un proceso puede usar una sesión: el último que arranca se queda con ella y el anterior se cierra con el motivo `sessionTakenOver` sin poder escribir más.
+- `importSession()` copia una carpeta existente al store sin escanear otro QR. `encryptSessionStore()` cifra los valores (AES-256-GCM); los nombres de los registros, que llevan números de teléfono, quedan sin cifrar.
+- **Stores:** `store.sessions()` en `postgres-store`, `mysql-store`, `sqlite-store` y `redis-store`. `mongo-store` no lo tiene: haría falta un replica set. En Redis hacen falta `appendonly yes` y `noeviction`.
+- **`@botmesh/sqlite-store`: el esquema pasa a la versión 3** (dos tablas nuevas). Una versión anterior del paquete rechaza un archivo ya abierto por esta: haz una copia antes de actualizar.
+- **`@botmesh/core`:** contrato `SessionStore` en `/spi` y `MemorySessionStore` en `/testing`.
+
 ### Tercera fase de la auditoría: mensajes que no se pierden, parada ordenada y datos personales (2026-12)
 - `@botmesh/core` y los canales: un mensaje que el bot no puede aceptar (parado, parándose, o con el store o el journal caídos) ya no se pierde. Los webhooks responden 503, Telegram en polling conserva su offset e IMAP su cursor, y la plataforma lo entrega de nuevo. En rutas propias hay que usar `await provider.ingest(...)`. `metrics().dropped` añade `stopped` y `failed`.
 - `@botmesh/baileys`: se procesan al reconectar los mensajes recibidos durante una desconexión de menos de 24 horas (`offlineMessages`); `bot.on('status')` informa de entregas, lecturas y envíos rechazados (`receipts`).

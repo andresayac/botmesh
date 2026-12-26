@@ -6,6 +6,7 @@ It also carries the pieces you need to run **several replicas of one bot**:
 
 - **`RedisCoordinator`** (`BotConfig.coordination`): each chat is processed by one replica at a time, in arrival order, and exclusive transports such as Baileys connect on one elected replica only.
 - **Durable scheduled tasks** (`store.schedules()`, `store.leases()`) and the **durable inbox/outbox** (`RedisDurability`).
+- **WhatsApp session** (`store.sessions()`, a `RedisSessionStore`): `@botmesh/baileys` keeps its linked session here instead of in a folder ([guide](https://botmesh.afaya.com.co/guide/baileys#session-in-a-database)). Redis must persist to disk (`appendonly yes`) and not evict keys (`maxmemory-policy noeviction`).
 - **Fenced locks** (`acquireLockFenced` / `renewLock` / `releaseLock`) for your own critical sections.
 - **Redis Cluster** support (opt-in): pass a cluster client and every component switches to a hash-tagged key layout.
 
@@ -167,6 +168,7 @@ Guide, with the full key table and migration steps: [Redis Cluster](https://botm
 | `{prefix}:lockfence:{key}` | string (counter) | last fence handed out by `acquireLockFenced` | none |
 | `{prefix}:sched:{id}` | string (JSON) | durable scheduled task | none |
 | `{prefix}:lease:{key}` | string (JSON) | fenced lease (owner, deadline, token) | none |
+| `{prefix}:session:{name}` | hash | `store.sessions()`: WhatsApp credentials and keys, with the owner's token. **Whoever reads it can use the account** | none |
 | `{prefix}:ud:{user}:{ns}:{key}` | string (JSON) | `ctx.user` entry | the entry's own expiry |
 | `{prefix}:co:…` | various | coordinator turns, heartbeats and leaderships | idle chats expire after 1 day |
 | `{prefix}:{durable:<table>}:…` | strings + sorted sets | `RedisDurability` journals (one hash tag per table) | none |

@@ -76,7 +76,7 @@ Reglas:
   tags).
 - `layout: 'cluster'` también funciona en **un solo nodo**: así se migra un
   keyspace existente en el sitio, y así puedes probar el layout en local.
-- `store.coordinator()`, `store.schedules()` y `store.leases()` heredan el
+- `store.coordinator()`, `store.schedules()`, `store.leases()` y `store.sessions()` heredan el
   layout del store. Usa el mismo layout y prefijo en todas las réplicas.
 - **Cambia todas las réplicas a la vez.** Réplicas con layouts distintos sobre
   un mismo prefijo ven keyspaces distintos, y sus turnos y locks dejan de
@@ -98,7 +98,7 @@ hash tag.
 | Locks | `p:{lk:<key>}:l` y el fence `p:{lk:<key>}:f` | lock |
 | Turnos del coordinador | `p:co:{t:<clave del chat>}:seq\|tix\|serving\|owner\|last` | chat |
 | Liderazgos | `p:co:{ld:<nombre>}` y `…:term` | nombre |
-| Sin cambios | `p:conv:*`, `p:cursor:*`, `p:lease:*`, `p:co:rep:*`, `p:{durable:<tabla>}:*` | (una clave, o ya con tag) |
+| Sin cambios | `p:conv:*`, `p:cursor:*`, `p:lease:*`, `p:session:*`, `p:co:rep:*`, `p:{durable:<tabla>}:*` | (una clave, o ya con tag) |
 | Marcador de layout | `p:{meta}:layout` = `cluster:v1` | |
 
 El bucket de un registro es FNV-1a de su id módulo 32 (parte del contrato

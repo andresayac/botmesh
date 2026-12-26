@@ -59,6 +59,7 @@ Cloud API and Gupshup).
 | Email threads (address, subject) | `threadStore` | Until erased | Yes |
 | Access lists (`blacklist`, `whitelist`) | Memory and your code | Until removed | **No** |
 | LID and phone pairs | Memory, or your identity map | Until evicted or erased by you | **No** |
+| WhatsApp session on Baileys (keys whose names hold contacts' numbers and ids) | `sessionsDir`, or your [`sessionStore`](./baileys#session-in-a-database) | Until the device is unlinked | **No** |
 
 A message that its author deletes for everyone loses its content on its own: see
 [Deleted messages](./messages#deleted-messages).

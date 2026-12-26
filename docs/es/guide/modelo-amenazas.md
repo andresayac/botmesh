@@ -10,7 +10,7 @@ estén al día; los hallazgos por superficie, los arreglos y los riesgos residua
 
 | Activo | Por qué importa | Dónde vive |
 | --- | --- | --- |
-| Credenciales de sesión | Una sesión de WhatsApp/Telegram/IMAP **es** la cuenta: filtrarla entrega la identidad | `sessions/`, `*_sessions/`, config del provider, `baileys_store.json` |
+| Credenciales de sesión | Una sesión de WhatsApp/Telegram/IMAP **es** la cuenta: filtrarla entrega la identidad | `sessions/`, `*_sessions/`, config del provider, `baileys_store.json`, la tabla `session_records` o las claves `<prefijo>:session:*` |
 | Secretos del bot | Tokens de proveedor, API keys, secretos de webhook, app secrets | Entorno/`.env`, config del provider, `BotConfig` |
 | Contenido y media de los mensajes | Datos personales de los usuarios finales (cuerpos, captions, adjuntos, ubicaciones) | Store, checkpoints, journal, logs, trazas |
 | Datos operativos | Configs multi-tenant, destinatarios de campañas, notas de inbox, gate runs | `manager`, `deployments`, `inbox`, `crm`, `campaigns`, `hub` |

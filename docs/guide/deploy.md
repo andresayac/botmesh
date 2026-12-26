@@ -158,6 +158,9 @@ const provider = new BaileysProvider({ session: 'my-bot', sessionsDir: './sessio
 The folder holds the account's keys: treat it like a password (restricted
 permissions, encrypted backups, never in git or in an image).
 
+If the container has no persistent disk, keep the session
+[in a database](./baileys#session-in-a-database) instead.
+
 ### Store
 
 The default `MemoryStore` lives in RAM. In production use **`SQLiteStore`** for

@@ -2,7 +2,8 @@
 
 ## ¿Necesito escanear el QR cada vez que inicio el bot?
 
-**No.** La sesión se guarda en `./sessions/`. Solo escaneas el QR la
+**No.** La sesión se guarda en `./sessions/`, o
+[en una base de datos](./baileys#sesion-en-una-base-de-datos). Solo escaneas el QR la
 primera vez. Si la sesión se invalida (borraste la carpeta o WhatsApp
 desvinculó el dispositivo), necesitarás escanear de nuevo.
 

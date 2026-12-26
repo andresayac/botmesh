@@ -436,6 +436,10 @@ postgres-store 11, mysql-store 9, mongo-store 12.
   then where it is not: `grupo`, `enlace grupo`, `cerrar grupo`, `abrir grupo`, `solicitudes` (with
   approval on), and `ascender`, `degradar` and `expulsar` with a mention; also an add of a person
   whose privacy settings refuse it (code 403).
+- [ ] Live test of `sessionStore` on Baileys with a test number: pair from an empty store, restart
+  without a QR, exchange messages for a day; `importSession` from a **copy** of a stopped bot's
+  folder, with and without `encryptSessionStore`; start a second process on the same session (the
+  first closes with `sessionTakenOver` and stays closed); unlink from the phone (a new QR).
 - [ ] Check the Baileys advisories (`pnpm audit` misses most of them) before every release.
 - [ ] Accept only fixes and those decisions in the public packages.
 
