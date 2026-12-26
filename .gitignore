@@ -44,3 +44,6 @@ docs/.vitepress/dist/
 
 # Temporary programs written by the docs example tests (packages/ai/tests/fixtures/docs-examples-harness.ts)
 .docs-example-*/
+
+# Results and old version of the live test (packages/baileys-provider/examples/live-test.mjs)
+packages/*/.live-test/

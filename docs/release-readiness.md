@@ -424,6 +424,9 @@ postgres-store 11, mysql-store 9, mongo-store 12.
 
 - [ ] Decide the [API-freeze notes](#api-freeze-notes) for the 26 promoted packages (cheap now,
   semver-breaking after 1.0).
+The four Baileys items below have a program that guides them and ticks off the results:
+`node packages/baileys-provider/examples/live-test.mjs --guia` (after `pnpm build`).
+
 - [ ] Live test of Baileys `7.3.1` before publishing it, with a test number and a **copy** of a
   session folder made with `7.0.0-rc14`: start without a QR; go back to rc14 with the copy; pair
   by QR and by code; direct and group messages from a LID contact, a plain edit, a poll with
