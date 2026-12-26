@@ -739,7 +739,10 @@ export class DurableScheduler {
       }
       entry.timer = setTimeout(() => {
         entry.timer = undefined
-        if (live()) this.launch(entry)
+        if (!live()) return
+        // A timer can fire a millisecond before the clock says so, and a slot cannot be claimed early.
+        if (at > this.now()) step()
+        else this.launch(entry)
       }, Math.max(0, remaining))
     }
     step()

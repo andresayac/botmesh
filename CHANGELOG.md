@@ -4,6 +4,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/). Versionado po
 
 ## [Unreleased]
 
+### Tareas durables a su hora (2026-12)
+- `@botmesh/core`: una tarea durable podía empezar hasta un segundo tarde (un `scheduler.tickMs`) si su temporizador saltaba un milisegundo antes de la hora.
+
 ### Baileys 7.3.1 (2026-12)
 - `@botmesh/baileys` pasa de Baileys `7.0.0-rc14` a `7.3.1`, que cierra once avisos de seguridad. Las carpetas de sesión siguen sirviendo. Con npm y `better-sqlite3` hace falta un `overrides` (ver el README); la plantilla `ai-full` ya lo lleva.
 - Una petición de reenvío solo puede obtener mensajes del propio bot, y el número que declara quien llama ya no se usa como identidad (`call.from` es el LID si WhatsApp no confirmó el número).

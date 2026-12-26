@@ -17,16 +17,17 @@ describe('durable task cut short by stop()', () => {
   async function stopMidRun(handler: (run: ScheduledRun) => Promise<void>, options: { id: string; missed?: 'run-once' | 'skip' } = once) {
     const store = new MemoryScheduleStore()
     const keys: string[] = []
-    const make = () => {
-      const s = new Scheduler({ store, tickMs: 20 })
+    // `tickMs` is also how late a slot may start before it counts as missed.
+    const make = (tickMs: number) => {
+      const s = new Scheduler({ store, tickMs })
       s.delay(20, options, async (run) => { keys.push(run.occurrenceKey); await handler(run) })
       return s
     }
-    const first = make()
+    const first = make(1000)
     await first.start()
     await vi.waitFor(() => expect(keys).toHaveLength(1))
     await first.stop()
-    const second = make()
+    const second = make(20)
     await second.start()
     await sleep(150)
     await second.stop()
@@ -72,6 +73,23 @@ describe('durable task cut short by stop()', () => {
     await vi.waitFor(() => expect(started).toBe(true))
     await bot.stop()
     expect(failure).toBeUndefined()
+  })
+})
+
+describe('a timer that fires before the clock reaches the slot', () => {
+  it('runs the task on time instead of leaving it to the next poll', async () => {
+    let behind = 0
+    const store = new MemoryScheduleStore()
+    const claimDue = store.claimDue.bind(store)
+    // The clock catches up while the early claim is being refused.
+    store.claimDue = async (...args) => { const claim = await claimDue(...args); behind = 0; return claim }
+    const s = new Scheduler({ store, tickMs: 60_000, now: () => Date.now() - behind })
+    let runs = 0
+    s.delay(40, once, async () => { runs++ })
+    await s.start()
+    behind = 15
+    await vi.waitFor(() => expect(runs).toBe(1))
+    await s.stop()
   })
 })
 
