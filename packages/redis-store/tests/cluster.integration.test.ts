@@ -29,6 +29,7 @@ import { runUserDataConformance } from '../../../test-utils/user-data-conformanc
 import { runStoreModelFuzz } from '../../../test-utils/store-model-fuzz.js'
 import { runScheduleStoreConformance } from '../../../test-utils/schedule-store-conformance.js'
 import { runLeaseConformance } from '../../../test-utils/lease-conformance.js'
+import { runSessionStoreConformance } from '../../../test-utils/session-store-conformance.js'
 import { runDurabilityConformance, runDurableKvConformance } from '../../../test-utils/durability-conformance.js'
 import { runCrashRecoveryMatrix, type CrashMatrixDeps } from '../../../test-utils/durability-crash.js'
 import { REDIS_CLIENT_MAJOR, type NodeRedisCluster } from './nodeRedis.js'
@@ -106,6 +107,16 @@ if (CLUSTER_URL) {
       const store = new RedisStore({ client, prefix })
       await store.start()
       return { store: store.schedules(), teardown: () => cleanupPrefix(client, prefix) }
+    },
+  })
+
+  runSessionStoreConformance('RedisSessionStore (real cluster)', {
+    async make() {
+      const client = await sharedClient()
+      const prefix = freshPrefix('sess')
+      const store = new RedisStore({ client, prefix })
+      await store.start()
+      return { store: store.sessions(), teardown: () => cleanupPrefix(client, prefix) }
     },
   })
 

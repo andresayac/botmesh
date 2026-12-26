@@ -1,7 +1,8 @@
 /**
  * `@botmesh/redis-store/internal` — the key-layout internals.
  *
- * Key builders of both layouts (`storeKeys`, `coordKeys`, `scheduleKeys`, `userDataKeys`),
+ * Key builders of both layouts (`storeKeys`, `coordKeys`, `scheduleKeys`, `sessionKeys`,
+ * `userDataKeys`),
  * the cluster layout's bucket and segment encoding (`bucketOf`, `encodeSegment`,
  * `INDEX_BUCKETS`, `LAYOUT_MARKER`) and the CRC16 hash-slot helpers (`hashSlot`,
  * `hashTagOf`, `assertOneSlot`). They are exported for tooling that inspects or repairs a
@@ -25,8 +26,9 @@ export {
   coordKeys,
   encodeSegment,
   scheduleKeys,
+  sessionKeys,
   storeKeys,
   userDataKeys,
 } from './layout.js'
-export type { CoordKeys, IndexedKind, ScheduleKeys, StoreKeys, UserDataKeys } from './layout.js'
+export type { CoordKeys, IndexedKind, ScheduleKeys, SessionKeys, StoreKeys, UserDataKeys } from './layout.js'
 export { assertOneSlot, hashSlot, hashTagOf } from './slot.js'

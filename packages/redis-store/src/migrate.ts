@@ -41,6 +41,7 @@ import {
   CAS_INDEXED_SCRIPT, MAX_COUNTER_SCRIPT, READ_WITH_TTL_SCRIPT, ZRANGE_RAW_SCRIPT,
 } from './clusterScripts.js'
 import { MERGE_CAS_SCRIPT } from './scripts.js'
+import { SESSION_DUMP_SCRIPT, SESSION_RESTORE_SCRIPT } from './sessionScripts.js'
 import {
   LAYOUT_MARKER, assertLayoutPrefix, scheduleKeys, storeKeys, userDataKeys, coordKeys,
   type RedisKeyLayout,
@@ -52,11 +53,11 @@ import { isRedisClusterClient, withClusterRetry, type AnyRedisClient } from './c
 /** The families of keys the migration knows. */
 export type KeyspaceNamespace =
   | 'messages' | 'chats' | 'contacts' | 'checkpoints' | 'conversations' | 'cursors'
-  | 'locks' | 'coordination' | 'schedules' | 'leases' | 'userData' | 'durability'
+  | 'locks' | 'coordination' | 'schedules' | 'leases' | 'userData' | 'durability' | 'sessions'
 
 const ALL_NAMESPACES: KeyspaceNamespace[] = [
   'messages', 'chats', 'contacts', 'checkpoints', 'conversations', 'cursors',
-  'locks', 'coordination', 'schedules', 'leases', 'userData', 'durability',
+  'locks', 'coordination', 'schedules', 'leases', 'userData', 'durability', 'sessions',
 ]
 
 export interface MigrateKeyspaceOptions {
@@ -157,7 +158,7 @@ async function pool<T>(items: T[], limit: number, fn: (item: T) => Promise<void>
  * Enumerate keys matching `pattern`, optionally of one TYPE (SCAN … TYPE when available).
  * A cluster client is scanned on every master (no TYPE filter: callers check the key shape).
  */
-async function listKeys(client: RedisLikeClient, pattern: string, type?: 'zset' | 'string'): Promise<string[]> {
+async function listKeys(client: RedisLikeClient, pattern: string, type?: 'zset' | 'string' | 'hash'): Promise<string[]> {
   if (isRedisClusterClient(client)) return scanEverywhere(client as AnyRedisClient, pattern)
   if (typeof client.scanIterator === 'function' && type) {
     const seen = new Set<string>()
@@ -665,6 +666,25 @@ export async function migrateToClusterLayout(opts: MigrateKeyspaceOptions): Prom
     },
   })
 
+  plans.push({
+    ns: 'sessions',
+    run: async () => {
+      if (sameKeyspace) return []
+      const base = `${p}:session:`
+      await pool(await listKeys(source, `${escapeGlob(base)}*`, 'hash'), limit, async (key) => {
+        const dump = ((await source.eval(SESSION_DUMP_SCRIPT, { keys: [key] })) as unknown[]).map(String)
+        if (dump.length === 0) return // vanished meanwhile
+        const targetKey = targetPrefix + key.slice(p.length)
+        keep.sessions.add(targetKey)
+        const written = noWrites || Number(await target.eval(SESSION_RESTORE_SCRIPT, { keys: [targetKey], arguments: [overwrite ? '1' : '0', ...dump] })) === 1
+        if (written) report.copied.sessions++
+        else report.skippedExisting.sessions++
+      })
+      await prune('sessions', `${escapeGlob(targetPrefix)}:session:*`)
+      return [] // never deleted: other layouts share these names
+    },
+  })
+
   const toDelete: string[] = []
   for (const plan of plans) {
     if (!include.has(plan.ns)) continue
@@ -743,6 +763,7 @@ export async function inspectKeyspace(opts: { client: AnyRedisClient; prefix?: s
     else if (rest.startsWith('conv:')) { bump(legacy, 'conversations'); bump(cluster, 'conversations') }
     else if (rest.startsWith('cursor:')) { bump(legacy, 'cursors'); bump(cluster, 'cursors') }
     else if (rest.startsWith('lease:')) { bump(legacy, 'leases'); bump(cluster, 'leases') }
+    else if (rest.startsWith('session:')) { bump(legacy, 'sessions'); bump(cluster, 'sessions') }
     else if (rest.startsWith('{durable:')) { bump(legacy, 'durability'); bump(cluster, 'durability') }
   }
   const marker = str(await (opts.client as RedisLikeClient).get(`${p}:{meta}:layout`))

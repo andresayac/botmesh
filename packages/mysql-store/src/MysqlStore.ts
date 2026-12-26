@@ -45,7 +45,8 @@ import type {
 import { legacyMessageKey, messageKey } from '@botmesh/core/spi'
 import { MysqlUserData } from './userData.js'
 import { toJson } from './json.js'
-import { MysqlScheduleStore } from './schedules.js'
+import { MysqlScheduleStore, type MysqlScheduleQueryable } from './schedules.js'
+import { MysqlSessionStore } from './sessions.js'
 import { createMysqlPool, type MysqlPoolConfig } from './driver.js'
 
 /**
@@ -778,7 +779,26 @@ export class MysqlStore implements IStore {
    * started (the bot starts its store before the scheduler).
    */
   schedules(): MysqlScheduleStore {
-    return (this.scheduleStore ??= new MysqlScheduleStore({
+    return (this.scheduleStore ??= new MysqlScheduleStore(this.shared()))
+  }
+
+  /* Transport sessions ------------------------------------------------------- */
+
+  private sessionStore?: MysqlSessionStore
+
+  /**
+   * Where a transport keeps its login, on this store's pool and `tablePrefix` (tables
+   * `{prefix}session_owners` and `{prefix}session_records`, created when the transport
+   * starts): `new BaileysProvider({ sessionStore: store.sessions() })`. Always the same
+   * instance. This store must be started first; the bot does it when it is the bot's store.
+   */
+  sessions(): MysqlSessionStore {
+    return (this.sessionStore ??= new MysqlSessionStore(this.shared()))
+  }
+
+  /** This store's pool (whatever it is at the time of each call) and prefix, for the stores it hands out. */
+  private shared(): { pool: MysqlScheduleQueryable; tablePrefix: string } {
+    return {
       pool: {
         query: (sql: string, params?: readonly unknown[]) => this.query(sql, params),
         getConnection: () => {
@@ -787,7 +807,7 @@ export class MysqlStore implements IStore {
         },
       },
       tablePrefix: this.t.messages.slice(0, -'messages'.length),
-    }))
+    }
   }
 
   /* Lifecycle -------------------------------------------------------------- */

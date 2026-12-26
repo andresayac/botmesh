@@ -11,7 +11,7 @@ import * as main from '../src/index.js'
 import * as internal from '../src/internal.js'
 
 const MAIN_VALUES = [
-  'RedisCoordinator', 'RedisDurability', 'RedisDurableKv', 'RedisLeaseProvider', 'RedisScheduleStore', 'RedisStore',
+  'RedisCoordinator', 'RedisDurability', 'RedisDurableKv', 'RedisLeaseProvider', 'RedisScheduleStore', 'RedisSessionStore', 'RedisStore',
   'inspectKeyspace', 'isRedisClusterClient', 'migrateToClusterLayout', 'withClusterRetry',
 ] as const
 
@@ -20,7 +20,7 @@ const MAIN_DEPRECATED_VALUES = ['INDEX_BUCKETS', 'LAYOUT_MARKER', 'bucketOf', 'e
 
 const INTERNAL_VALUES = [
   'INDEX_BUCKETS', 'LAYOUT_MARKER', 'assertLayoutPrefix', 'assertOneSlot', 'bucketOf', 'coordKeys', 'encodeSegment',
-  'hashSlot', 'hashTagOf', 'scheduleKeys', 'storeKeys', 'userDataKeys',
+  'hashSlot', 'hashTagOf', 'scheduleKeys', 'sessionKeys', 'storeKeys', 'userDataKeys',
 ] as const
 
 const keysOf = (ns: object) => Object.keys(ns).sort()
