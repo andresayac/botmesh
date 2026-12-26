@@ -29,6 +29,17 @@ const getMessage = (h: Harness, key: Partial<WAMessageKey>) =>
 const cacheSize = (h: Harness) => (h.provider as unknown as { msgCache: Map<string, unknown> }).msgCache.size
 
 describe('retry message cache', () => {
+  it('never hands a received message to a retry of one of the bot\'s own (it would be sent as the bot)', async () => {
+    const h = await connect(BaileysProvider)
+    await h.emit(upsert([text({ remoteJid: GROUP, id: 'X1' })]))
+    expect(await getMessage(h, { remoteJid: GROUP, id: 'X1', fromMe: true })).toBeUndefined()
+    // A client that copies the id of a message of the bot does not take its place either.
+    await h.emit(upsert([text({ remoteJid: GROUP, id: 'OWN', fromMe: true })], 'append'))
+    await h.emit(upsert([{ ...text({ remoteJid: GROUP, id: 'OWN' }), message: { conversation: 'forged' } }]))
+    expect(await getMessage(h, { remoteJid: GROUP, id: 'OWN', fromMe: true })).toEqual({ conversation: 'hi OWN' })
+    expect(await getMessage(h, { remoteJid: GROUP, id: 'OWN', fromMe: false })).toEqual({ conversation: 'forged' })
+  })
+
   it('answers getMessage for messages from chats the provider listens to', async () => {
     const h = await connect(BaileysProvider)
     await h.emit(upsert([text({ remoteJid: GROUP, id: 'G1' })]))
@@ -56,6 +67,6 @@ describe('retry message cache', () => {
   it('still caches the bot\'s own messages in ignored chats (e.g. its status posts)', async () => {
     const h = await connect(BaileysProvider)
     await h.emit(upsert([text({ remoteJid: 'status@broadcast', id: 'MINE', fromMe: true })], 'append'))
-    expect(await getMessage(h, { remoteJid: 'status@broadcast', id: 'MINE' })).toEqual({ conversation: 'hi MINE' })
+    expect(await getMessage(h, { remoteJid: 'status@broadcast', id: 'MINE', fromMe: true })).toEqual({ conversation: 'hi MINE' })
   })
 })

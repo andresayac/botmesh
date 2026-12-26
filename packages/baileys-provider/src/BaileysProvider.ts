@@ -7,12 +7,15 @@
  * internally so core never sees a WhatsApp concept.
  */
 
+import { basename } from 'node:path'
 import { Boom } from '@hapi/boom'
 import NodeCache from '@cacheable/node-cache'
 import makeWASocket, {
+  AuthFileCorruptError,
   type BaileysEventMap,
   type GroupParticipant,
   type WAMessage,
+  type proto,
   type WAMessageKey,
   fetchLatestBaileysVersion,
   makeCacheableSignalKeyStore,
@@ -58,7 +61,7 @@ import {
   type TrackedPoll,
 } from './polls.js'
 import type { BaileysAuthState, BaileysNativeMessage, BaileysSocket, PollStore } from './types.js'
-import { contextInfoOf, editedMessageOf, editProtocolKey, isSystemMessage, toInbound } from './toInbound.js'
+import { contextInfoOf, editedMessageOf, editProtocolKey, encryptedEditTarget, isStatusPost, isSystemMessage, openedEdit, toInbound } from './toInbound.js'
 import { parseBaileysMediaRef, serializeBaileysMediaRef } from './mediaRef.js'
 import { isRevoke, statusOfReceipt, statusOfUpdate } from './receipts.js'
 import { toCallEvent } from './toCallEvent.js'
@@ -212,7 +215,22 @@ function resolvePairingPhone(config: BaileysProviderConfig): string | undefined 
   return canonical ?? legacy
 }
 
-const cacheKey = (k: WAMessageKey) => `${k.remoteJid}:${k.id}`
+/** The error of a session file Baileys cannot read, saying what to do; `undefined` for any other error. */
+function corruptSession(err: unknown): Error | undefined {
+  if (!(err instanceof AuthFileCorruptError)) return undefined
+  const wrapped = new ProviderError(
+    `BaileysProvider: the session file ${basename(err.path)} is damaged and has no valid backup copy. ` +
+      'Nothing was deleted: restore the session folder from a backup, or remove it to pair the device again.',
+  )
+  wrapped.cause = err
+  return wrapped
+}
+
+/** Ids are chosen by the sending client: `fromMe` keeps someone else's message from taking the place of one of the bot's. */
+const cacheKey = (k: WAMessageKey) => `${k.remoteJid}:${k.id}${k.fromMe ? ':me' : ''}`
+
+/** One edit waiting for its decrypted text: the edited message plus who edits it. */
+const editKey = (k: WAMessageKey, id: string) => `${cacheKey({ ...k, id })}:${k.participant ?? ''}`
 
 /**
  * The Baileys key of a message ref: the native `WAMessage` key when the ref came
@@ -252,6 +270,8 @@ export function mapSendError(err: unknown, chatId: ChatId): ProviderError {
   return wrapped
 }
 
+/** Encrypted edits waiting for their decrypted text. */
+const MAX_ENCRYPTED_EDITS = 200
 const GROUP_ADMINS_TTL_MS = 60_000
 const MAX_GROUP_ADMINS = 500
 
@@ -283,7 +303,9 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
   /** The logger handed to Baileys (`makeWASocket`, the signal key store, media downloads). */
   private readonly waLogger: BaileysLogger
   private sock: ReturnType<typeof makeWASocket> | null = null
-  private msgRetryCounterCache = new NodeCache({ stdTTL: 0, useClones: false })
+  private readonly encryptedEdits = new Map<string, { message: WAMessage; target: proto.IMessageKey; type: BaileysEventMap['messages.upsert']['type'] }>()
+  /** Baileys keeps the count across reconnects and never resets it, so entries must expire. */
+  private msgRetryCounterCache = new NodeCache({ stdTTL: 3600, useClones: false })
   private authState: Awaited<ReturnType<typeof useMultiFileAuthState>> | null = null
   private version: [number, number, number] = [0, 0, 0]
   private reconnectPending = false
@@ -397,7 +419,7 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
     // Never two sockets on one session: WhatsApp would close one of them with 440.
     this.retireSocket('restart')
     const sessionDir = assertSessionDirectorySafe(this.config.sessionsDir, this.config.session)
-    const authState = await useMultiFileAuthState(sessionDir)
+    const authState = await useMultiFileAuthState(sessionDir).catch((err: unknown) => { throw corruptSession(err) ?? err })
     if (generation !== this.generation) return
     this.authState = authState
     // Never throws: on a network/parse failure Baileys falls back to the WA Web
@@ -606,7 +628,7 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
   private async buildSocket(): Promise<void> {
     if (!this.authState) throw new Error('auth state missing — call start() first')
     // Omit the key entirely when unset: makeWASocket spreads our config over its
-    // defaults, so `browser: undefined` would erase rc14's default identity.
+    // defaults, so `browser: undefined` would erase Baileys' default identity.
     const browser = resolveBrowser(this.config.browser)
 
     const make = (makeWASocket as unknown as { default?: typeof makeWASocket }).default ?? makeWASocket
@@ -619,6 +641,7 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
       generateHighQualityLinkPreview: true,
       markOnlineOnConnect: this.config.markOnlineOnConnect ?? false,
       syncFullHistory: this.config.syncFullHistory ?? false,
+      // By origin: a retry (`fromMe: true`) must only ever get one of the bot's own messages.
       getMessage: async (key: WAMessageKey) => this.msgCache.get(cacheKey(key))?.message ?? undefined,
     }) as ReturnType<typeof makeWASocket>
     this.sock = sock
@@ -651,8 +674,7 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
     if (e['lid-mapping.update']) await step('lid-mapping.update', () => this.cacheLidMapping(e['lid-mapping.update']))
 
     if (e['messages.upsert']) await step('messages.upsert', () => this.onMessagesUpsert(e['messages.upsert']!))
-    // Baileys 7 never fills `messages.update[].update.pollUpdates` (its vote
-    // decryption is commented out); votes are decrypted from the upsert instead.
+    // Votes are decrypted from their upsert (see polls.ts), not taken from `messages.update`.
     if (e['messages.reaction']) await step('messages.reaction', () => this.onReactions(e['messages.reaction']!))
     if (e['messages.update']) await step('messages.update', () => this.onMessagesUpdate(e['messages.update']!))
     if (e['message-receipt.update']) await step('message-receipt.update', () => this.onGroupReceipts(e['message-receipt.update']!))
@@ -683,7 +705,7 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
 
   private async onUpsertedMessage(message: WAMessage, type: BaileysEventMap['messages.upsert']['type']): Promise<void> {
     const jid = message.key?.remoteJidAlt ?? message.key?.remoteJid ?? ''
-    const accepted = this.acceptsChat(jid)
+    const accepted = this.acceptsChat(jid) && !isStatusPost(message)
     // Cache upserts, `append` included (Baileys emits the bot's own sends and
     // offline deliveries as `append`): getMessage() retries and poll vote
     // decryption both need them. Only messages from chats the bot listens to,
@@ -692,6 +714,12 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
     // evict the ones that matter.
     if (accepted || message.key?.fromMe) {
       this.rememberMessage(message)
+      const target = accepted ? encryptedEditTarget(message) : undefined
+      // Before any await: its decrypted text can come in the next batch.
+      if (target?.id) {
+        this.encryptedEdits.set(editKey(message.key, target.id), { message, target, type })
+        if (this.encryptedEdits.size > MAX_ENCRYPTED_EDITS) this.encryptedEdits.delete(this.encryptedEdits.keys().next().value!)
+      }
       await this.rememberPoll(message)
     }
     if (!accepted) return
@@ -911,8 +939,17 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
     for (const { key, update } of updates) {
       const id = key.id
       if (!id || !this.acceptsChat((key as IdentityKey).remoteJidAlt ?? key.remoteJid ?? '')) continue
+      const editedContent = update.message?.editedMessage?.message
       if (isRevoke(update)) {
         await this.onRevoke(key, id)
+        continue
+      }
+      if (editedContent) {
+        // Plain edits were delivered from their own upsert; only encrypted ones wait here.
+        const pending = this.encryptedEdits.get(editKey(key, id))
+        if (!pending) continue
+        this.encryptedEdits.delete(editKey(key, id))
+        await this.onUpsertedMessage(openedEdit(pending.message, pending.target, editedContent), pending.type)
         continue
       }
       const reported = key.fromMe ? statusOfUpdate(update) : undefined
@@ -955,9 +992,10 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
 
   /** JID forms of who wrote a group message this process has seen (empty when it has not). */
   private cachedAuthor(key: WAMessageKey, id: string): string[] {
-    const cached = this.msgCache.get(`${normalize(key.remoteJid ?? '')}:${id}`)
+    const chat = { remoteJid: normalize(key.remoteJid ?? ''), id }
+    if (this.msgCache.has(cacheKey({ ...chat, fromMe: true }))) return this.self().jids
+    const cached = this.msgCache.get(cacheKey(chat))
     if (!cached?.key) return []
-    if (cached.key.fromMe) return this.self().jids
     return this.jidCandidates(cached.key.participant, (cached.key as IdentityKey).participantAlt, cached.participant)
   }
 
@@ -979,7 +1017,9 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
 
   private async onCalls(calls: BaileysEventMap['call']): Promise<void> {
     for (const call of calls) {
-      const from = await this.canonicalId(call.from, call.callerPn)
+      // `callerPn` is an attribute the caller's client can choose (GHSA-gr39-hf76-ppfv): never
+      // learn from it nor use it as an identity. The mapping store knows the real one.
+      const from = await this.canonicalId(call.from)
       const groupId = call.groupJid ? await this.canonicalId(call.groupJid) : undefined
       this.fan({ kind: 'call', event: toCallEvent(call, from, groupId, this.callGroups) })
     }
@@ -1107,9 +1147,9 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
     if (!this.overlaps(named, isGroup ? chat : [...chat, ...this.self().jids])) return false
     const sender = isGroup ? this.jidCandidates(key.participant, key.participantAlt, message.participant) : chat
     for (const jid of chat) {
-      const cached = this.msgCache.get(`${jid}:${originalId}`)
+      if (this.msgCache.has(cacheKey({ remoteJid: jid, id: originalId, fromMe: true }))) return false
+      const cached = this.msgCache.get(cacheKey({ remoteJid: jid, id: originalId }))
       if (!cached?.key) continue
-      if (cached.key.fromMe) return false
       const author = isGroup
         ? this.jidCandidates(cached.key.participant, (cached.key as IdentityKey).participantAlt, cached.participant)
         : this.jidCandidates(cached.key.remoteJid, (cached.key as IdentityKey).remoteJidAlt)
@@ -1225,6 +1265,12 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
    */
   private onReconnectStartFailed(error: unknown): void {
     if (this.isShuttingDown) return
+    if (error instanceof Error && error.cause instanceof AuthFileCorruptError) {
+      // Trying again reads the same file. The folder is kept: it may be recoverable.
+      this.logger.error({ err: error }, 'giving up: the session cannot be read')
+      this.fan({ kind: 'connection', update: { state: 'closed', reason: 'unknown', detail: { message: error.message } } })
+      return
+    }
     if (this.reconnectAttempts >= this.reconnectPolicy.maxAttempts) {
       this.logger.error(
         { err: error, attempts: this.reconnectAttempts },

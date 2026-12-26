@@ -3,9 +3,10 @@
  *
  * WhatsApp encrypts every poll vote end to end with a key derived from the
  * poll's 32-byte `messageContextInfo.messageSecret`, the poll id, the poll
- * creator's JID and the voter's JID. Baileys 7 ships its own decryption
- * commented out (Utils/process-message.js), so `messages.update` never carries
- * `pollUpdates`: a vote only arrives as an encrypted `pollUpdateMessage` upsert.
+ * creator's JID and the voter's JID. A vote arrives as an encrypted
+ * `pollUpdateMessage` upsert, which is what this module decrypts. Since 7.2 Baileys
+ * also decrypts it into `messages.update` (`pollUpdates`); the provider ignores that
+ * copy, which carries neither the tally nor the chat and creator checks below.
  *
  * {@link PollTracker} remembers the polls this process sees (with their secret
  * and option hashes) and the vote messages already counted, {@link decryptVote}
@@ -40,12 +41,22 @@ export interface TrackedPoll {
   votes: Map<string, { hashes: string[]; at: number }>
 }
 
+/**
+ * The poll creation of an unwrapped content, whatever version WhatsApp used: V2 is the
+ * community-announcement poll, V3 the single-select one, V5 and V6 the ones with an end
+ * time or hidden voter names.
+ */
+export function pollCreationPart(content: proto.IMessage | null | undefined): proto.Message.IPollCreationMessage | undefined {
+  return content?.pollCreationMessage ?? content?.pollCreationMessageV2 ?? content?.pollCreationMessageV3 ??
+    content?.pollCreationMessageV5 ?? content?.pollCreationMessageV6 ?? undefined
+}
+
 /** The poll creation inside a message (any version, unwrapped), or `undefined`. */
 export function pollCreationOf(
   message: WAMessage,
 ): { name: string; options: string[]; secret?: Uint8Array } | undefined {
   const content = normalizeMessageContent(message.message)
-  const creation = content?.pollCreationMessage ?? content?.pollCreationMessageV2 ?? content?.pollCreationMessageV3
+  const creation = pollCreationPart(content)
   if (!creation) return undefined
   const secret = content?.messageContextInfo?.messageSecret ?? message.message?.messageContextInfo?.messageSecret
   return {

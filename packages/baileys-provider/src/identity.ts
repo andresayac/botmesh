@@ -64,7 +64,7 @@ export class IdentityStore {
   /**
    * Canonical id for a bare user/chat JID carried by a non-message event
    * (presence, call, group participant). Learns `alt`, the twin the event
-   * carries alongside (`callerPn`, `authorPn`, a participant's `phoneNumber`),
+   * carries alongside (`authorPn`, a participant's `phoneNumber`),
    * then applies the same rule as messages: learned LID → PN, device suffix
    * stripped. Group/broadcast JIDs pass through normalised.
    */

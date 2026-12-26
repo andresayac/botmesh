@@ -124,8 +124,9 @@ describe('group-participants.update', () => {
 })
 
 describe('call', () => {
-  it('emits the caller as the canonical PN when Baileys provides callerPn', async () => {
+  it('emits the caller as the canonical PN the mapping store knows', async () => {
     const h = await connect(BaileysProvider)
+    h.sock.lidMap.set(USER_LID, USER_PN)
     await h.emit({ call: [{ id: 'C1', chatId: USER_LID, from: USER_LID, callerPn: USER_PN, date: new Date(), offline: false, status: 'offer' }] })
     expect(h.ofKind('call')[0]?.event).toEqual({ id: 'C1', from: USER_PN, status: 'offer', chatId: USER_PN, isGroup: false, offline: false })
   })

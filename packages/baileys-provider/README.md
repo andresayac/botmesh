@@ -12,9 +12,8 @@ The **WhatsApp via [Baileys 7](https://github.com/WhiskeySockets/Baileys)** tran
 ## Requirements
 
 - **Node ≥ 22** (ESM-only).
-- **`@whiskeysockets/baileys` 7.0.0-rc14 or newer.** Since late July 2026 WhatsApp closes connections that use the previous handshake with `428 Connection Terminated`, even before showing the QR. rc14 brings the updated handshake (among other things, the WhatsApp Web version bundled in the package). If your lockfile resolves an older rc, upgrade it.
-- **Why a release candidate.** There is no stable Baileys 7 yet: as of October 2026 (checked with `npm view baileys dist-tags` and `npm view @whiskeysockets/baileys dist-tags`) `7.0.0-rc14` is the newest release and the npm `latest` tag, and the only stable line is the `6.7.x` `legacy` tag, which lacks the LID addressing this provider is built on. The dependency is pinned to the exact rc (an rc may break between candidates) and moves to 7.0.0 when it ships. See [Upstream upgrade policy](#upstream-upgrade-policy).
-- Network egress to `wss://web.whatsapp.com` and, at startup, to `raw.githubusercontent.com`: the provider queries the latest WhatsApp Web version published by Baileys. Without access it uses the version bundled in the installed release, which is why that release must be ≥ rc14.
+- **`@whiskeysockets/baileys` 7.3.1**, installed with this package. Do not override it with an older one: 7.0.0-rc14 and most of the 7.x releases before 7.3.1 have published security advisories, and WhatsApp closes connections that use the handshake from before July 2026 with `428 Connection Terminated`. See [Upstream upgrade policy](#upstream-upgrade-policy).
+- Network egress to `wss://web.whatsapp.com` and, at startup, to `raw.githubusercontent.com`: the provider queries the latest WhatsApp Web version published by Baileys. Without access it uses the version bundled in the installed release.
 
 ## Installation
 
@@ -30,6 +29,12 @@ pnpm add @botmesh/core @botmesh/baileys
   allowBuilds:
     '@whiskeysockets/baileys': false
     protobufjs: false
+  ```
+
+- **With npm and `better-sqlite3`** (for example through `@botmesh/sqlite-store`), add this to your `package.json`. Baileys 7.3.1 declares `better-sqlite3` 11 or 12 as an optional peer it does not use here, so npm refuses version 13 (`ERESOLVE`) or silently installs 12, which can abort the process on Node.js 24.19 or later. pnpm only warns.
+
+  ```json
+  "overrides": { "@whiskeysockets/baileys": { "better-sqlite3": "$better-sqlite3" } }
   ```
 
 - **ffmpeg** converts voice notes to Ogg/Opus. No binary is bundled: the provider runs `FFMPEG_PATH` when it is set, else the binary of the optional `ffmpeg-static` package when it is installed (with pnpm, allow its build script so it can download the binary), else `ffmpeg` on the `PATH` (`apt install ffmpeg`, `brew install ffmpeg`, `choco install ffmpeg`). `sharp` converts stickers. Both are only needed for those sends: without them the package still imports and sends everything else, and a voice note or sticker fails with an `UnsupportedContentError` that says how to install the missing tool.
@@ -49,7 +54,7 @@ bot.when('hi', (ctx) => ctx.reply('👋 Hello!'))
 await bot.start()   // the first time it prints the QR in the terminal: scan it from WhatsApp → Linked devices
 ```
 
-The session is stored in `./sessions/my-bot`; later starts reconnect without a QR. There is a full example (commands, flows, media, hooks, DI and scheduler) in [`examples/bot.ts`](https://github.com/andresayac/botmesh/blob/main/packages/baileys-provider/examples/bot.ts) (`pnpm --filter @botmesh/baileys example`).
+The session is stored in `./sessions/my-bot`; later starts reconnect without a QR. The folder holds thousands of small files (keys, their `.bak` copies and one file per message that can receive votes or encrypted edits) and grows with traffic: put it on a disk with room for them. Never share it between two processes. There is a full example (commands, flows, media, hooks, DI and scheduler) in [`examples/bot.ts`](https://github.com/andresayac/botmesh/blob/main/packages/baileys-provider/examples/bot.ts) (`pnpm --filter @botmesh/baileys example`).
 
 ## Configuration
 
@@ -147,12 +152,12 @@ When the socket closes, the provider emits `connection` with `state: 'closed'` a
 
 | Code | Meaning | What the provider does | `reason` |
 | --- | --- | --- | --- |
-| 401 `loggedOut`, 411 `multideviceMismatch` | The session is no longer valid | Deletes **only** that session's folder and starts over (new QR) | `sessionInvalid` |
+| 401 `loggedOut`, 411 `multideviceMismatch` | The session is no longer valid (WhatsApp unlinked the device) | Deletes **only** that session's folder and starts over (new QR) | `sessionInvalid` |
 | 440 `connectionReplaced`, 403 `forbidden` | Another instance uses the session, or forbidden | **Does not reconnect** (fighting the other instance risks the number) | `sessionTakenOver` |
 | 515 `restartRequired` | Normal restart after pairing | Reconnects instantly | `transient` |
 | Everything else (428, 408, 500, 503…) | Transient drop. Baileys also uses 500 (`badSession`) for TLS failures and stream errors without a code, so the session is kept | Exponential backoff: 1 s, 2 s, 4 s… up to 30 s, at most 10 attempts | `transient` |
 
-If `start()` fails during a reconnect (for example, no network), it is retried with the same backoff and the same cap. When the attempts run out, through transient drops or failed starts, a final `closed` is emitted with `detail.message: 'reconnect exhausted'`. With `reconnect: false` it never retries. The counter goes back to zero every time the connection opens. Tune the policy with an object: `reconnect: { maxAttempts: 20, baseMs: 2_000, capMs: 60_000 }` (an invalid value throws a `RangeError` at construction).
+If `start()` fails during a reconnect (for example, no network), it is retried with the same backoff and the same cap. A damaged session file is the exception: `start()` rejects naming the file, a reconnect stops at once with `reason: 'unknown'`, and nothing is deleted, so you can restore the folder from a backup. When the attempts run out, through transient drops or failed starts, a final `closed` is emitted with `detail.message: 'reconnect exhausted'`. With `reconnect: false` it never retries. The counter goes back to zero every time the connection opens. Tune the policy with an object: `reconnect: { maxAttempts: 20, baseMs: 2_000, capMs: 60_000 }` (an invalid value throws a `RangeError` at construction).
 
 ### Outbound media
 
@@ -173,13 +178,13 @@ The provider resolves it with an `IdentityStore` **before** emitting every event
 - It canonicalizes: when it knows a LID's PN, `chatId` and `senderId` use the **PN**. Otherwise they use the **LID**. Always normalized, without the device suffix (`:12`).
 - In groups, `chatId` is the group (`…@g.us`) and `senderId` is the canonicalized participant.
 - `ctx.senderInfo.platformData` carries `{ phoneNumber?, lid? }`: the PN when known and the raw LID as it arrived.
-- The other events go through the **same** canonicalization, so a person has the same id everywhere: the author of a reaction or a vote, the participants and the author (`actor`) of a group change, the caller (`call.from`) and the chat and keys of `presences`. The provider takes advantage of the PN Baileys includes in each event (`participantAlt`, `authorPn`, `callerPn`, the participant's `phoneNumber`) and, when it does not, queries the mapping store.
+- The other events go through the **same** canonicalization, so a person has the same id everywhere: the author of a reaction or a vote, the participants and the author (`actor`) of a group change, the caller (`call.from`) and the chat and keys of `presences`. The provider takes advantage of the PN Baileys includes in each event (`participantAlt`, `authorPn`, the participant's `phoneNumber`) and, when it does not, queries the mapping store. The `callerPn` of a call is not used: the caller's client can forge it. A caller whose number WhatsApp has not confirmed is identified by their LID.
 - In a reaction, `senderId` is **whoever reacts** and `ref.id` is the reacted message.
 - Mentions (`mentions`) and the author of the quoted message (`quoted.senderId`) are canonical too: in a group addressed by LID, WhatsApp mentions and quotes with LIDs, and the provider swaps them for the PN when it knows it (querying the mapping store if needed). That way `ctx.quoted?.senderId === provider.selfId` detects a reply to a message sent by the bot. The quote and the mentions are also read from captions of photos, videos and documents, and `quoted.ref` points at the quoted message (usable as `quoted` to reply in the thread).
 - Wrapped messages (disappearing mode, *view once*, document with caption) are unwrapped before being classified, so they arrive with their real `type`, `body` and `media`.
-- Baileys upserts every stanza before processing it. Those that are not something a person wrote (reactions, which arrive as the `reaction` event instead; deletes, which arrive as `message-deleted`; chat settings; sender-key distributions; placeholders for messages that failed to decrypt; group notice stubs) are not emitted as messages, so they never reach a catch-all handler or an `ask`. A text edit is the exception: it arrives as a message with the original `ref.id` (see `editedMessages`). Reactions in statuses, broadcast lists and channels are dropped like their messages (`ignoreBroadcasts`/`ignoreNewsletters`).
+- Baileys upserts every stanza before processing it. Those that are not something a person wrote (reactions, which arrive as the `reaction` event instead; deletes, which arrive as `message-deleted`; chat settings; sender-key distributions; placeholders for messages that failed to decrypt; group notice stubs) are not emitted as messages, so they never reach a catch-all handler or an `ask`. A text edit is the exception: it arrives as a message with the original `ref.id` (see `editedMessages`). Encrypted edits work the same way. Group statuses are not messages of the group and are dropped. Reactions in statuses, broadcast lists and channels are dropped like their messages (`ignoreBroadcasts`/`ignoreNewsletters`).
 - `provider.selfId` is the bot's normalized PN (`573000000000@s.whatsapp.net`, without the device suffix `:12` that `creds.me.id` stores), the same id its own reactions and votes carry. With `groupMode: 'mentions'`, the core compares mentions against `selfId`, so the bot answers whether it is mentioned by its number or by its LID.
-- In `group`, the provider translates Baileys' `modify` action (number change) into `action: 'update'`, but rc14 never gets to emit it: while processing the number change, Baileys runs `JSON.parse` on the notice's raw JIDs and throws before emitting the event. In practice, with rc14 a number change produces no `group` event at all.
+- In `group`, the provider translates Baileys' `modify` action (number change) into `action: 'update'`.
 - When sending to a LID, the provider uses the PN if it knows it and, otherwise, sends directly to the LID.
 
 `toJid(number)` builds a user JID (the chat id to pass to `bot.send()`) and `toJid({ groupId })` a group JID; it throws a `TypeError` for input without digits and for `{ groupId, userId }` (a group participant has no JID of its own). For advanced cases, `provider.getPNForLID(lid)` resolves a LID, and `IdentityStore` and the other JID helpers (`isPn`, `isLid`, `normalizeJid`, `sameUser`…) are in `@botmesh/baileys/internal` (see [Entries](#entries)).
@@ -304,7 +309,7 @@ The session folder (`creds.json` and the Signal keys) **is** the account: whoeve
 | `@botmesh/baileys` | `BaileysProvider` and its option types, `toJid` (phone number → chat id), `isEditedMessage`, `RateLimiter` / `RateLimiterTimeout`, the `PollStore` types and the opaque native types `BaileysNativeMessage`, `BaileysSocket`, `BaileysAuthState`. | Yes |
 | `@botmesh/baileys/internal` | The JID helpers, `IdentityStore`, the mappers (`toInbound`, `toOutbound`, `toCallEvent`), media processing, reconnect classification, session-path checks, the Baileys logger adapter and the typed handles `socketOf(provider)` / `authStateOf(provider)`. | No |
 
-**Native values are opaque.** The `raw` of an inbound message, the `native` of a `MessageRef`, the `raw` of a `SendResult`, `provider.socket` and `provider.auth` are typed `unknown`: their shape belongs to the pinned Baileys release candidate, and no Baileys type is part of the main entry's declarations (`pnpm api-check` enforces it). Cast them with your own `@whiskeysockets/baileys` import, or use the `/internal` helpers:
+**Native values are opaque.** The `raw` of an inbound message, the `native` of a `MessageRef`, the `raw` of a `SendResult`, `provider.socket` and `provider.auth` are typed `unknown`: their shape belongs to the pinned Baileys release, and no Baileys type is part of the main entry's declarations (`pnpm api-check` enforces it). Cast them with your own `@whiskeysockets/baileys` import, or use the `/internal` helpers:
 
 ```ts
 import { socketOf } from '@botmesh/baileys/internal'
@@ -317,11 +322,11 @@ The names that moved to `/internal` are still exported by the main entry as `@de
 
 ## Upstream upgrade policy
 
-- **Pinned exactly.** `@whiskeysockets/baileys` is pinned to one exact version (today `7.0.0-rc14`), never a range: release candidates have broken the handshake and the LID addressing between candidates.
-- **Each new candidate is a deliberate upgrade.** It lands in a `@botmesh/baileys` release only after the whole suite passes against it, including the LID/PN identity tests (`lid-identity`, `lid-only-identity`, `identity-contract`, `quoted-identity`, `event-identity`), and a login with a real phone. A candidate that WhatsApp needs (like rc14 for the July 2026 handshake) is shipped as a patch.
-- **7.0.0 stable.** When it ships, the pin moves to it after the same checks. The `6.7.x` `legacy` line is not supported: it lacks the LID addressing.
+- **Pinned exactly.** `@whiskeysockets/baileys` is pinned to one exact version (today `7.3.1`), never a range: Baileys publishes several releases a month, and some have broken the handshake, the LID addressing or message delivery.
+- **Each upgrade is deliberate.** It lands in a `@botmesh/baileys` release only after the whole suite passes against it, including the LID/PN identity tests (`lid-identity`, `lid-only-identity`, `identity-contract`, `quoted-identity`, `event-identity`), and a login with a real phone. Baileys fixes security problems only in its newest minor, and `pnpm audit` does not list most of its advisories: check [its advisories page](https://github.com/WhiskeySockets/Baileys/security/advisories) too.
+- **The `6.7.x` `legacy` line is not supported:** it lacks the LID addressing.
 - **What does not change on an upgrade:** the main entry's API. Native values are opaque, so a Baileys upgrade can only change what `/internal` and your own casts see.
-- **Overriding it** (e.g. `pnpm.overrides`) is at your own risk: an untested candidate can split identities or fail the handshake.
+- **Overriding it** (e.g. `pnpm.overrides`) is at your own risk: an untested release can split identities or fail the handshake.
 
 ## Limitations
 
@@ -334,8 +339,9 @@ The names that moved to `/internal` are still exported by the main entry as `@de
 
 | Symptom | Cause and fix |
 | --- | --- |
-| `428 Connection Terminated` before any QR | An old Baileys release or a custom `browser`. Make sure the lockfile resolves `@whiskeysockets/baileys` `7.0.0-rc14` and leave `browser` undefined. |
+| `428 Connection Terminated` before any QR | An old Baileys release or a custom `browser`. Make sure the lockfile resolves `@whiskeysockets/baileys` `7.3.1` and leave `browser` undefined. |
 | `ERR_PNPM_IGNORED_BUILDS` on install (pnpm 11) | Deny the build scripts of `@whiskeysockets/baileys` and `protobufjs` in `pnpm-workspace.yaml` (see [Installation](#installation)). |
+| `the session file … is damaged` | A session file is unreadable (full disk, a copy made while the bot was running). Restore the session folder from a backup, or delete it and pair again. |
 | `closed` with reason `sessionTakenOver` (440) | Another process, or WhatsApp Web elsewhere, uses the same session. The provider does not fight it: stop the other instance, then start again. |
 | A new QR on every start | The session folder is not kept between runs (a container without a volume, a different `sessionsDir` or working directory), or the device was unlinked (401: the provider deleted the session). Mount `sessionsDir` on persistent storage. |
 | `reconnect exhausted` | Ten transient drops in a row (no network, WhatsApp down). Restart the process or raise `reconnect.maxAttempts`. |
