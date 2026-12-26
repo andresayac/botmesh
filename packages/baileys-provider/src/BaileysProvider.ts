@@ -51,7 +51,7 @@ import {
   PayloadTooLargeError,
   parseDuration,
 } from '@botmesh/core'
-import { InboundFeed } from '@botmesh/core/spi'
+import { InboundFeed, type SessionStore } from '@botmesh/core/spi'
 import { classifyDisconnect, backoffDelay, resolveReconnectPolicy, type ReconnectPolicy } from './reconnect.js'
 import { putBounded } from './boundedMap.js'
 import { downloadInboundMedia } from './mediaDownload.js'
@@ -78,9 +78,12 @@ import {
   removeSessionDirectory,
   resolveSessionDirectory,
 } from './sessionPath.js'
+import { SessionTakenOverError, StoredSession } from './storedSession.js'
 
 const LID_CACHE_MAX = 2000
 const MSG_CACHE_MAX = 2000
+/** Longest wait on stop() for the socket to close, and then for the session's last writes. */
+const SETTLE_MS = 5_000
 /** LID lookups per message for mentioned users (the quoted author is always looked up). */
 const MAX_MENTION_LOOKUPS = 64
 
@@ -99,8 +102,22 @@ export interface QrConfig {
 
 /** Configuration for the WhatsApp (Baileys) transport. */
 export interface BaileysProviderConfig {
+  /** Name of the session: its folder in `sessionsDir`, or its name in `sessionStore`. Default `'default'`. */
   session?: string
+  /** Folder that holds the session folders. Default `'./sessions'`. Not with `sessionStore`. */
   sessionsDir?: string
+  /**
+   * Keep the session in a database instead of a folder: `store.sessions()` of
+   * `@botmesh/postgres-store`, `mysql-store`, `sqlite-store` or `redis-store`. The store must be
+   * started before the provider; the bot does it when it is the bot's own `store`.
+   *
+   * Only one process can use a session. The last one that starts takes it over; the previous one
+   * closes its connection and emits `closed` with the reason `sessionTakenOver`.
+   *
+   * To move an existing folder use {@link importSession}; to encrypt the values,
+   * {@link encryptSessionStore}.
+   */
+  sessionStore?: SessionStore
   /**
    * Browser identity advertised in the WhatsApp Web handshake. Leave it unset
    * (recommended): Baileys >= 7.0.0-rc14 then uses its own default,
@@ -292,6 +309,13 @@ const MAX_GROUP_ADMINS = 500
 /** How old a message received while disconnected may be with `offlineMessages: 'deliver'`. */
 const OFFLINE_MAX_AGE_MS = 24 * 60 * 60_000
 
+/** Wait for `work`, at most `ms`. Never rejects. */
+async function within(ms: number, work: Promise<unknown>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([work.catch(() => undefined), new Promise((resolve) => { timer = setTimeout(resolve, ms) })])
+  clearTimeout(timer)
+}
+
 /**
  * WhatsApp Web transport over Baileys. Native values (`raw`, `ref.native`, `socket`,
  * `auth`) are typed as opaque `unknown` aliases: their shape belongs to the pinned Baileys
@@ -325,6 +349,12 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
   private msgRetryCounterCache = new NodeCache({ stdTTL: 3600, useClones: false })
   private authState: Awaited<ReturnType<typeof useMultiFileAuthState>> | null = null
   private version: [number, number, number] = [0, 0, 0]
+  /** The session opened in `config.sessionStore` (never set with a folder). */
+  private stored: StoredSession | null = null
+  /** Tail of the session openings: two start() calls must claim in the order they were made. */
+  private opening: Promise<unknown> = Promise.resolve()
+  /** The next start() is an automatic reconnect: it must not claim a session somebody took over. */
+  private resuming = false
   private reconnectPending = false
   /** Timer of the scheduled reconnect, cleared by stop() so it never outlives the session. */
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null
@@ -379,6 +409,12 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
     this.rateLimiter = new RateLimiter(config.rateLimit)
     // Validate eagerly, before any filesystem or network operation.
     resolveSessionDirectory(this.config.sessionsDir, this.config.session)
+    if (config.sessionStore !== undefined) {
+      if (typeof config.sessionStore?.claim !== 'function' || typeof config.sessionStore.write !== 'function') {
+        throw new TypeError('BaileysProvider: sessionStore must be a session store, for example `store.sessions()`')
+      }
+      if (config.sessionsDir !== undefined) throw new TypeError('BaileysProvider: set either sessionsDir or sessionStore, not both')
+    }
     assertBrowserConfig(config.browser)
     this.pairingPhone = resolvePairingPhone(config)
     this.reconnectPolicy = resolveReconnectPolicy(config.reconnect)
@@ -426,6 +462,7 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
     return this.authState
   }
 
+  /** The session's folder. Not used, and never created, with `sessionStore`. */
   get sessionDir(): string {
     return resolveSessionDirectory(this.config.sessionsDir, this.config.session)
   }
@@ -446,13 +483,17 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
   async start(): Promise<void> {
     // A stop() (or a newer start()) while this one awaits makes it stale: it must not build a socket.
     const generation = ++this.generation
+    const resume = this.resuming
+    this.resuming = false
     this.pairingCodeRequested = false
     this.isShuttingDown = false
     // Never two sockets on one session: WhatsApp would close one of them with 440.
-    this.retireSocket('restart')
-    const sessionDir = assertSessionDirectorySafe(this.config.sessionsDir, this.config.session)
-    const authState = await useMultiFileAuthState(sessionDir).catch((err: unknown) => { throw corruptSession(err) ?? err })
-    if (generation !== this.generation) return
+    this.retireSocket('restart').catch(() => {})
+    const authState = this.config.sessionStore
+      ? await this.loadStoredSession(this.config.sessionStore, resume, generation)
+      : await useMultiFileAuthState(assertSessionDirectorySafe(this.config.sessionsDir, this.config.session))
+          .catch((err: unknown) => { throw corruptSession(err) ?? err })
+    if (!authState || generation !== this.generation) return
     this.authState = authState
     // Never throws: on a network/parse failure Baileys falls back to the WA Web
     // version bundled with the installed release (isLatest: false, error set).
@@ -469,7 +510,51 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
     this.cancelReconnect()
     this.isShuttingDown = true
     this.rateLimiter.reset()
-    this.retireSocket('shutdown')
+    const closed = this.retireSocket('shutdown')
+    if (!this.config.sessionStore) return
+    // The store may close right after this: let the socket's last writes reach it.
+    await within(SETTLE_MS, Promise.all([closed, this.opening]))
+    if (this.stored) await within(SETTLE_MS, this.settleStored(this.stored))
+  }
+
+  /** The auth state of `sessionStore`, or `null` when this start() must not go on. */
+  private async loadStoredSession(store: SessionStore, resume: boolean, generation: number): Promise<StoredSession['auth'] | null> {
+    if (resume && this.stored) return (await this.stored.stillOwned()) ? this.stored.auth : null
+    return (await this.openStored(store, generation))?.auth ?? null
+  }
+
+  /** Claim the session, after any opening still in progress; `null` when a newer start() or stop() made it pointless. */
+  private openStored(store: SessionStore, generation: number): Promise<StoredSession | null> {
+    const run = this.opening.then(async () => {
+      // Let go of it first: if it was taken over meanwhile, that must not cancel this start().
+      const previous = this.stored
+      this.stored = null
+      if (previous) await within(SETTLE_MS, this.settleStored(previous))
+      if (generation !== this.generation) return null
+      const opened = await StoredSession.open(store, this.config.session ?? 'default', (session) => this.onSessionTakenOver(session))
+      if (generation !== this.generation) return null
+      this.stored = opened
+      return opened
+    })
+    this.opening = run.catch(() => undefined)
+    return run
+  }
+
+  private settleStored(session: StoredSession): Promise<void> {
+    return session.settle().catch((err: unknown) => {
+      if (!(err instanceof SessionTakenOverError)) this.logger.error({ err }, 'the last changes of the session could not be stored')
+    })
+  }
+
+  /** The store refused a write: another process opened the session. Close, and do not fight for it. */
+  private onSessionTakenOver(session: StoredSession): void {
+    if (this.stored !== session || this.isShuttingDown) return
+    this.generation++
+    this.cancelReconnect()
+    this.retireSocket('session taken over').catch(() => {})
+    const message = 'the session was opened by another process'
+    this.logger.warn({ session: this.config.session ?? 'default' }, `not reconnecting: ${message}`)
+    this.fan({ kind: 'connection', update: { state: 'closed', reason: 'sessionTakenOver', detail: { message } } })
   }
 
   /**
@@ -478,18 +563,18 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
    * after a later start() and must not schedule a reconnect that races the new
    * socket.
    */
-  private retireSocket(reason: string): void {
+  private retireSocket(reason: string): Promise<void> {
     const sock = this.sock
-    if (!sock) return
+    if (!sock) return Promise.resolve()
     this.retired.add(sock)
     this.sock = null
     // It may throw or reject when the socket is already closed.
-    new Promise((resolve) => { resolve(sock.end(new Error(reason))) }).catch((err: unknown) => this.logger.debug({ err }, 'closing the socket failed'))
+    return new Promise<void>((resolve) => { resolve(sock.end(new Error(reason)) as void | Promise<void>) }).catch((err: unknown) => this.logger.debug({ err }, 'closing the socket failed'))
   }
 
   /**
    * Explicit destructive logout. Unlike {@link stop}, this unlinks the device
-   * and removes its local auth state, so a new QR/pairing flow will be required.
+   * and removes its session (folder or `sessionStore`), so a new QR/pairing flow will be required.
    */
   async logoutAndDeleteSession(): Promise<void> {
     this.generation++
@@ -504,7 +589,13 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
       try { await sock.logout() }
       finally { this.sock = null }
     }
-    removeSessionDirectory(this.config.sessionsDir, this.config.session)
+    if (this.config.sessionStore) {
+      const session = this.stored ?? (await this.openStored(this.config.sessionStore, this.generation))
+      await session?.wipe()
+      this.stored = null
+    } else {
+      removeSessionDirectory(this.config.sessionsDir, this.config.session)
+    }
     this.authState = null
   }
 
@@ -1279,6 +1370,22 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
 
       if (action === 'wipe') {
         this.logger.warn({ statusCode, detail: message }, 'session invalid — wiping')
+        if (this.stored) {
+          const generation = this.generation
+          try {
+            await this.stored.wipe()
+          } catch (err) {
+            if (err instanceof SessionTakenOverError || generation !== this.generation) return
+            // The database did not answer. Reconnecting gets the same close, which wipes again.
+            this.logger.error({ err }, 'could not delete the invalid session; trying again')
+            this.reconnectWithBackoff(statusCode, message)
+            return
+          }
+          if (generation !== this.generation) return
+          this.reconnectAttempts = 0
+          this.scheduleReconnect(0)
+          return
+        }
         try {
           removeSessionDirectory(this.config.sessionsDir, this.config.session)
         } catch (error) {
@@ -1295,16 +1402,21 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
         return
       }
       if (action === 'reconnect-now') { this.scheduleReconnect(0); return }
-      if (this.reconnectAttempts >= this.reconnectPolicy.maxAttempts) {
-        this.logger.error({ statusCode, detail: message, attempts: this.reconnectAttempts }, `giving up after ${this.reconnectPolicy.maxAttempts} reconnect attempts`)
-        this.fan({ kind: 'connection', update: { state: 'closed', reason: 'transient', detail: { code: statusCode, message: 'reconnect exhausted' } } })
-        return
-      }
-      const delay = backoffDelay(this.reconnectAttempts, this.reconnectPolicy.baseMs, this.reconnectPolicy.capMs)
-      this.reconnectAttempts++
-      this.logger.warn({ statusCode, detail: message, attempt: this.reconnectAttempts, delayMs: delay }, 'connection closed — reconnecting with backoff')
-      this.scheduleReconnect(delay)
+      this.reconnectWithBackoff(statusCode, message)
     }
+  }
+
+  /** Reconnect after a growing delay, or give up once the attempts of the policy are used. */
+  private reconnectWithBackoff(statusCode: number | undefined, message: string | undefined): void {
+    if (this.reconnectAttempts >= this.reconnectPolicy.maxAttempts) {
+      this.logger.error({ statusCode, detail: message, attempts: this.reconnectAttempts }, `giving up after ${this.reconnectPolicy.maxAttempts} reconnect attempts`)
+      this.fan({ kind: 'connection', update: { state: 'closed', reason: 'transient', detail: { code: statusCode, message: 'reconnect exhausted' } } })
+      return
+    }
+    const delay = backoffDelay(this.reconnectAttempts, this.reconnectPolicy.baseMs, this.reconnectPolicy.capMs)
+    this.reconnectAttempts++
+    this.logger.warn({ statusCode, detail: message, attempt: this.reconnectAttempts, delayMs: delay }, 'connection closed — reconnecting with backoff')
+    this.scheduleReconnect(delay)
   }
 
   private scheduleReconnect(delayMs: number): void {
@@ -1314,6 +1426,7 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
       this.reconnectTimer = null
       this.reconnectPending = false
       if (this.isShuttingDown) return
+      this.resuming = true
       void this.start().catch((error) => this.onReconnectStartFailed(error))
     }, delayMs)
   }
