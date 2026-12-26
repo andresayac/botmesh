@@ -710,6 +710,10 @@ const aiFull: ProjectTemplate = {
         '@botmesh/sqlite-store': botMeshRange('@botmesh/sqlite-store'),
         '@anthropic-ai/sdk': ANTHROPIC_SDK_VERSION,
         'better-sqlite3': BETTER_SQLITE3_VERSION,
+      }, {
+        // Baileys 7.3.1 declares better-sqlite3 11 or 12 as an optional peer it does not use here,
+        // which makes npm install 12: that one can abort the process on Node.js 24.19 and later.
+        overrides: { '@whiskeysockets/baileys': { 'better-sqlite3': '$better-sqlite3' } },
       }),
     },
     {
