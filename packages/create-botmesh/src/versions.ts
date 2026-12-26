@@ -13,7 +13,7 @@ export const BOTMESH_VERSIONS = {
   '@botmesh/events': '^1.0.0-beta.0',
   '@botmesh/evolution': '^1.0.0-beta.0',
   '@botmesh/flow-schema': '^1.0.0-beta.0',
-  '@botmesh/gohighlevel': '^1.0.0-beta.0',
+  '@botmesh/gohighlevel': '^1.0.0-beta.1',
   '@botmesh/graph-core': '^1.0.0-beta.2',
   '@botmesh/gupshup': '^1.0.0-beta.0',
   '@botmesh/http': '^1.0.0-beta.1',
