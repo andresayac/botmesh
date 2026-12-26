@@ -399,6 +399,22 @@ describe('moderationPlugin — scope and per-group config', () => {
     await bot.stop()
   })
 
+  it('a kick the platform refuses for that person is reported as failed and degrades to mute', async () => {
+    const provider = new AdminMockProvider()
+    provider.groups.removeParticipants = (async () => [{ userId: 'u1', ok: false, code: 403 }]) as never
+    const bot = await startBot(provider)
+    bot.plug(moderationPlugin({ provider, wordFilter: { banned: ['estafa'], action: 'kick' } }))
+    const reports = collect(bot)
+    groupMsg(provider, 'estafa')
+    await flush()
+    expect(reports[0].results).toEqual([
+      { action: 'kick', status: 'failed', error: expect.objectContaining({ message: expect.stringContaining('403') }) },
+      { action: 'mute', status: 'done', fallbackFor: 'kick' },
+    ])
+    expect(bot.injectTools.moderation?.isMuted('g1', 'u1')).toBe(true)
+    await bot.stop()
+  })
+
   it('controller.kick() reports provider support', async () => {
     const provider = new AdminMockProvider()
     const bot = await startBot(provider)

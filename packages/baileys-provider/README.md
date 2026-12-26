@@ -303,6 +303,44 @@ The session folder (`creds.json` and the Signal keys) **is** the account: whoeve
 - Add `sessions/` to `.gitignore`, restrict the folder permissions (e.g. `chmod 700`) and do not run two instances with the same session: WhatsApp would close one with `440 conflict`.
 - The provider logs no QR, codes or message bodies. With a `debug`-level logger Baileys' log is very verbose; do not leave it on in production.
 
+## Groups
+
+`provider.groups` manages groups with the same user ids your handlers see (`ctx.sender`). Most changes need the bot to be a **group admin**.
+
+```ts
+const { groups } = provider
+
+const info = await groups.info(chatId)          // subject, members with role, settings
+const admins = await groups.getAdmins(chatId)
+
+const [result] = await groups.addParticipants(chatId, [userId])
+if (result?.code === 403) {                     // their privacy settings refuse direct adds
+  await bot.sendText(userId, await groups.inviteLink(chatId))
+}
+
+await groups.setSettings(chatId, { onlyAdminsSend: true, approveJoins: true, disappearing: '7d' })
+
+bot.on('group', async (event) => {              // someone asks to enter
+  if (event.action === 'join-request') await groups.approveJoin(event.chatId, event.participants)
+})
+```
+
+| Task | Methods |
+| --- | --- |
+| Read | `info`, `list`, `getAdmins` |
+| Members | `addParticipants`, `removeParticipants`, `promote`, `demote` |
+| Group | `create`, `leave`, `setSubject`, `setDescription`, `setSettings` |
+| Invite links | `inviteLink`, `revokeInviteLink`, `inviteInfo`, `join` |
+| Join requests | `joinRequests`, `approveJoin`, `rejectJoin` |
+
+- **Check the results.** Member operations resolve with `{ userId, ok, code? }` for each person: WhatsApp can accept some and refuse others. `404` means not in the group, or no pending request.
+- An operation refused as a whole rejects with `GroupRequestError`, whose `code` is WhatsApp's answer (`401` or `403` usually mean the bot is not an admin).
+- Changes count against the rate limiter (`rateLimit`), like messages; reads do not. Adding many people who do not know the bot is a common reason for bans.
+- `setSettings` sends one request per setting, so an error can leave the first ones applied.
+- [`@botmesh/moderation`](https://www.npmjs.com/package/@botmesh/moderation) uses `provider.groups` to remove people and to recognize admins.
+
+These methods have not been tried against a real WhatsApp group yet: test them with a group of your own first.
+
 ## Capabilities
 
 | Capability | Value | Notes |
@@ -315,14 +353,14 @@ The session folder (`creds.json` and the Signal keys) **is** the account: whoeve
 | `typing` | ✅ | `composing` / `recording` / `paused` |
 | `presence` | ✅ | `presence` events |
 | `readReceipts` | ✅ | `markRead` |
-| `groups` | ✅ | group messages and participant events |
+| `groups` | ✅ | group messages, participant events, join requests and [administration](#groups) |
 | `templates` | ❌ | they require the Cloud API (`@botmesh/meta`) |
 | `interactionsRequireAck` | ❌ | |
 | `pushIngress` | ❌ | the provider keeps its own socket |
 
 ## Error mapping
 
-`send()`, `editMessage()` and `deleteMessage()` only reject with `ProviderError` subclasses from `@botmesh/core`. Failures from `sock.sendMessage`, the rate limiter and content preparation are converted like this:
+`send()`, `editMessage()`, `deleteMessage()` and `provider.groups` only reject with `ProviderError` subclasses (or a `TypeError` for an invalid argument in `provider.groups`). Failures from `sock.sendMessage`, the rate limiter and content preparation are converted like this:
 
 | Cause | Becomes |
 | --- | --- |
@@ -332,6 +370,7 @@ The session folder (`creds.json` and the Signal keys) **is** the account: whoeve
 | `kind: 'template'`, a `'native'` payload WhatsApp would not show, an edit of something that is not the bot's own text | `UnsupportedContentError` |
 | an invalid poll, a missing local media file, an unsupported media source, a voice note or sticker that cannot be converted (or whose `ffmpeg`/`sharp` cannot load) | `UnsupportedContentError` |
 | a media URL on a private host, or one that redirects there | `UnsupportedContentError` (over `remoteMedia.maxBytes`: `PayloadTooLargeError`) |
+| WhatsApp refuses a `provider.groups` operation | `GroupRequestError` (`code`) |
 | wait in the rate limiter queue longer than `maxWait` | `RateLimiterTimeout`, a subclass of `RateLimitedError` |
 | `stop()` with sends still queued | `ProviderError('RateLimiter reset')` |
 | no connected socket | `ProviderError('Provider not connected')` |
@@ -343,7 +382,7 @@ The session folder (`creds.json` and the Signal keys) **is** the account: whoeve
 
 | Import from | What it holds | Semver |
 | --- | --- | --- |
-| `@botmesh/baileys` | `BaileysProvider` and its option types, `toJid` (phone number → chat id), `isEditedMessage`, `RateLimiter` / `RateLimiterTimeout`, the `PollStore` types and the opaque native types `BaileysNativeMessage`, `BaileysSocket`, `BaileysAuthState`. | Yes |
+| `@botmesh/baileys` | `BaileysProvider` and its option types, `toJid` (phone number → chat id), `isEditedMessage`, `RateLimiter` / `RateLimiterTimeout`, `GroupRequestError` and the group types, the `PollStore` types and the opaque native types `BaileysNativeMessage`, `BaileysSocket`, `BaileysAuthState`. | Yes |
 | `@botmesh/baileys/internal` | The JID helpers, `IdentityStore`, the mappers (`toInbound`, `toOutbound`, `toCallEvent`), media processing, reconnect classification, session-path checks, the Baileys logger adapter and the typed handles `socketOf(provider)` / `authStateOf(provider)`. | No |
 
 **Native values are opaque.** The `raw` of an inbound message, the `native` of a `MessageRef`, the `raw` of a `SendResult`, `provider.socket` and `provider.auth` are typed `unknown`: their shape belongs to the pinned Baileys release, and no Baileys type is part of the main entry's declarations (`pnpm api-check` enforces it). Cast them with your own `@whiskeysockets/baileys` import, or use the `/internal` helpers:
@@ -352,7 +391,7 @@ The session folder (`creds.json` and the Signal keys) **is** the account: whoeve
 import { socketOf } from '@botmesh/baileys/internal'
 
 const sock = socketOf(provider) // typed Baileys socket, or null when not connected
-await sock?.groupCreate('My group', ['573001234567@s.whatsapp.net'])
+await sock?.updateProfileName('My bot')
 ```
 
 The names that moved to `/internal` are still exported by the main entry as `@deprecated` aliases until v3, except `toInbound` and `toOutbound`, whose signatures use Baileys' types.
@@ -392,4 +431,4 @@ The names that moved to `/internal` are still exported by the main entry as `@de
 - ESM only (`"type": "module"`); relative imports carry the `.js` extension.
 - To answer WhatsApp's resend requests (`getMessage`), the provider keeps the last 2000 messages of the chats it listens to and of the bot itself in memory. Messages from ignored chats (statuses, broadcast lists, channels) take no room.
 - Errors are logged under pino's `err` key, so the log shows message and stack. If you inject your own `logger`, keep pino's error serializer.
-- `provider.socket` exposes the Baileys socket for operations the `IProvider` does not cover (groups, profile…). It is typed `unknown` (`BaileysSocket`); `socketOf(provider)` from `@botmesh/baileys/internal` returns it typed. Use it carefully: whatever you do there bypasses the rate limiter and the error mapping.
+- `provider.socket` exposes the Baileys socket for operations the `IProvider` does not cover (profile, privacy…). It is typed `unknown` (`BaileysSocket`); `socketOf(provider)` from `@botmesh/baileys/internal` returns it typed. Use it carefully: whatever you do there bypasses the rate limiter and the error mapping.

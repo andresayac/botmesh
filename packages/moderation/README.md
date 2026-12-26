@@ -60,7 +60,7 @@ By default it only moderates **groups** (`applyTo: 'all'` includes private chats
 | `muteMs` | 10 minutes | How long `'mute'` ignores a user. |
 | `deleteWhileMuted` | `false` | Also delete what a muted user keeps sending. |
 | `warnings` | `{ max: 3, then: 'kick' }` | Escalation after N warnings (`'mute'` or `'kick'`); `false` disables it. |
-| `kickFallback` | `'mute'` | What `'kick'` does when the provider cannot kick (`'none'` = nothing). |
+| `kickFallback` | `'mute'` | What `'kick'` does when it is unsupported or fails (`'none'` = nothing). |
 | `maxTrackedUsers` | `10000` | Most warning counters kept in memory (the least recently warned is dropped). |
 | `messages` | built-in | Warning texts (see [Texts](#texts)). |
 | `priority` | `100` | `before('message')` priority. |
@@ -89,7 +89,7 @@ The config is validated when you call `moderationPlugin()` (and again by `setGro
 | Action | How it runs | Without support |
 | --- | --- | --- |
 | `delete` | `provider.deleteMessage(ref)` | `status: 'unsupported'`. Without `provider` in the config, `ctx.delete()` is used and `'attempted'` is reported (it cannot be verified). |
-| `kick` | `provider.groups.removeParticipants(chatId, [userId])` | `'unsupported'` and, by default, degrades to `mute` (`kickFallback: 'none'` avoids it). |
+| `kick` | `provider.groups.removeParticipants(chatId, [userId])` | `'unsupported'`, or `'failed'` if the platform refuses (e.g. the bot is not a group admin). Both degrade to `mute` by default (`kickFallback: 'none'` avoids it). |
 | `mute` | Internal state: the user's messages are ignored for `muteMs` | Always available. |
 | `warn` | `bot.send` to the group, quoting the message and mentioning the user | `'failed'` if the send fails. |
 
@@ -104,7 +104,7 @@ interface GroupAdminApi {
 }
 ```
 
-No bundled provider exposes it yet, so today `kick` degrades to `mute` and admins come from `admins` / `isAdmin`. You can wrap your provider to add it (for example with your own WhatsApp or Telegram admin calls).
+`@botmesh/baileys` exposes it: make the bot an admin of the group and `kick` removes people. With the other providers `kick` degrades to `mute` and admins come from `admins` / `isAdmin`; you can wrap your provider to add it. `removeParticipants` must reject on failure, or resolve an array where `{ ok: false }` marks a person who was not removed.
 
 `GroupAdminApi` and `ModerationProvider.groups` are **`@experimental`**: they are outside semver until `@botmesh/core` defines a groups capability for providers, and their shape may change in a minor release. The rest of the API is covered by semver.
 
@@ -154,7 +154,7 @@ Without `messages`, the built-in texts follow the chat language: English by defa
 ## Limitations
 
 - State (spam windows, warnings, mutes) lives in memory: it is lost on restart and is not shared between replicas.
-- `kick` and provider admin lists need a provider with the optional `groups` namespace (none of the bundled providers has it yet).
+- `kick` and provider admin lists need a provider with the optional `groups` namespace (today only `@botmesh/baileys`).
 
 ## Troubleshooting
 
@@ -163,7 +163,7 @@ Without `messages`, the built-in texts follow the chat language: English by defa
 | Nothing is moderated in groups | The bot's `groupMode` is `'mentions'` or `'commands'` (the plugin warns at install): use `'all'`. Also check `groups[chatId] !== false` and `enabled`. |
 | Private chats are not moderated | By design: set `applyTo: 'all'`. |
 | `delete` reports `'unsupported'` | The provider has no `deleteMessage`, or it cannot delete other people's messages (the bot usually needs to be a group admin). |
-| `kick` turns into a mute | No bundled provider exposes `groups.removeParticipants`; see [Actions and degradation](#actions-and-degradation). |
+| `kick` turns into a mute | The provider cannot remove people (only `@botmesh/baileys` can), or the bot is not a group admin: the report's `error` says why; see [Actions and degradation](#actions-and-degradation). |
 | An admin gets warned | Add the id to `admins` or answer it from `isAdmin`; provider admin lists exist only when the provider exposes `groups.getAdmins`. |
 | `moderationPlugin()` throws a `TypeError`/`RangeError` | An option is invalid; the message names the field and what it must be. Use `false` to disable a rule instead of `0`. |
 | A word is not caught | Strings match whole words: use `wholeWord: false` or a RegExp for partial matches. |

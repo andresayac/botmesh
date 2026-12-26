@@ -249,7 +249,13 @@ export class Moderator implements ModerationController {
       return { action: 'kick', status: 'unsupported' }
     }
     try {
-      await groups.removeParticipants(chatId, [userId])
+      const results = await groups.removeParticipants(chatId, [userId])
+      // A provider may resolve with a result per person instead of rejecting.
+      const refused = Array.isArray(results) ? (results as Array<{ ok?: unknown; code?: unknown } | undefined>).find((r) => r?.ok === false) : undefined
+      if (refused) {
+        const code = typeof refused.code === 'number' ? ` (${refused.code})` : ''
+        return { action: 'kick', status: 'failed', error: new Error(`moderation: the platform refused to remove the user${code}`) }
+      }
       this.forget(chatId, userId)
       return { action: 'kick', status: 'done' }
     } catch (error) {
@@ -401,9 +407,9 @@ export class Moderator implements ModerationController {
       results.push(result)
       // Warn escalation: the max-th warning turns into mute/kick.
       if (escalate) queue.push(escalate)
-      // Degrade: an unsupported kick becomes a mute so the offender is at least ignored.
+      // Degrade: a kick that did not happen becomes a mute so the offender is at least ignored.
       if (
-        action === 'kick' && result.status === 'unsupported' &&
+        action === 'kick' && result.status !== 'done' &&
         (this.config.kickFallback ?? 'mute') === 'mute' && !done.has('mute')
       ) {
         done.add('mute')

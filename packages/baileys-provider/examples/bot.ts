@@ -24,7 +24,7 @@ import {
   slashCommandsPlugin,
   type MessageContext,
 } from '@botmesh/core'
-import { BaileysProvider, type BaileysNativePayload } from '../lib/index.js'
+import { BaileysProvider, GroupRequestError, type BaileysNativePayload } from '../lib/index.js'
 
 // =============================================================================
 // 1. CREAR EL BOT — inyectas el transporte (WhatsApp vía Baileys)
@@ -32,19 +32,18 @@ import { BaileysProvider, type BaileysNativePayload } from '../lib/index.js'
 
 const SESSION = 'demo-bot'
 
-const bot = new Bot({
-  debug: false,
-  provider: new BaileysProvider({
-    session: SESSION,
-    sessionsDir: './sessions',
-    qr: { terminal: true, small: true },
-    interactive: 'native',             // botones y listas reales (por defecto: texto numerado)
-    // pairingPhoneNumber: '+57300XXXXXXX',   // alternativa al QR
-    markOnlineOnConnect: false,        // no le "robes" las notificaciones push al teléfono
-    ignoreNewsletters: true,
-    ignoreBroadcasts: true,
-  }),
+const provider = new BaileysProvider({
+  session: SESSION,
+  sessionsDir: './sessions',
+  qr: { terminal: true, small: true },
+  interactive: 'native',             // botones y listas reales (por defecto: texto numerado)
+  // pairingPhoneNumber: '+57300XXXXXXX',   // alternativa al QR
+  markOnlineOnConnect: false,        // no le "robes" las notificaciones push al teléfono
+  ignoreNewsletters: true,
+  ignoreBroadcasts: true,
 })
+
+const bot = new Bot({ debug: false, provider })
 
 // =============================================================================
 // 2. EVENTOS DE CONEXIÓN
@@ -90,6 +89,8 @@ bot.plug(slashCommandsPlugin, {
     '  • visitas   → demo de inyección de dependencias',
     '  • botones, enlaces, lista, copiar, carrusel → mensajes interactivos',
     '  • editar    → el bot corrige su propio mensaje',
+    '  • en un grupo: grupo, enlace grupo, y expulsar / ascender / degradar @persona',
+    '    cerrar grupo, abrir grupo, solicitudes (solo administradores)',
   ].join('\n'),
 })
 
@@ -158,6 +159,45 @@ bot.when('editar', async (ctx: MessageContext) => {
   await new Promise((resolve) => { setTimeout(resolve, 2000) })
   await ctx.edit(sent.ref, 'Mensaje corregido')
 })
+
+// Administración de grupos: el bot debe ser administrador, y quien lo pide también.
+const groupCommand = (run: (ctx: MessageContext) => Promise<string>, adminsOnly = true) => async (ctx: MessageContext) => {
+  if (!ctx.isGroup) { await ctx.reply('Úsalo dentro de un grupo.'); return }
+  try {
+    if (adminsOnly && !(await provider.groups.getAdmins(ctx.from)).includes(ctx.sender)) {
+      await ctx.reply('Solo para administradores del grupo.')
+      return
+    }
+    await ctx.reply(await run(ctx))
+  } catch (error) {
+    await ctx.reply(error instanceof GroupRequestError ? `WhatsApp lo rechazó (${error.code}). ¿Es administrador el bot?` : 'No se pudo hacer.')
+  }
+}
+const report = (results: Array<{ ok: boolean; code?: number }>) =>
+  results.map((r) => (r.ok ? '✅ Hecho' : `❌ Rechazado (${r.code ?? 'sin código'})`)).join('\n') || 'No había nadie.'
+
+bot.when('grupo', groupCommand(async (ctx) => {
+  const info = await provider.groups.info(ctx.from)
+  const admins = info.members.filter((m) => m.role !== 'member').length
+  return `*${info.subject}*: ${info.size} miembros, ${admins} administradores. Aprobar ingresos: ${info.approveJoins ? 'sí' : 'no'}.`
+}, false))
+bot.when('enlace grupo', groupCommand((ctx) => provider.groups.inviteLink(ctx.from)))
+bot.when('cerrar grupo', groupCommand(async (ctx) => { await provider.groups.setSettings(ctx.from, { onlyAdminsSend: true }); return '🔒 Solo escriben los administradores.' }))
+bot.when('abrir grupo', groupCommand(async (ctx) => { await provider.groups.setSettings(ctx.from, { onlyAdminsSend: false }); return '🔓 Escriben todos.' }))
+bot.when('solicitudes', groupCommand(async (ctx) => {
+  const waiting = (await provider.groups.joinRequests(ctx.from)).map((r) => r.userId)
+  return waiting.length ? report(await provider.groups.approveJoin(ctx.from, waiting)) : 'No hay solicitudes.'
+}))
+bot.when(/^(expulsar|ascender|degradar)\b/i, groupCommand(async (ctx) => {
+  const people = [...(ctx.mentions ?? [])]
+  if (!people.length) return 'Menciona a la persona: expulsar @persona'
+  const action = ctx.body.trim().toLowerCase()
+  if (action.startsWith('expulsar')) return report(await provider.groups.removeParticipants(ctx.from, people))
+  if (action.startsWith('ascender')) return report(await provider.groups.promote(ctx.from, people))
+  return report(await provider.groups.demote(ctx.from, people))
+}))
+
+bot.on('group', (event) => { console.log('👥 Grupo:', event.action, event.participants.length) })
 
 // =============================================================================
 // 5. HANDLER DE MEDIA TIPADA (onImage)

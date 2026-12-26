@@ -86,12 +86,16 @@ export interface ModerationRules {
 /**
  * Optional group-admin namespace a provider MAY expose. Every method is optional.
  *
- * @experimental Outside semver: no bundled provider implements it yet and `@botmesh/core`'s
- * `IProvider` has no groups namespace. When core defines one, this shape may change in a
- * minor release. Today you can wrap your provider to add it yourself.
+ * `BaileysProvider.groups` implements it; for another provider you can wrap it yourself.
+ *
+ * @experimental Outside semver: `@botmesh/core`'s `IProvider` has no groups namespace. When
+ * core defines one, this shape may change in a minor release.
  */
 export interface GroupAdminApi {
-  /** Remove (kick) participants from a group. */
+  /**
+   * Remove (kick) participants from a group. Reject on failure, or resolve an array where an
+   * entry with `ok: false` is a person who was not removed.
+   */
   removeParticipants?(chatId: ChatId, userIds: UserId[]): Promise<unknown>
   /** Current admins of a group (used for admin bypass). */
   getAdmins?(chatId: ChatId): Promise<readonly UserId[]>
@@ -122,7 +126,7 @@ export interface ActionResult {
    * provider lacks the capability; `failed` — it threw (see `error`).
    */
   status: 'done' | 'attempted' | 'unsupported' | 'failed'
-  /** Set when this action replaced an unsupported one (kick → mute). */
+  /** Set when this action replaced one that was unsupported or failed (kick → mute). */
   fallbackFor?: ModerationAction
   error?: unknown
 }
@@ -162,7 +166,7 @@ export interface ModerationConfig extends ModerationRules {
    * mutes and stale admin lists are swept automatically.
    */
   maxTrackedUsers?: number
-  /** When `'kick'` is unsupported, fall back to `'mute'` (default) or do nothing. */
+  /** When `'kick'` is unsupported or fails (e.g. the bot is not an admin), fall back to `'mute'` (default) or do nothing. */
   kickFallback?: 'mute' | 'none'
   /** Before-hook priority (default `100`, so moderation runs before other hooks). */
   priority?: number
