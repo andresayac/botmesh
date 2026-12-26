@@ -291,6 +291,14 @@ export function wireLiveTest({ bot, provider, core, baileys, results, where, ses
   bot.on('message-deleted', ({ ref }) => { if (!old && deletable.has(ref.id)) results.mark('borrado') })
   bot.on('group', ({ action }) => console.log(`👥 Cambio en el grupo: ${action}`))
 
+  // What reaches the bot, without text or ids: tells "it never arrived" from "it was ignored".
+  provider.onEvent((event) => {
+    if (event.kind !== 'message' && event.kind !== 'interaction') return
+    const { chat, fromMe, type } = event.message ?? event.interaction
+    const why = fromMe ? ': ignorado, sale del número del bot (escribe desde otro número)' : ''
+    console.log(`📥 ${type ?? 'toque'} en ${chat?.kind === 'dm' ? 'privado' : 'grupo'}${why}`)
+  })
+
   // Only the chats that asked for the test get an answer: nobody else who writes to the number does.
   bot.when('prueba', async (ctx) => {
     active.add(ctx.from)
@@ -306,13 +314,19 @@ export function wireLiveTest({ bot, provider, core, baileys, results, where, ses
 
   /** A command that answers only in the chats that sent `prueba`. */
   const command = (trigger, run) => bot.when(trigger, async (ctx) => {
-    if (!active.has(ctx.from)) return
+    if (!active.has(ctx.from)) { console.log('   Ignorado: envía antes "prueba" en ese chat.'); return }
     await run(ctx)
   })
 
   if (!old) {
-    command('ayuda', (ctx) => ctx.reply(HELP))
-    command('ayuda grupo', (ctx) => ctx.reply(GROUP_HELP))
+    // Asking for help starts the test in that chat too.
+    bot.when('ayuda', async (ctx) => { active.add(ctx.from); await ctx.reply(HELP) })
+    bot.when('ayuda grupo', async (ctx) => {
+      active.add(ctx.from)
+      if (ctx.isGroup) results.mark('texto.grupo')
+      if (ctx.isGroup && ctx.sender.endsWith('@lid')) results.mark('lid.grupo')
+      await ctx.reply(ctx.isGroup ? GROUP_HELP : 'Envíalo dentro del grupo de prueba.')
+    })
     command('encuesta', (ctx) => ctx.poll('¿Funciona la encuesta?', ['Sí', 'No']))
     command('botones', (ctx) => ctx.buttons('¿Confirmas el pedido?', [{ id: 'toque:si', title: 'Sí' }, { id: 'toque:no', title: 'No' }]))
     command('enlaces', (ctx) => ctx.buttons('Más información:', [{ id: 'web', title: 'Abrir la web', url: 'https://botmesh.afaya.com.co/' }]))
