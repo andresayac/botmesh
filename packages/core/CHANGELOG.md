@@ -1,5 +1,61 @@
 # @botmesh/core
 
+## 2.0.0-beta.5
+
+### Minor Changes
+
+- 8828664: Group administration on Baileys.
+  
+  - `provider.groups` manages members, admins, settings, invite links and join requests, with the same user ids as `ctx.sender`. Member operations resolve with a result per person; an operation refused as a whole rejects with `GroupRequestError`.
+  - The `'group'` event has a new action, `'join-request'`: someone asks to enter a group that approves its members.
+  - `@botmesh/moderation`: with `BaileysProvider`, `kick` now removes the person when the bot is a group admin (it only muted them before), and the group's admins skip the rules (`adminBypass`). A kick that fails falls back to `mute`, like an unsupported one; `kickFallback: 'none'` turns that off.
+- 4d0f4a3: Keep the WhatsApp session of Baileys in a database.
+  
+  - `@botmesh/baileys`: `sessionStore` replaces the session folder. Only one process can use a session: the last one to start takes it over, and the previous one closes with the reason `sessionTakenOver`. `importSession()` copies an existing folder without a new QR, and `encryptSessionStore()` encrypts the values.
+  - `@botmesh/postgres-store`, `mysql-store`, `sqlite-store` and `redis-store`: `store.sessions()`. Redis needs `appendonly yes` and `maxmemory-policy noeviction`.
+  - `@botmesh/sqlite-store`: the file moves to schema version 3 (two new tables). Earlier releases refuse a file this one has opened, so back it up before upgrading.
+  - `@botmesh/core`: the `SessionStore` contract in `/spi` and `MemorySessionStore` in `/testing`.
+- 72e0671: Messages are no longer lost when the bot cannot take them.
+  
+  - A channel now learns whether the bot accepted a message: recorded in the journal or, without durability, stored and queued. Webhooks answer 503 when it was not (stopped, stopping, or the store or journal is down), Telegram polling keeps its offset and IMAP its cursor, so the message is delivered again.
+  - **`provider.ingest()` may return a promise:** use `await provider.ingest(...)` in your own webhook routes. `@botmesh/server` needs no change.
+  - When the store or journal fails, the bot also retries the message after 1, 5 and 15 seconds. With durability, what arrives while the bot stops is journaled and processed on the next start.
+  - `metrics().dropped` gains `stopped` and `failed`. `InboundFeed`, `ingestStatus` and `InboundNotAcceptedError` in `@botmesh/core/spi` help custom providers.
+- 8dadc1c: Three things the channel contract was missing:
+  
+  - **Threads.** `ctx.threadId` is the topic of a message in a Telegram forum. Replies, typing, previews and conversations stay in it, each topic has its own conversations, and `bot.send(chatId, content, { threadId })` and `bot.trigger(name, { threadId })` reach one from outside. Before this, replies in a forum went to the General topic.
+  - **Deleted messages.** `bot.on('message-deleted')` with Baileys, Evolution API, WPPConnect, Instagram and Discord. The content of the stored message is erased; `deletedMessages: 'keep'` keeps it and only sets `deletedAt`.
+  - **Contacts.** `ctx.sharedContacts` has the names, phones and user ids of shared contact cards.
+  
+  Provider authors: `toInboundContacts()` in `@botmesh/core/spi`, `ChatInfo.threadId`, `SendOptions.threadId` and the `message-deleted` event.
+- 72e0671: Orderly stop.
+  
+  - `bot.stop({ drain: true })` finishes the messages already accepted: handlers, queued messages, conversation steps and AI answers. Before, it only waited for sends in flight and the AI aborted its answers at once.
+  - New `stopOnSignals(bot, { timeout, cleanup })`: stops in order on SIGINT and SIGTERM, then exits. Generated projects call it.
+  - The `'stopping'` event carries `{ drain, signal }`.
+  - With durability, an AI answer cut short by the stop is given on the next start.
+- 121984d: `listChats`, `listContacts` and `listCheckpoints` accept `{ prefix }`, and the bot uses it: with several bots or tenants in one database, each one now reads only its own rows instead of everybody's. The stores also gain `getMessagesBySender()` (not Redis) and `listConversations()` (not Redis Cluster).
+- f843bd9: `bot.deleteSubject()` and `bot.exportSubject()` now reach all of a person's data. Before this, erasure missed the direct chats of channels where the chat id is not the user id (Discord, email), the AI history and the open flows kept in them, the durable journals, tickets and Chatwoot links.
+  
+  - A direct chat that is only theirs goes whole, with the bot's replies. In groups, what they wrote goes, and the bot's replies that quote it.
+  - The journals of `BotConfig.durability` are cleaned too (`result.journal`). Inbound records that failed for good are now dropped after 30 days: `durability.deadRetention`, `0` keeps them.
+  - Other ids of the same person are covered: the LID and phone number of WhatsApp, a BSUID, and any you pass in `{ aliases }`.
+  - Plugins take part with `ctx.onSubjectData({ export, erase })`; `tickets` and `chatwoot` do, and `email` forgets its threads.
+  - **Check `result.failures`** before confirming an erasure: a plugin or journal that could not be cleaned is listed there.
+  
+  Store, journal and provider authors: optional `IStore.getMessagesBySender`, `IStore.listConversations`, `InboxJournal.discard`, `IProvider.userAliases` and `IProvider.eraseSubject`.
+
+### Patch Changes
+
+- 7905edc: docs: the docs site moved to https://botmesh.afaya.com.co/ (Mintlify). Each package `homepage` and the README links to the guides point there, Spanish links use the new mirrored paths (`/es/guide/getting-started`) and anchors use the new slugs; the `eslint-plugin-botmesh` rules link `meta.docs.url` to the same section of the new site. The old GitHub Pages URLs redirect to the matching page.
+- cba7d87: - Durable tasks: `bot.stop()` waits up to 5 seconds for the running handlers, and an occurrence it cuts short runs again after the restart. It used to be marked as done, so a one-shot reminder was lost.
+  - `bot.forgetTask()` or `cancel()` on one replica ends a one-shot task on all of them. The other replicas registered it again and repeated it.
+  - Cron tasks without `timeZone` no longer run in a loop during the repeated hour of the autumn time change. They now follow the same daylight-saving rules as tasks with a zone.
+- d551bed: The minimum Node.js version is 22.19. The channels and every package that uses `@botmesh/http` already failed to import before 22.15, and `undici` requires 22.19.
+- 837f937: Work started in the background (socket close, sweeps, timers, queued sends) can no longer end the process with an unhandled rejection: every such promise now has an error handler.
+- 4342dd5: - `slashCommandsPlugin`: when the reply to an unknown `/command` cannot be sent, the error goes to the `'error'` event (or the log) instead of ending the process with an unhandled rejection.
+  - Forms: the email, number and multiselect validators no longer block the event loop for seconds on a very long answer. Emails over 320 characters and multiselect answers over 4096 are refused.
+
 ## 2.0.0-beta.4
 
 ### Minor Changes

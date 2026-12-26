@@ -1,5 +1,35 @@
 # @botmesh/sqlite-store
 
+## 1.0.0-beta.2
+
+### Minor Changes
+
+- 4d0f4a3: Keep the WhatsApp session of Baileys in a database.
+  
+  - `@botmesh/baileys`: `sessionStore` replaces the session folder. Only one process can use a session: the last one to start takes it over, and the previous one closes with the reason `sessionTakenOver`. `importSession()` copies an existing folder without a new QR, and `encryptSessionStore()` encrypts the values.
+  - `@botmesh/postgres-store`, `mysql-store`, `sqlite-store` and `redis-store`: `store.sessions()`. Redis needs `appendonly yes` and `maxmemory-policy noeviction`.
+  - `@botmesh/sqlite-store`: the file moves to schema version 3 (two new tables). Earlier releases refuse a file this one has opened, so back it up before upgrading.
+  - `@botmesh/core`: the `SessionStore` contract in `/spi` and `MemorySessionStore` in `/testing`.
+- 121984d: `listChats`, `listContacts` and `listCheckpoints` accept `{ prefix }`, and the bot uses it: with several bots or tenants in one database, each one now reads only its own rows instead of everybody's. The stores also gain `getMessagesBySender()` (not Redis) and `listConversations()` (not Redis Cluster).
+
+### Patch Changes
+
+- 7905edc: docs: the docs site moved to https://botmesh.afaya.com.co/ (Mintlify). Each package `homepage` and the README links to the guides point there, Spanish links use the new mirrored paths (`/es/guide/getting-started`) and anchors use the new slugs; the `eslint-plugin-botmesh` rules link `meta.docs.url` to the same section of the new site. The old GitHub Pages URLs redirect to the matching page.
+- d551bed: The minimum Node.js version is 22.19. The channels and every package that uses `@botmesh/http` already failed to import before 22.15, and `undici` requires 22.19.
+- Updated dependencies [8828664]
+- Updated dependencies [4d0f4a3]
+- Updated dependencies [7905edc]
+- Updated dependencies [cba7d87]
+- Updated dependencies [72e0671]
+- Updated dependencies [8dadc1c]
+- Updated dependencies [d551bed]
+- Updated dependencies [72e0671]
+- Updated dependencies [121984d]
+- Updated dependencies [f843bd9]
+- Updated dependencies [837f937]
+- Updated dependencies [4342dd5]
+  - @botmesh/core@2.0.0-beta.5
+
 ## 1.0.0-beta.1
 
 ### Major Changes

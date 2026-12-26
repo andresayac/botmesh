@@ -1,5 +1,39 @@
 # @botmesh/ai
 
+## 1.0.0-beta.2
+
+### Minor Changes
+
+- 7574eb4: Usage limits for the AI autoresponder, on by default: 30 messages per person every 10 minutes, 8000 characters per message and 40,000 characters of history. Set `limits.dailyTokens` for a daily token budget, or `limits: false` to remove them. Past a limit the model is not called and the user gets a short notice (`ai.limit.*`). Generated AI projects now answer in groups only when mentioned.
+- 72e0671: Orderly stop.
+  
+  - `bot.stop({ drain: true })` finishes the messages already accepted: handlers, queued messages, conversation steps and AI answers. Before, it only waited for sends in flight and the AI aborted its answers at once.
+  - New `stopOnSignals(bot, { timeout, cleanup })`: stops in order on SIGINT and SIGTERM, then exits. Generated projects call it.
+  - The `'stopping'` event carries `{ drain, signal }`.
+  - With durability, an AI answer cut short by the stop is given on the next start.
+
+### Patch Changes
+
+- 59a4327: - Presets move to current models: `deepseek-flash`, `qwen3.7-plus`, `kimi-k3.2-flash`, `openai/gpt-oss-120b` (Groq) and `deepseek-ai/DeepSeek-V4.1-Flash-1017` (Together). The previous defaults were retired or deprecated by their providers.
+  - The presets turn off or lower the reasoning of those models, and the new `extraBody` option adds or overrides request fields of the OpenAI-compatible providers.
+  - `reasoning_content` is sent back inside the tool loop, which DeepSeek requires.
+- 7905edc: docs: the docs site moved to https://botmesh.afaya.com.co/ (Mintlify). Each package `homepage` and the README links to the guides point there, Spanish links use the new mirrored paths (`/es/guide/getting-started`) and anchors use the new slugs; the `eslint-plugin-botmesh` rules link `meta.docs.url` to the same section of the new site. The old GitHub Pages URLs redirect to the matching page.
+- d551bed: The minimum Node.js version is 22.19. The channels and every package that uses `@botmesh/http` already failed to import before 22.15, and `undici` requires 22.19.
+- 837f937: Work started in the background (socket close, sweeps, timers, queued sends) can no longer end the process with an unhandled rejection: every such promise now has an error handler.
+- Updated dependencies [8828664]
+- Updated dependencies [4d0f4a3]
+- Updated dependencies [7905edc]
+- Updated dependencies [cba7d87]
+- Updated dependencies [72e0671]
+- Updated dependencies [8dadc1c]
+- Updated dependencies [d551bed]
+- Updated dependencies [72e0671]
+- Updated dependencies [121984d]
+- Updated dependencies [f843bd9]
+- Updated dependencies [837f937]
+- Updated dependencies [4342dd5]
+  - @botmesh/core@2.0.0-beta.5
+
 ## 1.0.0-beta.1
 
 ### Major Changes

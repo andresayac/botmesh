@@ -1,5 +1,15 @@
 # @botmesh/rag
 
+## 1.0.0-beta.1
+
+### Patch Changes
+
+- 7905edc: docs: the docs site moved to https://botmesh.afaya.com.co/ (Mintlify). Each package `homepage` and the README links to the guides point there, Spanish links use the new mirrored paths (`/es/guide/getting-started`) and anchors use the new slugs; the `eslint-plugin-botmesh` rules link `meta.docs.url` to the same section of the new site. The old GitHub Pages URLs redirect to the matching page.
+- d551bed: The minimum Node.js version is 22.19. The channels and every package that uses `@botmesh/http` already failed to import before 22.15, and `undici` requires 22.19.
+- Updated dependencies [7905edc]
+- Updated dependencies [d551bed]
+  - @botmesh/http@1.0.0-beta.2
+
 ## 1.0.0-beta.0
 
 ### Major Changes

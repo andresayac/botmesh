@@ -1,5 +1,45 @@
 # @botmesh/instagram
 
+## 1.0.0-beta.1
+
+### Minor Changes
+
+- 72e0671: Messages are no longer lost when the bot cannot take them.
+  
+  - A channel now learns whether the bot accepted a message: recorded in the journal or, without durability, stored and queued. Webhooks answer 503 when it was not (stopped, stopping, or the store or journal is down), Telegram polling keeps its offset and IMAP its cursor, so the message is delivered again.
+  - **`provider.ingest()` may return a promise:** use `await provider.ingest(...)` in your own webhook routes. `@botmesh/server` needs no change.
+  - When the store or journal fails, the bot also retries the message after 1, 5 and 15 seconds. With durability, what arrives while the bot stops is journaled and processed on the next start.
+  - `metrics().dropped` gains `stopped` and `failed`. `InboundFeed`, `ingestStatus` and `InboundNotAcceptedError` in `@botmesh/core/spi` help custom providers.
+- 8dadc1c: Three things the channel contract was missing:
+  
+  - **Threads.** `ctx.threadId` is the topic of a message in a Telegram forum. Replies, typing, previews and conversations stay in it, each topic has its own conversations, and `bot.send(chatId, content, { threadId })` and `bot.trigger(name, { threadId })` reach one from outside. Before this, replies in a forum went to the General topic.
+  - **Deleted messages.** `bot.on('message-deleted')` with Baileys, Evolution API, WPPConnect, Instagram and Discord. The content of the stored message is erased; `deletedMessages: 'keep'` keeps it and only sets `deletedAt`.
+  - **Contacts.** `ctx.sharedContacts` has the names, phones and user ids of shared contact cards.
+  
+  Provider authors: `toInboundContacts()` in `@botmesh/core/spi`, `ChatInfo.threadId`, `SendOptions.threadId` and the `message-deleted` event.
+
+### Patch Changes
+
+- The package homepage and the README's channel guide link point at the channel's own docs page (the channels guide is now split into one page per channel).
+- 7905edc: docs: the docs site moved to https://botmesh.afaya.com.co/ (Mintlify). Each package `homepage` and the README links to the guides point there, Spanish links use the new mirrored paths (`/es/guide/getting-started`) and anchors use the new slugs; the `eslint-plugin-botmesh` rules link `meta.docs.url` to the same section of the new site. The old GitHub Pages URLs redirect to the matching page.
+- d551bed: The minimum Node.js version is 22.19. The channels and every package that uses `@botmesh/http` already failed to import before 22.15, and `undici` requires 22.19.
+- Updated dependencies [8828664]
+- Updated dependencies [4d0f4a3]
+- Updated dependencies [7905edc]
+- Updated dependencies [cba7d87]
+- Updated dependencies [72e0671]
+- Updated dependencies [8dadc1c]
+- Updated dependencies [d551bed]
+- Updated dependencies [72e0671]
+- Updated dependencies [121984d]
+- Updated dependencies [f843bd9]
+- Updated dependencies [837f937]
+- Updated dependencies [4342dd5]
+- Updated dependencies [71b9b9c]
+  - @botmesh/core@2.0.0-beta.5
+  - @botmesh/graph-core@1.0.0-beta.3
+  - @botmesh/http@1.0.0-beta.2
+
 ## 1.0.0-beta.0
 
 ### Major Changes

@@ -1,5 +1,76 @@
 # @botmesh/baileys
 
+## 1.0.0-beta.2
+
+### Minor Changes
+
+- 2740246: Baileys `7.3.1` (it was `7.0.0-rc14`), which closes eleven security advisories. Existing session folders keep working, with no new QR.
+  
+  - **npm users with `better-sqlite3`:** add `"overrides": { "@whiskeysockets/baileys": { "better-sqlite3": "$better-sqlite3" } }` to your `package.json` (see the README).
+  - A resend request can only get the bot's own messages. Before, someone in a group could make the bot send their text as its own.
+  - The phone number a caller declares is no longer trusted: it could give one person another person's `senderId`. `call.from` is the LID when WhatsApp has not confirmed the number.
+  - Encrypted edits arrive like plain ones, and polls with an end time or hidden voters are read.
+  - Group statuses no longer arrive as messages of the group, nor pins and encrypted envelopes as `unknown` messages.
+  - A damaged session file stops the bot with an error that names it; nothing is deleted.
+- 8828664: Group administration on Baileys.
+  
+  - `provider.groups` manages members, admins, settings, invite links and join requests, with the same user ids as `ctx.sender`. Member operations resolve with a result per person; an operation refused as a whole rejects with `GroupRequestError`.
+  - The `'group'` event has a new action, `'join-request'`: someone asks to enter a group that approves its members.
+  - `@botmesh/moderation`: with `BaileysProvider`, `kick` now removes the person when the bot is a group admin (it only muted them before), and the group's admins skip the rules (`adminBypass`). A kick that fails falls back to `mute`, like an unsupported one; `kickFallback: 'none'` turns that off.
+- a66edd7: Native buttons and lists, message edits and mentions.
+  
+  - `interactive: 'native'` sends `buttons`, `list` and `card` content as real WhatsApp buttons and lists (default: numbered text, as before). A tap arrives as an interaction with the id of the button.
+  - `ctx.sendNative('baileys', { interactive })` sends carousels, link, call and copy buttons, and offers.
+  - `ctx.edit()` edits the bot's own text messages (it sent a new message before), and `SendOptions.mentions` works.
+  - Numbered text keeps the links of the buttons and the section titles and descriptions of a list. A `card` now sends its image, and rejects when the image cannot be downloaded.
+  - With the default mode too, a tap on native buttons that the bot's number sent is an interaction whose body is the id, not the visible text.
+- d78049a: Messages people sent while the bot was disconnected are processed on reconnect when they are less than 24 hours old (they were dropped). `offlineMessages: 'drop' | { maxAge }` changes it.
+- 9f9af2b: `bot.on('status')` now reports the delivery and read receipts of the bot's messages, and the sends that WhatsApp refuses after accepting them. `receipts` chooses which: `'direct'` (default) for 1:1 chats, `'all'` to add one event per group member, `'off'` for failures only. Messages deleted for everyone arrive as `message-deleted` (a deletion by a group admin is checked against the group), and shared contacts are on `ctx.sharedContacts`.
+- 3a21718: Inbound media is downloaded only from WhatsApp's servers, with a size and time limit and an integrity check. The address came from the sender, so anyone could make the bot request an internal URL or fill its memory. New option `inboundMedia: { maxBytes, timeoutMs }` (100 MiB and 2 minutes by default); larger files reject with `MediaTooLargeError`. `MediaRef.size` now carries the declared size.
+- 4d0f4a3: Keep the WhatsApp session of Baileys in a database.
+  
+  - `@botmesh/baileys`: `sessionStore` replaces the session folder. Only one process can use a session: the last one to start takes it over, and the previous one closes with the reason `sessionTakenOver`. `importSession()` copies an existing folder without a new QR, and `encryptSessionStore()` encrypts the values.
+  - `@botmesh/postgres-store`, `mysql-store`, `sqlite-store` and `redis-store`: `store.sessions()`. Redis needs `appendonly yes` and `maxmemory-policy noeviction`.
+  - `@botmesh/sqlite-store`: the file moves to schema version 3 (two new tables). Earlier releases refuse a file this one has opened, so back it up before upgrading.
+  - `@botmesh/core`: the `SessionStore` contract in `/spi` and `MemorySessionStore` in `/testing`.
+- 72e0671: Messages are no longer lost when the bot cannot take them.
+  
+  - A channel now learns whether the bot accepted a message: recorded in the journal or, without durability, stored and queued. Webhooks answer 503 when it was not (stopped, stopping, or the store or journal is down), Telegram polling keeps its offset and IMAP its cursor, so the message is delivered again.
+  - **`provider.ingest()` may return a promise:** use `await provider.ingest(...)` in your own webhook routes. `@botmesh/server` needs no change.
+  - When the store or journal fails, the bot also retries the message after 1, 5 and 15 seconds. With durability, what arrives while the bot stops is journaled and processed on the next start.
+  - `metrics().dropped` gains `stopped` and `failed`. `InboundFeed`, `ingestStatus` and `InboundNotAcceptedError` in `@botmesh/core/spi` help custom providers.
+- f843bd9: `bot.deleteSubject()` and `bot.exportSubject()` now reach all of a person's data. Before this, erasure missed the direct chats of channels where the chat id is not the user id (Discord, email), the AI history and the open flows kept in them, the durable journals, tickets and Chatwoot links.
+  
+  - A direct chat that is only theirs goes whole, with the bot's replies. In groups, what they wrote goes, and the bot's replies that quote it.
+  - The journals of `BotConfig.durability` are cleaned too (`result.journal`). Inbound records that failed for good are now dropped after 30 days: `durability.deadRetention`, `0` keeps them.
+  - Other ids of the same person are covered: the LID and phone number of WhatsApp, a BSUID, and any you pass in `{ aliases }`.
+  - Plugins take part with `ctx.onSubjectData({ export, erase })`; `tickets` and `chatwoot` do, and `email` forgets its threads.
+  - **Check `result.failures`** before confirming an erasure: a plugin or journal that could not be cleaned is listed there.
+  
+  Store, journal and provider authors: optional `IStore.getMessagesBySender`, `IStore.listConversations`, `InboxJournal.discard`, `IProvider.userAliases` and `IProvider.eraseSubject`.
+
+### Patch Changes
+
+- 137a74e: A connection closed with code 500 reconnects with backoff and keeps the session folder. Baileys uses that code for TLS failures and stream errors without a code, so valid sessions were deleted and had to scan a new QR. If your lockfile resolves `libsignal` 6.0.0, update it to 6.0.1 or later (`pnpm up -r libsignal --depth Infinity`): 6.0.0 prints session keys to the console, so also purge old logs that contain `Closing session`.
+- The package homepage and the README's channel guide link point at the channel's own docs page (the channels guide is now split into one page per channel).
+- 7905edc: docs: the docs site moved to https://botmesh.afaya.com.co/ (Mintlify). Each package `homepage` and the README links to the guides point there, Spanish links use the new mirrored paths (`/es/guide/getting-started`) and anchors use the new slugs; the `eslint-plugin-botmesh` rules link `meta.docs.url` to the same section of the new site. The old GitHub Pages URLs redirect to the matching page.
+- d551bed: The minimum Node.js version is 22.19. The channels and every package that uses `@botmesh/http` already failed to import before 22.15, and `undici` requires 22.19.
+- 837f937: Work started in the background (socket close, sweeps, timers, queued sends) can no longer end the process with an unhandled rejection: every such promise now has an error handler.
+- Updated dependencies [8828664]
+- Updated dependencies [4d0f4a3]
+- Updated dependencies [7905edc]
+- Updated dependencies [cba7d87]
+- Updated dependencies [72e0671]
+- Updated dependencies [8dadc1c]
+- Updated dependencies [d551bed]
+- Updated dependencies [72e0671]
+- Updated dependencies [121984d]
+- Updated dependencies [f843bd9]
+- Updated dependencies [837f937]
+- Updated dependencies [4342dd5]
+  - @botmesh/core@2.0.0-beta.5
+  - @botmesh/http@1.0.0-beta.2
+
 ## 1.0.0-beta.1
 
 ### Major Changes

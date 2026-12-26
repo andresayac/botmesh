@@ -1,5 +1,44 @@
 # @botmesh/redis-store
 
+## 1.0.0-beta.2
+
+### Minor Changes
+
+- 4d0f4a3: Keep the WhatsApp session of Baileys in a database.
+  
+  - `@botmesh/baileys`: `sessionStore` replaces the session folder. Only one process can use a session: the last one to start takes it over, and the previous one closes with the reason `sessionTakenOver`. `importSession()` copies an existing folder without a new QR, and `encryptSessionStore()` encrypts the values.
+  - `@botmesh/postgres-store`, `mysql-store`, `sqlite-store` and `redis-store`: `store.sessions()`. Redis needs `appendonly yes` and `maxmemory-policy noeviction`.
+  - `@botmesh/sqlite-store`: the file moves to schema version 3 (two new tables). Earlier releases refuse a file this one has opened, so back it up before upgrading.
+  - `@botmesh/core`: the `SessionStore` contract in `/spi` and `MemorySessionStore` in `/testing`.
+- 121984d: `listChats`, `listContacts` and `listCheckpoints` accept `{ prefix }`, and the bot uses it: with several bots or tenants in one database, each one now reads only its own rows instead of everybody's. The stores also gain `getMessagesBySender()` (not Redis) and `listConversations()` (not Redis Cluster).
+
+### Patch Changes
+
+- 7905edc: docs: the docs site moved to https://botmesh.afaya.com.co/ (Mintlify). Each package `homepage` and the README links to the guides point there, Spanish links use the new mirrored paths (`/es/guide/getting-started`) and anchors use the new slugs; the `eslint-plugin-botmesh` rules link `meta.docs.url` to the same section of the new site. The old GitHub Pages URLs redirect to the matching page.
+- d551bed: The minimum Node.js version is 22.19. The channels and every package that uses `@botmesh/http` already failed to import before 22.15, and `undici` requires 22.19.
+- d4450f1: `migrateToClusterLayout`:
+  
+  - New `copy: false`, to delete the source keys later without copying them again. `deleteSource: true` on a prefix that already uses the cluster layout now throws unless `copy` is set: the second copy brought back chats, checkpoints and user data deleted since the migration.
+  - The mirror rollback throws when the source has no layout marker (wrong prefix, second rollback, or a retry after an interrupted deletion). It used to delete the legacy data.
+  - A complete rollback removes the layout marker of the source before deleting its keys, also on another server.
+- 831d63d: - After a Redis outage longer than the lease, turns and leaderships granted since are no longer rejected as expired.
+  - `RedisCoordinator` and `RedisDurability` no longer hang on `stop()` when Redis does not answer, and with their own client `start()` fails at once if it cannot connect.
+- 8c8be37: The same option now has the same name everywhere. `PostgresStore`, `PostgresDurability` and `MysqlStore` accept `url`, like the Redis and Mongo stores; `DiscordProvider`, `TwilioProvider` and `DialogflowClient` accept `baseUrl`, like the other channels. The previous names (`connectionString`, `uri`, `apiUrl`, `apiBaseUrl`) keep working; giving both with different values throws. The Redis classes take any partial `LoggerLike` as `logger`.
+- 837f937: Work started in the background (socket close, sweeps, timers, queued sends) can no longer end the process with an unhandled rejection: every such promise now has an error handler.
+- Updated dependencies [8828664]
+- Updated dependencies [4d0f4a3]
+- Updated dependencies [7905edc]
+- Updated dependencies [cba7d87]
+- Updated dependencies [72e0671]
+- Updated dependencies [8dadc1c]
+- Updated dependencies [d551bed]
+- Updated dependencies [72e0671]
+- Updated dependencies [121984d]
+- Updated dependencies [f843bd9]
+- Updated dependencies [837f937]
+- Updated dependencies [4342dd5]
+  - @botmesh/core@2.0.0-beta.5
+
 ## 1.0.0-beta.1
 
 ### Major Changes

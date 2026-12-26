@@ -1,5 +1,17 @@
 # @botmesh/server
 
+## 1.0.0-beta.1
+
+### Minor Changes
+
+- 0a89d81: Slow connections can no longer block every webhook. Bodies being received used to count against `maxConcurrent`, so 64 unauthenticated connections sending a byte at a time left all routes answering 503. They now have their own limit, `maxReading` (256): past it the oldest unfinished body is dropped with 408. `maxConcurrent` only counts webhooks being ingested.
+
+### Patch Changes
+
+- 7905edc: docs: the docs site moved to https://botmesh.afaya.com.co/ (Mintlify). Each package `homepage` and the README links to the guides point there, Spanish links use the new mirrored paths (`/es/guide/getting-started`) and anchors use the new slugs; the `eslint-plugin-botmesh` rules link `meta.docs.url` to the same section of the new site. The old GitHub Pages URLs redirect to the matching page.
+- d551bed: The minimum Node.js version is 22.19. The channels and every package that uses `@botmesh/http` already failed to import before 22.15, and `undici` requires 22.19.
+- a4f03f4: A webhook rejected with 413 is logged as an error that names the provider and how to fix it.
+
 ## 1.0.0-beta.0
 
 ### Major Changes
