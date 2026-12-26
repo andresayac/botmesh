@@ -62,12 +62,28 @@ describe('toCallEvent (unit)', () => {
 })
 
 describe('BaileysProvider — call events', () => {
-  it('emits the caller as the PN their messages carry (callerPn present)', async () => {
+  it('emits the caller as the PN their messages carry (WhatsApp mapping known)', async () => {
     const h = await harness()
+    h.sock.lidMap.set(LID, PN)
     await h.emit({ 'messages.upsert': { type: 'notify', messages: [dm({ remoteJid: PN })] } })
     await h.emit({ call: [call({ from: '300000000000001:2@lid', callerPn: PN })] })
     expect(h.calls()[0]?.from).toBe(h.messages()[0]?.senderId)
     expect(h.calls()[0]).toMatchObject({ id: 'C1', from: PN, chatId: PN, isGroup: false, status: 'offer' })
+  })
+
+  it('a forged callerPn neither names the caller nor changes who anybody is', async () => {
+    const ADMIN = '573009999999@s.whatsapp.net'
+    const h = await harness()
+    await h.emit({ call: [call({ callerPn: ADMIN })] })
+    expect(h.calls()[0]?.from).toBe(LID)
+    await h.emit({ 'messages.upsert': { type: 'notify', messages: [dm({ remoteJid: LID })] } })
+    expect(h.messages()[0]?.senderId).toBe(LID)
+
+    // Someone whose phone is known keeps it.
+    await h.emit({ 'messages.upsert': { type: 'notify', messages: [dm({ remoteJid: LID, remoteJidAlt: PN })] } })
+    await h.emit({ call: [call({ id: 'C2', callerPn: ADMIN })] })
+    await h.emit({ 'messages.upsert': { type: 'notify', messages: [dm({ remoteJid: LID })] } })
+    expect(h.messages().at(-1)?.chatId).toBe(PN)
   })
 
   it('canonicalises a device-qualified LID caller with a learned mapping (same id as their messages)', async () => {
@@ -97,6 +113,7 @@ describe('BaileysProvider — call events', () => {
 
   it('projects a group call into the group across its updates', async () => {
     const h = await harness()
+    h.sock.lidMap.set(LID, PN)
     await h.emit({ call: [call({ id: 'G1', callerPn: PN, isGroup: true, groupJid: GROUP })] })
     await h.emit({ call: [call({ id: 'G1', status: 'terminate', isGroup: true })] })
     expect(h.calls().map((e) => [e.status, e.chatId, e.isGroup, e.from])).toEqual([

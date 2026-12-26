@@ -153,7 +153,7 @@ names tagged `@deprecated`.
 | --- | --- | --- | --- | --- |
 | `@botmesh/core` | GO | GO after this beta | 372 (31 dep.); `/internal` 79, `/spi` 95, `/testing` 118, `/testing/vitest` 6, `/dev` 52 | New in this beta: `/spi` flow-interpreter hooks (`pauseControls`, `runFormStep`), `bot.plug(plugin, config)` typed by the plugin, `/testing` doubles that compile under `exactOptionalPropertyTypes`. Open LOWs below. |
 | `@botmesh/ai` | GO | GO after this beta | 98 (3 dep.); `/internal` 39, `/testing` 5 | Kimi default model unconfirmed (outside semver). |
-| `@botmesh/baileys` | GO | GO after this beta (rc pin accepted) | 56 (34 dep.); `/internal` 58 | Upstream still `7.0.0-rc14`; pin and upgrade policy in the README. |
+| `@botmesh/baileys` | GO | GO after this beta | 56 (34 dep.); `/internal` 58 | Pinned to `7.3.1` (live test pending); pin and upgrade policy in the README. |
 | `@botmesh/meta` | GO | GO after this beta | 67 (5 dep.) | `ingest()` now answers 503 while the bot is stopped (was 200, so the webhook was lost). Typing indicator not implemented. |
 | `@botmesh/telegram` | GO | GO after this beta | 27 (1 dep.) | Poll-vote tracker in memory only. |
 | `@botmesh/sqlite-store` | GO | GO after this beta | 10 (2 dep.) | |
@@ -424,7 +424,12 @@ postgres-store 11, mysql-store 9, mongo-store 12.
 
 - [ ] Decide the [API-freeze notes](#api-freeze-notes) for the 26 promoted packages (cheap now,
   semver-breaking after 1.0).
-- [ ] Watch upstream Baileys for a stable 7.x (`latest` is still `7.0.0-rc14`).
+- [ ] Live test of Baileys `7.3.1` before publishing it, with a test number and a **copy** of a
+  session folder made with `7.0.0-rc14`: start without a QR; go back to rc14 with the copy; pair
+  by QR and by code; direct and group messages from a LID contact, a plain edit, a poll with
+  votes, a photo, a voice note, a deletion; unlink from the phone; cut the network for a minute;
+  size of the session folder after 24 hours.
+- [ ] Check the Baileys advisories (`pnpm audit` misses most of them) before every release.
 - [ ] Accept only fixes and those decisions in the public packages.
 
 ### Before stable (`pre exit`)

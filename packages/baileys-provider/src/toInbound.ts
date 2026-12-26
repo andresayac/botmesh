@@ -11,6 +11,7 @@ import { type ChatInfo, type ChatKind, type InboundContact, type InboundLocation
 import { toInboundContacts, toInboundLocation } from '@botmesh/core/spi'
 import { isPnUser, isLidUser, normalize } from './jid.js'
 import { canonicalKey, type IdentityStore } from './identity.js'
+import { pollCreationPart } from './polls.js'
 
 const MEDIA_KINDS = new Set<MessageType>(['image', 'video', 'audio', 'voice', 'document', 'sticker'])
 
@@ -37,12 +38,14 @@ export function contextInfoOf(content: proto.IMessage | null | undefined): Conte
 /**
  * Content parts that are protocol plumbing, never something a person wrote:
  * reactions (they arrive again as `messages.reaction`), deletes, edits and
- * chat settings (`protocolMessage`), sender-key distributions and the
- * `messageContextInfo` that rides along.
+ * chat settings (`protocolMessage`), sender-key distributions, pins, the
+ * `messageContextInfo` that rides along, and the encrypted envelopes Baileys opens and
+ * reports on their own (edits, comments, event answers, scheduled messages).
  */
 const SYSTEM_PARTS = new Set([
   'protocolMessage', 'senderKeyDistributionMessage', 'messageContextInfo',
-  'reactionMessage', 'encReactionMessage', 'keepInChatMessage',
+  'reactionMessage', 'encReactionMessage', 'keepInChatMessage', 'pinInChatMessage',
+  'secretEncryptedMessage', 'encCommentMessage', 'encEventResponseMessage', 'pollAddOptionMessage', 'conditionalRevealMessage',
 ])
 
 /**
@@ -58,8 +61,30 @@ export function isSystemMessage(message: WAMessage): boolean {
   return parts.length === 0 || parts.every((name) => SYSTEM_PARTS.has(name))
 }
 
+/**
+ * Whether an upserted message is a status: a group status (posted in the group's status, not
+ * written in its chat) has the group as `remoteJid`, so only its flags and wrapper tell.
+ */
+export function isStatusPost(message: WAMessage): boolean {
+  return !!(message.statusKind || message.isGroupStatus || message.message?.groupStatusMessage || message.message?.groupStatusMessageV2)
+}
+
 /** `proto.Message.ProtocolMessage.Type.MESSAGE_EDIT`. */
 const MESSAGE_EDIT = 14
+
+/** `proto.Message.SecretEncryptedMessage.SecretEncType.MESSAGE_EDIT`. */
+const ENCRYPTED_MESSAGE_EDIT = 2
+
+/** The message an encrypted text edit names, when `message` is one. Baileys sends the new text apart, in `messages.update`. */
+export function encryptedEditTarget(message: WAMessage): proto.IMessageKey | undefined {
+  const part = normalizeMessageContent(message.message)?.secretEncryptedMessage
+  return part && Number(part.secretEncType) === ENCRYPTED_MESSAGE_EDIT ? part.targetMessageKey ?? undefined : undefined
+}
+
+/** `envelope` as the plain edit it stands for, with the decrypted content. */
+export function openedEdit(envelope: WAMessage, target: proto.IMessageKey, editedMessage: proto.IMessage): WAMessage {
+  return { ...envelope, message: { protocolMessage: { type: MESSAGE_EDIT, key: target, editedMessage } } } as WAMessage
+}
 
 /** The MESSAGE_EDIT protocol message of `message` (bare or in an `editedMessage` wrapper). */
 function editProtocolOf(message: WAMessage | null | undefined): proto.Message.IProtocolMessage | undefined {
@@ -169,10 +194,9 @@ export function toInbound(message: WAMessage, identity: IdentityStore): InboundM
     const cards = m.contactMessage ? [m.contactMessage] : m.contactsArrayMessage?.contacts ?? []
     contacts = toInboundContacts(cards.map((c) => ({ name: c.displayName, vcard: c.vcard, userIdOf: (waId) => `${waId}@s.whatsapp.net` })))
   }
-  else if (m.pollCreationMessage || m.pollCreationMessageV2 || m.pollCreationMessageV3) {
-    // V3 is the single-select poll, V2 the community-announcement one.
+  else if (pollCreationPart(m)) {
     type = 'poll'
-    body = (m.pollCreationMessage ?? m.pollCreationMessageV2 ?? m.pollCreationMessageV3)?.name ?? ''
+    body = pollCreationPart(m)?.name ?? ''
   }
   // An encrypted vote. BaileysProvider decrypts these into `poll-vote` events and
   // never routes them here; kept for direct callers of this low-level mapper.

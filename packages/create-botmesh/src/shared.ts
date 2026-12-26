@@ -29,7 +29,7 @@ export const AI_POLICY_URL = 'https://www.whatsapp.com/legal/business-solution-t
 
 export const GITIGNORE = ['node_modules/', 'sessions/', '.env', '*.qr.png', '*.db', '*.db-*', ''].join('\n')
 
-export function packageJson(name: string, deps: Record<string, string>): string {
+export function packageJson(name: string, deps: Record<string, string>, extra: Record<string, unknown> = {}): string {
   const pkg = {
     name,
     version: '0.1.0',
@@ -45,6 +45,7 @@ export function packageJson(name: string, deps: Record<string, string>): string 
       dev: 'botmesh dev src/bot.js --env-file-if-exists .env',
     },
     dependencies: deps,
+    ...extra,
   }
   return JSON.stringify(pkg, null, 2) + '\n'
 }

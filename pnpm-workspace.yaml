@@ -5,10 +5,15 @@ packages:
 allowBuilds:
   # Optional peer of @botmesh/ai: its preinstall is a no-op.
   '@google/genai': false
-  '@whiskeysockets/baileys': true
+  # Only checks the Node.js version.
+  '@whiskeysockets/baileys': false
   better-sqlite3: true
   esbuild: true
   # Optional peer of @botmesh/baileys; its install script downloads a binary. The
   # workspace uses the system ffmpeg (or FFMPEG_PATH) instead.
   ffmpeg-static: false
   protobufjs: true
+
+# Security release (five advisories), allowed on the day it came out.
+minimumReleaseAgeExclude:
+  - '@whiskeysockets/baileys@7.3.1'

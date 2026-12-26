@@ -3,8 +3,7 @@
 WhatsApp Web a través de [Baileys](https://github.com/WhiskeySockets/Baileys).
 Se vincula con un código QR (o un código de emparejamiento, `pairingPhoneNumber`) y guarda la sesión en
 `sessionsDir` (`./sessions/<session>`): los arranques siguientes reconectan sin
-QR. Depende de la versión exacta `7.0.0-rc14` de `@whiskeysockets/baileys`
-(todavía no hay Baileys 7 estable); el README explica esa fijación y la
+QR. Depende de la versión exacta `7.3.1` de `@whiskeysockets/baileys`; el README explica esa fijación y la
 política de actualización.
 
 ## Instalación

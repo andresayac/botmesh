@@ -77,9 +77,10 @@ reinstales). El texto, las imágenes y el resto no se ven
 afectados. La imagen Docker de un bot que envía notas de voz necesita ffmpeg (o
 `ffmpeg-static`).
 
-Baileys sigue en `7.0.0-rc14`: todavía no existe una 7.x estable (ver el
-[README del paquete](https://github.com/andresayac/botmesh/tree/main/packages/baileys-provider#requirements)
-y su política de actualización de upstream).
+Baileys pasa de `7.0.0-rc14` a `7.3.1`. La carpeta de sesión se conserva tal cual, sin
+QR nuevo. Con npm y `better-sqlite3`, añade la entrada `overrides` de las notas de
+instalación (ver el
+[README del paquete](https://github.com/andresayac/botmesh/tree/main/packages/baileys-provider#installation)).
 
 ## Providers de Meta: Graph API v26.0
 

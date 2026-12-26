@@ -67,6 +67,8 @@ describe('use-case templates (FEATURES #39)', () => {
       '@botmesh/sqlite-store',
       'better-sqlite3',
     ])
+    // Without it npm installs better-sqlite3 12, which can abort on Node.js 24.19 and later.
+    expect(pkg.overrides).toEqual({ '@whiskeysockets/baileys': { 'better-sqlite3': '$better-sqlite3' } })
     const bot = await readFile(join(target, 'src/bot.js'), 'utf8')
     expect(bot).toContain('new SQLiteStore(')
     expect(bot).toContain('bot.every(')
