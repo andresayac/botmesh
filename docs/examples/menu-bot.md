@@ -134,8 +134,8 @@ bot › Thanks for rating us 😋 Great!
   runs inline and comes back) or a function such as
   `(_ctx, c) => c.say(...)`. `flow([])` has no trigger, so it only runs from
   the menu.
-- **Buttons.** WhatsApp Web dropped native buttons, so on Baileys
-  `ctx.buttons()` would arrive as a numbered list the user answers with a
+- **Buttons.** On Baileys, unless you set `interactive: 'native'`,
+  `ctx.buttons()` arrives as a numbered list the user answers with a
   number. `ctx.capabilities?.buttons` tells whether the channel renders them;
   a tap arrives as a `buttons` message whose text is the button `id`, so
   `c.waitAny()` takes it (`c.waitText()` only accepts typed text, and the

@@ -24,8 +24,13 @@ const provider = new BaileysProvider({ session: 'my-bot' })
   off).
 - LID and phone-number forms of a user are merged into one stable
   `senderId`.
-- No native buttons or lists (WhatsApp Web dropped them): use `choose()`
-  menus or `ctx.poll()`.
+- Buttons and lists are numbered text by default. `interactive: 'native'` sends real
+  ones (up to 10 reply buttons or 3 links) and a tap arrives with the button `id`.
+  `ctx.sendNative('baileys', …)` adds carousels, call and copy buttons and offers
+  ([details](https://github.com/andresayac/botmesh/tree/main/packages/baileys-provider#buttons-and-lists)).
+  Try them on real phones first: WhatsApp has broken them before.
+- `ctx.edit()` corrects a text the bot sent (about 15 minutes), and
+  `bot.send(chat, content, { mentions: [userId] })` mentions people; write `@number` in the text too.
 - Anti-ban send rate limiting is on by default (`rateLimit`).
 - Reactions and [deletes](/guide/messages#deleted-messages) arrive as events, never as messages, so a
   catch-all handler or an open `ask` does not take them as text. A **text

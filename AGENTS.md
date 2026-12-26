@@ -186,7 +186,7 @@ Son los errores que más caro han salido. Respétalos aunque un cambio "parezca"
 - Los gateways REST de WhatsApp (Evolution, WPPConnect) comparten `@botmesh/wa-gateway-kit` (`WaIdentityStore`, cliente REST, media). Lo común entre ambos va ahí, no copiado en cada provider.
 - La firma de un webhook se calcula sobre los **bytes crudos** del body, nunca sobre JSON re-serializado.
 - Las descargas de media y las peticiones salientes a URLs externas pasan por `secureFetch` de `@botmesh/http` (anti-SSRF, validación de redirecciones, timeouts y límites de tamaño).
-- Baileys no tiene botones ni listas nativos (el protocolo de WhatsApp Web los dejó de soportar); usa menús `choose()` numerados o `ctx.poll()`. La Cloud API sí los tiene.
+- Los botones y listas nativos de Baileys son opt-in (`interactive: 'native'`, en `src/interactive.ts`); por defecto son texto numerado. WhatsApp Web rechaza mezclar botones de respuesta con enlaces, más de 10 respuestas o más de 3 enlaces: lo que no cabe se degrada, nunca se envía. La Cloud API los tiene siempre.
 
 ## Tests
 

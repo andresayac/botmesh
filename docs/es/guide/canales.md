@@ -174,7 +174,7 @@ pasan a un menú de texto numerado, `ctx.edit` envía un mensaje nuevo,
 
 | Provider | Botones | Listas | Encuestas | Enviar reacciones | Editar | Plantillas | Formularios |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Baileys | no | no | sí | sí | no | no | campo a campo |
+| Baileys | con `interactive: 'native'` | con `interactive: 'native'` | sí | sí | sí (texto) | no | campo a campo |
 | Cloud API (`meta`) | sí | sí | no | sí | no | sí | nativo (WhatsApp Flows) |
 | Telegram | sí | no (teclado inline) | sí | sí | sí | no | campo a campo |
 | Messenger | sí | sí | no | no | no | no | campo a campo |

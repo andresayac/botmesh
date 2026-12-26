@@ -211,7 +211,9 @@ coletilla de respuesta escrita (`ai.tools.confirmButtons`:
   ni donde la confirmación es un menú de texto numerado (Baileys, Evolution,
   WPPConnect, Twilio, email, GoHighLevel): ahí una respuesta posterior es solo
   texto.
-- Los canales sin botones nativos (WhatsApp vía Baileys, Evolution, WPPConnect,
+- WhatsApp vía Baileys con `interactive: 'native'` muestra los botones y los deja en
+  pantalla; una pulsación sobre una confirmación vieja se ignora sin aviso.
+- Los canales sin botones nativos (WhatsApp vía Baileys por defecto, Evolution, WPPConnect,
   Twilio, SMS, email, GoHighLevel…) mantienen la pregunta escrita con la
   coletilla `(sí/no)`; ahí una respuesta posterior es texto normal y no hay
   aviso de confirmación caducada.

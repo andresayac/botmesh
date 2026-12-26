@@ -135,8 +135,8 @@ bot › ¡Gracias por tu valoración: 😋 Genial!
   que se ejecuta en línea y vuelve) o una función como
   `(_ctx, c) => c.say(...)`. `flow([])` no tiene trigger, así que solo corre
   desde el menú.
-- **Botones.** WhatsApp Web dejó de soportar los botones nativos, así que en
-  Baileys `ctx.buttons()` llegaría como una lista numerada que el usuario
+- **Botones.** En Baileys, salvo con `interactive: 'native'`,
+  `ctx.buttons()` llega como una lista numerada que el usuario
   responde con un número. `ctx.capabilities?.buttons` indica si el canal los
   muestra; un toque llega como un mensaje `buttons` cuyo texto es el `id` del
   botón, por eso lo recibe `c.waitAny()` (`c.waitText()` solo acepta texto

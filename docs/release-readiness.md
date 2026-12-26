@@ -429,6 +429,9 @@ postgres-store 11, mysql-store 9, mongo-store 12.
   by QR and by code; direct and group messages from a LID contact, a plain edit, a poll with
   votes, a photo, a voice note, a deletion; unlink from the phone; cut the network for a minute;
   size of the session folder after 24 hours.
+- [ ] Live test of `interactive: 'native'` on Baileys with the example bot (`botones`, `enlaces`,
+  `lista`, `copiar`, `carrusel`, `editar`), on Android, iPhone and WhatsApp Web, in a 1:1 chat and
+  in a group: they show, and a tap answers with its id. Only then consider making it the default.
 - [ ] Check the Baileys advisories (`pnpm audit` misses most of them) before every release.
 - [ ] Accept only fixes and those decisions in the public packages.
 

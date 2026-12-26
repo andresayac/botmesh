@@ -66,7 +66,7 @@ package are in [Packages and versions](/guide/packages).
 - **`@botmesh/evolution`** / **`@botmesh/wppconnect`**: you already run an
   Evolution API or WPPConnect Server. The bot talks to that gateway over
   REST and receives its webhooks. Both gateways drive WhatsApp Web, so the
-  same caveats as Baileys apply (unofficial, no reliable native buttons).
+  same caveats as Baileys apply (unofficial), and buttons go out as numbered text.
   The shared pieces (REST client, media, LID/PN reconciliation) live in
   `@botmesh/wa-gateway-kit`, a public dependency of both; you install the
   channel, not the kit (unless you write a transport for another gateway).
@@ -173,7 +173,7 @@ text menu, `ctx.edit` sends a new message, `ctx.react` resolves
 
 | Provider | Buttons | Lists | Polls | Send reactions | Edit | Templates | Forms |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Baileys | no | no | yes | yes | no | no | field by field |
+| Baileys | with `interactive: 'native'` | with `interactive: 'native'` | yes | yes | yes (text) | no | field by field |
 | Cloud API (`meta`) | yes | yes | no | yes | no | yes | native (WhatsApp Flows) |
 | Telegram | yes | no (inline keyboard) | yes | yes | yes | no | field by field |
 | Messenger | yes | yes | no | no | no | no | field by field |

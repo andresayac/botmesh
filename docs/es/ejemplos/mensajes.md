@@ -115,7 +115,8 @@ bot › 🤔 No reconocí eso. Prueba: hola, citar, quien soy, info.
 - **`ctx.senderInfo.displayName`** es el nombre de perfil del remitente
   cuando el transporte lo informa; `ctx.sender` es su id estable, el mismo en
   un privado y en un grupo.
-- Baileys no tiene botones nativos: para una elección rápida usa una
+- Baileys envía los botones como texto numerado salvo con
+  [`interactive: 'native'`](/es/guide/baileys): para una elección rápida usa una
   [encuesta](./bot-encuesta) o un [menú](./bot-menu) numerado.
 
 ## Ejecutarlo en WhatsApp o Telegram
