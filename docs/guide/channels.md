@@ -143,7 +143,7 @@ createServer(async (req, res) => {
   } catch {
     return void res.destroy() // client aborted mid-upload: drop it, never crash the process
   }
-  res.writeHead(provider.ingest(Buffer.concat(chunks), req.headers)).end()
+  res.writeHead(await provider.ingest(Buffer.concat(chunks), req.headers)).end()
 }).listen(3000)
 ```
 

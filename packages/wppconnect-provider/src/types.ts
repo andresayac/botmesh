@@ -124,6 +124,8 @@ export interface WppMessage {
   /** True on a live-location share. */
   isLive?: boolean
   vcardFormattedName?: string
+  /** The cards of a `multi_vcard`. */
+  vcardList?: Array<{ displayName?: string; vcard?: string }>
   pollName?: string
   quotedMsg?: { type?: string; body?: string; caption?: string }
   quotedMsgId?: WppId

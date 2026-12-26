@@ -24,7 +24,7 @@ const m = bot.metrics()
 //   conversations: { started, completed, ended, guarded, cancelled, timedOut, retriesExceeded, errored, avgDurationMs, active },
 //   flows: { signup: { started, completed, ended, guarded, cancelled, timedOut, retriesExceeded, errored, avgDurationMs } },
 //   messages: { in, out, outFailed },
-//   dropped: { duplicate, blocked, handoff, echo? },
+//   dropped: { duplicate, blocked, handoff, echo?, stopped?, failed? },
 //   presenceSkipped: { typing, markRead },
 //   triggered,   // bot.trigger() calls that started a conversation
 //   errors,      // errors reported on bot.on('error')
@@ -34,6 +34,9 @@ const m = bot.metrics()
 - `messages.in` counts inbound messages and interactions accepted after
   the access lists and dedupe. `out` / `outFailed` count the sends the
   provider accepted or rejected.
+- `dropped.stopped` counts messages refused because the bot was stopped or
+  stopping, and `dropped.failed` those its store or journal could not record. The
+  channel was told, so most deliver them again. Both appear only once above zero.
 - `dropped.duplicate` counts redeliveries dropped by
   [inbound dedupe](./concepts#inbound-dedupe), `blocked` the messages,
   interactions and calls dropped by the blacklist / whitelist (every
@@ -75,7 +78,7 @@ The default prefix is `botmesh_` (`prefix: 'botwa_'` produces the legacy `botwa_
 `flow_started_total{flow}`, `flow_ended_total{flow,outcome}`,
 `flow_duration_avg_seconds{flow}`, `messages_in_total`,
 `messages_out_total{result}` (`sent` / `failed`),
-`inbound_dropped_total{reason}` (`duplicate` / `blocked` / `handoff`, plus `echo` with `echoFilter`),
+`inbound_dropped_total{reason}` (`duplicate` / `blocked` / `handoff`, plus `echo` with `echoFilter`, and `stopped` / `failed` once they happen),
 `presence_skipped_total{kind}` (`typing` / `mark_read`),
 `triggers_total` and `errors_total`. An invalid prefix or label name throws
 `TypeError`.
@@ -133,7 +136,7 @@ The same journal can also be a bot's durability backend (`eventsDurability({ jou
 
 ### Campaigns, plugins and deployments
 
-`@botmesh/campaigns` skips opt-outs, mismatched segments and duplicate recipients. The store reserves one send slot per `(tenant, campaign, recipient)` with a TTL; `markSent` counts the send and `markFailed` releases the slot. `sendCampaign(bot, planner, …)` sends with `bot.broadcast()` and settles each delivery from the real result (accepted, failed, skipped by a hook or cancelled), matched by the target chat even when the provider answers with a canonical id; if the broadcast itself rejects, every reserved slot is released.
+`@botmesh/campaigns` skips opt-outs, mismatched segments and duplicate recipients. The store reserves one send slot per `(tenant, campaign, recipient)` with a TTL; `markSent` counts the send and `markFailed` releases the slot. `sendCampaign(bot, planner, …)` sends with `bot.broadcast()` and settles each delivery from the real result (accepted, failed, skipped by a hook or cancelled), matched by the target chat even when the provider answers with a canonical id; if the broadcast itself rejects, every reserved slot is released. `eraseRecipient(tenant, recipient)` and `exportRecipient()` on the campaign store answer data-subject requests across every campaign, and `deleteCampaign()` drops a finished one; a `deliveryId` encodes the recipient id, so keep it out of logs.
 
 `@botmesh/hub` validates plugin manifests, runtime compatibility and granted permissions before enabling a plugin. Manifests are treated as untrusted JSON (every field is type-checked and unknown permissions are rejected), and enabling re-checks the grants atomically, so a concurrent re-install with more permissions is never enabled without them. Installs and enable/disable are persisted per tenant; it does not execute or sandbox untrusted code by itself.
 

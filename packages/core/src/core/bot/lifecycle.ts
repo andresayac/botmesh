@@ -8,7 +8,8 @@
  * `'closed'` and the original start error is rethrown.
  *
  * Stop: inbound off + broadcasts cancelled → `'stopping'` emitted → the `stop()` of `quiesce` steps and the
- * `pause()` of the others (reverse order) → optional drain of in-flight sends → paced sends closed and conversations
+ * `pause()` of the others (reverse order) → optional drain (handlers and conversation steps still
+ * running, messages already queued, in-flight sends) → paced sends closed and conversations
  * aborted (checkpoints kept) → the `stop()` of the remaining steps in reverse order (the
  * first error wins and is rethrown at the end).
  *
@@ -77,6 +78,30 @@ async function settleLedgerWrites(k: BotKernel): Promise<void> {
     ])
   } finally {
     if (timer) clearTimeout(timer)
+  }
+}
+
+/** How often the drain looks again at a conversation step that is still running. */
+const DRAIN_POLL_MS = 10
+
+/**
+ * Wait, up to `timeout` ms, until nothing the bot already accepted is in progress: events being
+ * handled (a handler preparing its reply, messages queued behind it), conversations running a
+ * step, and sends in flight. A conversation waiting for the user's next message does not count.
+ */
+async function drain(k: BotKernel, timeout: number): Promise<void> {
+  const deadline = Date.now() + timeout
+  for (;;) {
+    const work = [...k.inflightEvents, ...k.inflightSends]
+    const stepping = k.runtime.hasRunning()
+    if (work.length === 0 && !stepping) return
+    const left = deadline - Date.now()
+    if (left <= 0) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const wake = new Promise<void>((resolve) => { timer = setTimeout(resolve, work.length === 0 ? Math.min(DRAIN_POLL_MS, left) : left) })
+    // The deadline timer must not keep the process alive once everything drained.
+    try { await (work.length === 0 ? wake : Promise.race([Promise.allSettled(work), wake])) }
+    finally { if (timer) clearTimeout(timer) }
   }
 }
 
@@ -180,7 +205,11 @@ function durabilityStep(durable: DurableEngine, k: BotKernel): LifecycleStep {
 export class Lifecycle {
   private queue: Promise<void> = Promise.resolve()
 
-  constructor(private readonly k: BotKernel, private readonly steps: LifecycleStep[]) {}
+  constructor(
+    private readonly k: BotKernel,
+    private readonly steps: LifecycleStep[],
+    private readonly onAccepting: () => void = () => {},
+  ) {}
 
   start(): Promise<void> {
     return this.enqueue(() => this.startOnce())
@@ -200,6 +229,9 @@ export class Lifecycle {
     const { state } = this.k
     if (state.isStarted) return
     const attempted: LifecycleStep[] = []
+    // What the transport delivers before the last step ends waits for it (see acceptance.ts).
+    let accepting!: (started: boolean) => void
+    state.starting = new Promise<boolean>((resolve) => { accepting = resolve })
     try {
       for (const step of this.steps) {
         attempted.push(step)
@@ -211,10 +243,15 @@ export class Lifecycle {
       state.acceptingInbound = true
       state.pacedSendsOpen = true
       for (const step of this.steps) step.afterStart?.()
+      state.starting = undefined
+      this.onAccepting()
+      accepting(true)
       this.k.counters.markStarted()
       this.k.events.emit('started')
     } catch (error) {
       state.acceptingInbound = false
+      state.starting = undefined
+      accepting(false)
       const undo = [...attempted].reverse()
       // Never-reached steps that opted in (idempotent rollbacks, e.g. the scheduler) first.
       for (const step of this.steps) if (step.alwaysRollback && !attempted.includes(step)) undo.unshift(step)
@@ -234,11 +271,12 @@ export class Lifecycle {
     const drainTimeout = parseTimerDuration(opts?.timeout ?? 10_000, 'stop() timeout')
     if (!state.isStarted) return
     state.acceptingInbound = false
+    state.draining = opts?.drain === true
     // Running broadcasts start no new send from here on; their in-flight sends are
     // in `inflightSends`, so `drain` still waits for them.
     state.lifecycleAbort.abort()
-    // Plugins cancel long work (model calls…) before the drain and the transport stop.
-    try { this.k.events.emit('stopping') } catch (error) { this.k.events.error({ error }) }
+    // Plugins cancel long work (model calls…): now, or at the end of the drain (`signal`).
+    try { this.k.events.emit('stopping', { drain: state.draining, signal: state.sendsAbort.signal }) } catch (error) { this.k.events.error({ error }) }
     const reversed = [...this.steps].reverse()
     let stopError: unknown
     const stopStep = async (step: LifecycleStep) => {
@@ -250,20 +288,8 @@ export class Lifecycle {
       if (step.quiesce) await stopStep(step)
       else step.pause?.()
     }
-    const inflight = this.k.inflightSends
-    if (opts?.drain && inflight.size > 0) {
-      const timeout = drainTimeout
-      let timer: ReturnType<typeof setTimeout> | undefined
-      try {
-        await Promise.race([
-          Promise.allSettled([...inflight]),
-          new Promise<void>((resolve) => { timer = setTimeout(resolve, timeout) }),
-        ])
-      } finally {
-        // Drained before the deadline: the deadline timer must not keep the process alive.
-        if (timer) clearTimeout(timer)
-      }
-    }
+    if (state.draining) await drain(this.k, drainTimeout)
+    state.draining = false
     state.pacedSendsOpen = false
     state.sendsAbort.abort()
     // Abort every conversation (checkpoints kept) and refuse new ones until start().

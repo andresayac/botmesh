@@ -20,7 +20,8 @@ interface DocTableLike<T> {
   remove(id: string, version: string): Promise<boolean>
   update(id: string, fn: (current: T | undefined) => T | undefined): Promise<VersionedLike<T> | undefined>
   delete(id: string): Promise<boolean>
-  list(options?: { index?: 'all' | 'active'; limit?: number; max?: number }): Promise<T[]>
+  list(options?: { index?: 'all' | 'active'; limit?: number; max?: number; onCorrupt?: (error: Error & { id: string }) => void }): Promise<T[]>
+  ids(options?: { index?: 'all' | 'active'; limit?: number; max?: number }): Promise<string[]>
 }
 interface TenantDocsLike<T> { in(tenantId: string, ...sub: string[]): DocTableLike<T> }
 interface TenantDocsOptionsLike<T> {
@@ -160,6 +161,12 @@ export function runTenantDocsConformance(name: string, deps: TenantDocsDeps, har
       expect((error as Error).message).not.toContain('not json')
       await expect(t.get('foreign')).rejects.toBeInstanceOf(deps.CorruptDocumentError)
       await expect(t.list()).rejects.toBeInstanceOf(deps.CorruptDocumentError)
+      await t.insert('good', { n: 1, at: 1, open: true })
+      const skipped: string[] = []
+      expect(await t.list({ onCorrupt: (e) => skipped.push(e.id) })).toEqual([{ n: 1, at: 1, open: true }])
+      expect(skipped.sort()).toEqual(['bad', 'foreign'])
+      expect((await t.ids()).sort()).toEqual(['bad', 'foreign', 'good'])
+      expect(await t.delete('bad')).toBe(true)
     })
 
     it('hands out fresh copies: mutating a read never changes the stored document', async () => {

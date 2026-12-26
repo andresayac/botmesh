@@ -168,9 +168,10 @@ export class KvInboxStore implements InboxStore {
     const notes = this.notes.in(tenantId, conversationId)
     let erased = false
     for (;;) {
-      const batch = await notes.list({ limit: 100 })
+      // By id: a note that cannot be read must not stop the erasure.
+      const batch = await notes.ids({ limit: 100 })
       if (batch.length === 0) break
-      for (const note of batch) if (await notes.delete(note.id)) erased = true
+      for (const id of batch) if (await notes.delete(id)) erased = true
     }
     if (await this.conversations.in(tenantId).delete(conversationId)) erased = true
     return erased

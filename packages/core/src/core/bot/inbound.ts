@@ -4,7 +4,8 @@
  *
  * Messages/interactions: `fromMe` → echo filter (`BotConfig.echoFilter`) → access lists →
  * dedupe (`runInboundOnce`) → persistence → groupMode → Dispatcher; the full order is
- * documented on `Dispatcher.run`.
+ * documented on `Dispatcher.run`. The listener returns the event's acceptance (journaled, or
+ * stored and queued: see `acceptance.ts`), which providers wait for before confirming it.
  */
 import type { StoredMessage } from '../../store/IStore.js'
 import type { DispatchContext } from '../Dispatcher.js'
@@ -16,6 +17,7 @@ import { invalidEventReason, isUnknownEventKind } from '../eventShape.js'
 import type { CallEvent, ChatId, HookEvent, InboundEvent, InboundInteraction, InboundMessage, MessageContext, UserId } from '../types.js'
 import type { ContextFactory } from './contextFactory.js'
 import { InteractionAck } from './interactionAck.js'
+import { Acceptance, AcceptanceTracker } from './acceptance.js'
 import { admitAccess, admitHandoff } from './gates.js'
 import { assertCoordinated, type BotKernel } from './kernel.js'
 import { presenceAllowed } from './presence.js'
@@ -53,12 +55,15 @@ export function projectInteraction(it: InboundInteraction): { inbound: InboundMe
 export class InboundPipeline {
   /** Call ids already handed to `CALL` triggers (fire once per call). */
   private readonly seenCalls = new RecentIds()
+  private readonly acceptances: AcceptanceTracker
 
   constructor(
     private readonly k: BotKernel,
     private readonly contextFor: ContextFactory,
     private readonly persistence: Persistence,
-  ) {}
+  ) {
+    this.acceptances = new AcceptanceTracker(k)
+  }
 
   /** Subscribe to the provider's normalized event stream and route each kind. */
   attach(): () => void {
@@ -74,13 +79,48 @@ export class InboundPipeline {
         this.k.logger.debug({ kind: String((event as { kind: string }).kind).slice(0, 40) }, 'provider event of an unknown kind ignored')
         return
       }
-      const tracing = this.k.tracing
-      const task = (tracing && isTracedEvent(event) ? this.traceProviderEvent(tracing, event) : this.handleProviderEvent(event))
-        .catch((error) => this.k.events.error({ error }))
-      this.k.inflightEvents.add(task)
-      const forget = () => this.k.inflightEvents.delete(task)
-      void task.then(forget, forget)
+      return this.receive(event)
     })
+  }
+
+  /** Handle one event. A message or interaction returns its acceptance; other kinds, nothing. */
+  private receive(event: InboundEvent, attempt = 0): Promise<void> | undefined {
+    const acceptance = event.kind === 'message' || event.kind === 'interaction' ? new Acceptance() : undefined
+    const tracing = this.k.tracing
+    const task = (tracing && isTracedEvent(event) ? this.traceProviderEvent(tracing, event, acceptance) : this.handleProviderEvent(event, acceptance))
+      .then(() => { acceptance?.accept() }, (error: unknown) => {
+        acceptance?.refuse('failed', error)
+        this.k.events.error({ error })
+      })
+    this.k.inflightEvents.add(task)
+    const forget = () => {
+      this.k.inflightEvents.delete(task)
+      if (acceptance?.refusal?.reason === 'failed') this.acceptances.retry(event, attempt, (next) => { this.receive(event, next)?.catch(() => {}) })
+    }
+    void task.then(forget, forget)
+    return acceptance?.promise
+  }
+
+  /** The bot starts accepting inbound (called by the lifecycle). */
+  started(): void { this.acceptances.started() }
+
+  /**
+   * An event that arrives while the bot is not accepting inbound. During `start()` it waits
+   * (`true`: handle it now). Otherwise it is journaled for the next start when durability is
+   * on and still open, or refused.
+   */
+  private async admitWhileClosed(event: Extract<InboundEvent, { kind: 'message' | 'interaction' }>, acceptance: Acceptance | undefined): Promise<boolean> {
+    const { state, durable } = this.k
+    if (state.starting && await this.acceptances.whenStarted(state.starting)) return true
+    this.k.tracing?.annotate(TRACE_ATTR.inboundOutcome, 'stopped')
+    if (durable?.isOpen) {
+      const ids = event.kind === 'message' ? event.message : event.interaction
+      if (event.kind === 'message' && this.k.echoes?.has(event.message.ref)) return false
+      if (this.admitsSender(ids) && !(await durable.keep(event)) && acceptance) this.acceptances.refuseStopped(acceptance)
+      return false
+    }
+    if (acceptance) this.acceptances.refuseStopped(acceptance)
+    return false
   }
 
   /**
@@ -88,7 +128,7 @@ export class InboundPipeline {
    * event — ids through the `ids` policy, never the body. Its `bot.inbound.outcome` is
    * `dispatched` unless a drop site below overwrites it.
    */
-  private traceProviderEvent(tracing: TracingImpl, event: TracedEvent): Promise<void> {
+  private traceProviderEvent(tracing: TracingImpl, event: TracedEvent, acceptance?: Acceptance): Promise<void> {
     const ids = event.kind === 'call'
       ? { chatId: event.event.chatId ?? event.event.from, senderId: event.event.from, messageId: event.event.id }
       : event.kind === 'message'
@@ -105,19 +145,17 @@ export class InboundPipeline {
     }
     return tracing.trace(SPAN_NAMES.inbound, { kind: 'consumer', attributes }, (span) => {
       tracing.setIds(span, ids)
-      return this.handleProviderEvent(event)
+      return this.handleProviderEvent(event, acceptance)
     })
   }
 
   /** Route one provider event. */
-  private async handleProviderEvent(event: InboundEvent): Promise<void> {
+  private async handleProviderEvent(event: InboundEvent, acceptance?: Acceptance): Promise<void> {
     const { state } = this.k
     switch (event.kind) {
       case 'message': {
-        if (!state.acceptingInbound || event.message.fromMe) {
-          this.k.tracing?.annotate(TRACE_ATTR.inboundOutcome, event.message.fromMe ? 'from_me' : 'stopped')
-          return
-        }
+        if (event.message.fromMe) { this.k.tracing?.annotate(TRACE_ATTR.inboundOutcome, 'from_me'); return }
+        if (!state.acceptingInbound && !(await this.admitWhileClosed(event, acceptance))) return
         const message = event.message
         // Echo filter: one of the bot's own sends came back without `fromMe`. Dropped before the
         // access lists, dedupe and the journal, so it is never recorded nor counted as inbound.
@@ -128,14 +166,14 @@ export class InboundPipeline {
           return
         }
         if (!this.admitsSender(message)) return
-        await this.runInboundOnce(event, () => this.handleInbound(message))
+        await this.runInboundOnce(event, () => this.handleInbound(message, undefined, acceptance), acceptance)
         return
       }
       case 'interaction': {
-        if (!state.acceptingInbound) { this.k.tracing?.annotate(TRACE_ATTR.inboundOutcome, 'stopped'); return }
+        if (!state.acceptingInbound && !(await this.admitWhileClosed(event, acceptance))) return
         const interaction = event.interaction
         if (!this.admitsSender(interaction)) return
-        await this.runInboundOnce(event, () => this.handleInteraction(interaction))
+        await this.runInboundOnce(event, () => this.handleInteraction(interaction, acceptance), acceptance)
         return
       }
       case 'connection': {
@@ -153,6 +191,16 @@ export class InboundPipeline {
       case 'call': await this.handleCall(event.event); return
       case 'group': await this.dispatchHookEvent('group', event.event); return
       case 'presence': await this.dispatchHookEvent('presence', event.event); return
+      case 'message-deleted': {
+        const { deletion } = event
+        const found = await this.k.messageLog.deleted(deletion, this.k.config.deletedMessages ?? 'erase')
+        if (found.refused) {
+          this.k.logger.debug({ chatId: this.k.logId(deletion.ref.chatId) }, 'deletion by someone who is not the author; ignored')
+          return
+        }
+        await this.dispatchHookEvent('message-deleted', found.message ? { ...deletion, message: found.message } : deletion)
+        return
+      }
       case 'status':
         await this.k.messageLog.receipt(event.status)
         await this.dispatchHookEvent('status', event.status)
@@ -175,24 +223,29 @@ export class InboundPipeline {
    * Inbound idempotency gate: a redelivered message/interaction never reaches handlers twice.
    * `handle` resolving `false` (dropped unprocessed because the bot stopped) forgets the key.
    */
-  private async runInboundOnce(event: InboundEvent, handle: () => Promise<boolean>): Promise<void> {
+  private async runInboundOnce(event: InboundEvent, handle: () => Promise<boolean>, acceptance?: Acceptance): Promise<void> {
     // Durability: journal before dispatch (the in-memory deduper stays as a cheap first filter).
     const durable = this.k.durable
     if (durable) {
       const journaled = handle
-      handle = () => durable.admit(event, journaled)
+      handle = () => durable.admit(event, journaled, acceptance)
     }
     const dedupe = this.k.inboundDedupe
     if (!dedupe) { await handle(); return }
-    await dedupe.run(event, handle, () => {
+    // A second delivery of an event still being accepted shares its outcome: confirming it
+    // while the first one can still fail would lose the message.
+    const first = this.acceptances.first(event)
+    if (acceptance && !first) this.acceptances.track(event, acceptance)
+    const handled = await dedupe.run(event, handle, () => {
       this.k.counters.duplicateDropped()
       this.k.logger.debug({ kind: event.kind }, 'duplicate inbound event dropped')
       this.k.tracing?.annotate(TRACE_ATTR.inboundOutcome, 'duplicate')
     })
+    if (!handled && first && acceptance) await acceptance.follow(first)
   }
 
   /** Persist and dispatch one inbound message; `false` when it was dropped because the bot stopped. */
-  async handleInbound(inbound: InboundMessage, interaction?: InteractionInfo): Promise<boolean> {
+  async handleInbound(inbound: InboundMessage, interaction?: InteractionInfo, acceptance?: Acceptance): Promise<boolean> {
     const { config, namespace } = this.k
     // The access lists already admitted this sender (admitsSender, before dedupe).
     this.k.counters.inbound()
@@ -210,6 +263,8 @@ export class InboundPipeline {
       status: 'received',
       quoted: inbound.quoted?.ref,
       ...(inbound.location ? { location: { ...inbound.location } } : {}),
+      ...(inbound.contacts ? { contacts: inbound.contacts } : {}),
+      ...(inbound.chat.threadId !== undefined ? { threadId: inbound.chat.threadId } : {}),
       raw: config.persistRaw ? inbound.raw : undefined,
     }
     const writes = () => Promise.all([
@@ -237,13 +292,16 @@ export class InboundPipeline {
     ])
     const tracing = this.k.tracing
     await (tracing?.persistSpans ? tracing.trace(SPAN_NAMES.persist, {}, writes) : writes())
-    return this.processMessage(inbound, interaction)
+    // Runs up to the chat's queue synchronously: from here on the message is the bot's.
+    const processed = this.processMessage(inbound, interaction)
+    acceptance?.accept()
+    return processed
   }
 
   /** Project an interaction (button/slash/callback) into a message-shaped context. */
-  async handleInteraction(it: InboundInteraction): Promise<boolean> {
+  async handleInteraction(it: InboundInteraction, acceptance?: Acceptance): Promise<boolean> {
     const { inbound, interaction } = projectInteraction(it)
-    return this.handleInbound(inbound, interaction)
+    return this.handleInbound(inbound, interaction, acceptance)
   }
 
   /**

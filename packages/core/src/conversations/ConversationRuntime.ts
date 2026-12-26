@@ -51,6 +51,8 @@ export interface RuntimeMessage {
   t?(key: string, params?: TranslateParams): string
   /** Normalized shared location, when the message is one (see `MessageContext.sharedLocation`). */
   sharedLocation?: InboundLocation
+  /** Topic or thread of the chat (see `ChatInfo.threadId`): conversations are separate per thread. */
+  threadId?: string
 }
 
 /**
@@ -795,9 +797,11 @@ export class ConversationRuntime {
     if (report) this.notifyLifecycle(() => report({ key, name, outcome }))
   }
 
-  keyFor(ctx: Pick<RuntimeMessage, 'from' | 'sender' | 'isGroup'>): string {
+  keyFor(ctx: Pick<RuntimeMessage, 'from' | 'sender' | 'isGroup' | 'threadId'>): string {
     const scope = this.cfg.scope ?? 'participant'
-    return ctx.isGroup && scope === 'participant' ? `${ctx.from}:${ctx.sender}` : ctx.from
+    // Starts with the chat and ends with the participant, as `checkpointBelongsToSubject` expects.
+    const chat = ctx.threadId !== undefined ? `${ctx.from}:t/${ctx.threadId}` : ctx.from
+    return ctx.isGroup && scope === 'participant' ? `${chat}:${ctx.sender}` : chat
   }
 
   hasActive(key: string): boolean { return this.active.has(key) }

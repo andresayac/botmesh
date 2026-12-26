@@ -151,6 +151,10 @@ function applyOperator(op: string, actual: unknown, operand: unknown): boolean {
     case '$lte':
       // Like MongoDB's type bracketing: a number bound never matches null/missing.
       return typeof actual === 'number' && typeof operand === 'number' && actual <= operand
+    case '$gte':
+      return typeof actual === 'string' && typeof operand === 'string' && Buffer.compare(Buffer.from(actual), Buffer.from(operand)) >= 0
+    case '$lt':
+      return typeof actual === 'string' && typeof operand === 'string' && Buffer.compare(Buffer.from(actual), Buffer.from(operand)) < 0
     case '$in':
       if (!Array.isArray(operand)) throw new Error('FakeMongo: $in needs an array')
       return operand.some((v) => v === actual || (v === null && actual === undefined))

@@ -31,7 +31,7 @@ export interface TikTokProviderConfig {
   /** Accepted |now - t| for webhook timestamps, in seconds (replay window). Default 300. */
   signatureToleranceSec?: number
   /** API base URL. Default `https://business-api.tiktok.com/open_api`. */
-  apiBaseUrl?: string
+  baseUrl?: string
   /** API version path segment. Default `v1.3`. */
   apiVersion?: string
   /**

@@ -91,6 +91,18 @@ export function trackSettle(settled: Promise<SettleOutcome>): void {
 }
 
 /**
+ * The work done for the current inbound message was cut short (the bot is stopping) and its
+ * reply never went out: with `BotConfig.durability` the message goes back to the inbox and is
+ * processed again on the next start, instead of being acknowledged. No-op without durability.
+ *
+ * @category Durability
+ */
+export function markInboundInterrupted(): void {
+  const tracker = als.getStore()?.ref.settles
+  if (tracker) tracker.aborted = true
+}
+
+/**
  * Point the current box at a cause recorded earlier (a checkpoint's `cause`), so a step
  * re-run on replay derives the same send keys as its first run and the outbox
  * recognises the sends that already went out. Settles still go to the current event.

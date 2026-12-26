@@ -49,6 +49,7 @@ import {
   RecipientUnreachableError,
   UnsupportedContentError,
 } from '@botmesh/core'
+import { InboundFeed, ingestStatus } from '@botmesh/core/spi'
 import {
   WaIdentityStore,
   describeErrorBody,
@@ -144,7 +145,7 @@ export class WPPConnectProvider implements IProvider<unknown> {
   private readonly http: RestHttpOptions
   private readonly logger: LoggerLike
   private readonly identity: WaIdentityStore
-  private readonly listeners = new Set<(e: InboundEvent) => void | Promise<void>>()
+  private readonly feed = new InboundFeed({ error: (obj, msg) => this.logger.error(obj, msg) })
   /**
    * LIDs whose pn-lid lookup failed or found no PN → time they may be retried; `Infinity` for a LID
    * the lookup linked to its PN (never looked up again, even when its canonical id stays the LID
@@ -187,27 +188,25 @@ export class WPPConnectProvider implements IProvider<unknown> {
   /* Events ---------------------------------------------------------------- */
 
   onEvent(listener: (e: InboundEvent) => void | Promise<void>): () => void {
-    this.listeners.add(listener)
-    return () => { this.listeners.delete(listener) }
+    return this.feed.onEvent(listener)
   }
 
   /** The last connection state this provider emitted was `'ready'` (presence hints are skipped otherwise). */
   private presenceReady = false
 
-  private fan(e: InboundEvent): void {
+  /** Emit one event; the promise (if any) settles when the bot accepted it, see `InboundFeed`. */
+  private fan(e: InboundEvent): Promise<void> | undefined {
     if (e.kind === 'connection') this.presenceReady = e.update.state === 'ready'
-    for (const listener of this.listeners) {
-      try {
-        void Promise.resolve(listener(e))
-          .catch((error) => this.logger.error({ err: error, eventKind: e.kind }, 'provider event listener failed'))
-      } catch (error) {
-        this.logger.error({ err: error, eventKind: e.kind }, 'provider event listener failed')
-      }
-    }
+    return this.feed.emit(e)
+  }
+
+  /** Emit an event nobody has to accept (connection changes, statuses, votes). */
+  private announce(e: InboundEvent): void {
+    this.fan(e)?.catch(() => {})
   }
 
   private emitConnection(state: ConnectionState, extra: { reason?: DisconnectReason; detail?: string; authPayload?: unknown } = {}): void {
-    this.fan({
+    this.announce({
       kind: 'connection',
       update: {
         state,
@@ -399,7 +398,8 @@ export class WPPConnectProvider implements IProvider<unknown> {
    * request headers and, when the token travels in the query string, the
    * request URL (path + query is enough). Resolves to the HTTP status to answer
    * with: 200 accepted (also for other sessions or unknown events), 401 bad or
-   * missing token, 400 not a wppconnect webhook.
+   * missing token, 400 not a wppconnect webhook, 503 when the bot did not accept it
+   * (stopped, or its store is down).
    */
   async ingest(rawEvent: unknown, headers?: HeaderBag, requestUrl?: string): Promise<number> {
     if (!this.authorized(headers, requestUrl)) {
@@ -428,12 +428,10 @@ export class WPPConnectProvider implements IProvider<unknown> {
     // (e.g. `.ask()` answers) depends on it.
     const lookups = this.config.resolveLid !== false ? this.resolveLids(lidsIn(body)) : Promise.resolve()
     const payload = body
-    const emitted = this.emitTail.then(() => lookups).then(() => {
-      for (const e of parseWebhook(payload, { identity: this.identity, selfId: this._selfId })) this.fan(e)
-    })
-    this.emitTail = emitted.catch(() => undefined)
-    await emitted
-    return 200
+    const emitted = this.emitTail.then(() => lookups)
+      .then(() => parseWebhook(payload, { identity: this.identity, selfId: this._selfId }).map((e) => this.fan(e)))
+    this.emitTail = emitted.then(() => undefined, () => undefined)
+    return ingestStatus(await emitted)
   }
 
   /* Outbound -------------------------------------------------------------- */
@@ -445,6 +443,11 @@ export class WPPConnectProvider implements IProvider<unknown> {
     const msg = firstResult(result)
     const id = isRecord(msg) ? serializedId(msg.id) ?? '' : ''
     return { ref: { id, chatId, native: isRecord(msg) ? { id, to: msg.to } : undefined }, raw: result }
+  }
+
+  /** The other ids known for a person (LID and phone number), for `bot.deleteSubject()` / `exportSubject()`. */
+  userAliases(userId: UserId): UserId[] {
+    return this.identity.aliasesOf(userId)
   }
 
   /** Durable media: the WPPConnect message id is enough to call `download-media` again. */

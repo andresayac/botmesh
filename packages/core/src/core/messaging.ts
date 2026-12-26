@@ -268,6 +268,8 @@ export interface PaceGuard<T> {
   cancelled(): boolean
   /** Result returned instead of sending. */
   skip(): T
+  /** Topic or thread the typing indicator goes to. */
+  threadId?: string
 }
 
 /** Paces text replies: optional delay, then a typing indicator sized to the text, then the send. */
@@ -279,11 +281,11 @@ export function createPacer(options: PacerOptions): Pacer {
   const { provider, logger } = options
   const wait = options.sleep ?? ((ms: number) => abortableSleep(ms, options.signal?.()))
 
-  const indicate = (chatId: ChatId, state: 'typing' | 'paused'): void => {
+  const indicate = (chatId: ChatId, state: 'typing' | 'paused', threadId?: string): void => {
     if (options.allowTyping && !options.allowTyping(chatId)) return
     // Fire-and-forget: a slow or failing indicator never delays or fails the send.
     void Promise.resolve()
-      .then(() => provider.typing?.(chatId, state))
+      .then(() => (threadId !== undefined ? provider.typing?.(chatId, state, { threadId }) : provider.typing?.(chatId, state)))
       .catch((error: unknown) => {
         logger?.debug({ chatId: options.logId ? options.logId(chatId) : chatId, state, err: error instanceof Error ? error.message : String(error) }, 'typing indicator failed (ignored)')
       })
@@ -305,7 +307,7 @@ export function createPacer(options: PacerOptions): Pacer {
         : 0
       if (typingMs <= 0) return send()
 
-      indicate(chatId, 'typing')
+      indicate(chatId, 'typing', guard?.threadId)
       try {
         let remaining = typingMs
         while (remaining > 0) {
@@ -313,11 +315,11 @@ export function createPacer(options: PacerOptions): Pacer {
           await wait(step)
           remaining -= step
           if (cancelled()) return skipOrThrow(guard)
-          if (remaining > 0) indicate(chatId, 'typing')
+          if (remaining > 0) indicate(chatId, 'typing', guard?.threadId)
         }
         return await send()
       } finally {
-        indicate(chatId, 'paused')
+        indicate(chatId, 'paused', guard?.threadId)
       }
     },
   }

@@ -6,7 +6,22 @@ plugin packages. Each one says what changed and what to do. Most bots need no ch
 
 ## Public packages
 
+### Channels with a webhook
+
+**`ingest()` may return a promise.** It now waits until the bot accepted the message, and
+answers `503` if it could not, so the platform sends it again. `@botmesh/server` needs no
+change. In a route of your own, add `await`:
+
+```ts
+res.sendStatus(await provider.ingest(req.body, req.headers)) // was: provider.ingest(...)
+```
+
 ### `@botmesh/baileys`
+
+**Messages received while disconnected reach the bot.** They used to be dropped. Those less
+than 24 hours old are now processed on reconnect; `offlineMessages: 'drop'` restores the
+previous behaviour.
+
 
 **`toJid()` throws on input it cannot turn into a JID.** It returned
 `'@s.whatsapp.net'` for an input without digits, and an invalid `…@g.us:<user>` string for

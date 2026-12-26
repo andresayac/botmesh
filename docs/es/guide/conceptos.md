@@ -291,7 +291,8 @@ const bot = new Bot({ provider, conversationScope: 'chat' })
 ```
 
 El handoff, `groupMode` y el evento `'message'` siguen siendo por chat en
-ambos casos.
+ambos casos. En un chat con temas (los foros de Telegram) hay una conversación por
+tema: consulta [Hilos y temas](/es/guide/mensajes#hilos-y-temas).
 
 ## Dedupe de entrada
 
@@ -317,9 +318,10 @@ new Bot({ provider, dedupe: false })                      // desactivarlo
 - Los eventos con id vacío nunca se deduplican.
 - Un mensaje bloqueado nunca se registra, así que el mismo id reenviado tras
   desbloquear se procesa.
-- Si la persistencia falla antes de los handlers (store caído), o el mensaje
-  sigue en cola cuando corre `bot.stop()`, la clave se libera para que una
-  reentrega se procese.
+- Si la persistencia falla antes de los handlers (store caído), o el bot se para
+  antes de procesar el mensaje, la clave se libera y se avisa al canal de que el
+  mensaje no se aceptó (`503` en un webhook), así que una reentrega se procesa. Si
+  falla el store, el bot también lo reintenta por su cuenta tras 1, 5 y 15 segundos.
 - `size` limita un LRU; `ttl` (una [duración](./configuracion#duraciones))
   cuenta desde la primera aceptación.
 - **Límite:** vive en la memoria del proceso, así que no deduplica entre

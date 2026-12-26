@@ -48,14 +48,14 @@ código que antes, en memoria y en un solo proceso.
 | `FileDurability.open(ruta)` | `@botmesh/core` | Sí | No (un archivo de lock rechaza un segundo proceso vivo, y un segundo `open()` en el mismo proceso hasta `close()`) |
 | `store.durability()` de un `SQLiteStore` (`SQLiteDurability`) | `@botmesh/sqlite-store` | Sí | Procesos en un mismo host que comparten el archivo |
 | `RedisDurability({ client \| url \| cluster, prefix })` | `@botmesh/redis-store` | Sí (con la persistencia de Redis activada) | Sí, con enrutado fijo por chat o `coordination` (ver [Varias réplicas](#varias-replicas)) |
-| `PostgresDurability({ pool \| connectionString, tablePrefix, logger })` | `@botmesh/postgres-store` | Sí | Sí, como Redis |
+| `PostgresDurability({ pool \| url, tablePrefix, logger })` | `@botmesh/postgres-store` | Sí | Sí, como Redis |
 | `eventsDurability({ journal })` | `@botmesh/events/durability` | Con un `FileEventJournal` abierto con `{ lock: true }` o un `SharedFileEventJournal` | Con un `SharedFileEventJournal` (procesos en un mismo host; ver [más abajo](#un-journal-de-botmesh-events)) |
 
 SQLite guarda los journals en la tabla `durable` del archivo del store, creada
 con el resto del esquema. PostgreSQL crea una tabla, `{tablePrefix}durable`, de forma idempotente al
 arrancar. Redis usa claves bajo `{prefix}:{durable:inbox:<scope>}` y
 `{prefix}:{durable:outbox:<scope>}`. Ninguno toca las tablas ni las claves propias del store.
-Con `connectionString`, PostgreSQL crea (y al parar cierra) su propio pool, y una conexión
+Con `url` (o `connectionString`), PostgreSQL crea (y al parar cierra) su propio pool, y una conexión
 que el servidor corta mientras está ociosa (reinicio, failover) se informa a `logger.error`
 y se sustituye en la siguiente consulta. Un `pool` inyectado es tuyo: dale un listener
 `pool.on('error', …)`, porque node-postgres tumba el proceso si nadie escucha.
@@ -178,6 +178,7 @@ const bot = new Bot({ provider, durability: { backend: eventsDurability({ journa
 | `outbox.leaseMs` | `'60s'` | Préstamo de un envío en curso (20 ms como mínimo). |
 | `pollMs` | `'1s'` | Periodo del barrido en segundo plano (reintentos, préstamos vencidos). |
 | `retention` | `'7d'` | Cuánto se conservan los registros `done`/`sent` antes de purgarlos; `0` los conserva. |
+| `deadRetention` | `'30d'` | Cuánto se conservan los mensajes entrantes que fallaron del todo, para `replayInbound()`. Nunca menos que `retention`; `0` los conserva. |
 
 Las duraciones admiten un string (`'15s'`) o milisegundos, como todas las
 opciones de duración del bot.
@@ -315,9 +316,12 @@ d.metrics()  // { inboundJournaled, inboundDuplicates, inboundReplayed, inboundD
 - **Retención.** Los registros `done` y `sent` se purgan tras `retention` (por
   defecto `7d`). Mantenla más larga que la ventana de reentrega más larga de tus
   canales, porque una reentrega solo se reconoce mientras su registro existe.
+- **Durante la parada.** Lo que llega mientras `bot.stop()` termina se anota y se
+  procesa en el siguiente arranque, igual que una respuesta de la IA cortada a medias.
 - **Cierre ante fallos.** Si el journal no puede anotar un mensaje entrante, el
-  mensaje no se despacha. Se emite un `'error'` y el dedupe en memoria olvida el
-  mensaje, así que una reentrega se procesa. Con `failOpen: true` se despacha sin
+  mensaje no se despacha. Se emite un `'error'` y se avisa al canal: el webhook
+  responde `503`, y el polling de Telegram e IMAP no avanzan. Además el bot lo
+  reintenta tras 1, 5 y 15 segundos. Con `failOpen: true` se despacha sin
   journal.
 - **Tamaño del contenido.** El contenido saliente se anota como JSON, con los
   Buffers en base64. Un contenido de más de `outbox.maxPayloadBytes` (1 MiB por

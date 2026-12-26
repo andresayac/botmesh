@@ -18,6 +18,7 @@
 import type {
   ChatInfo,
   InboundEvent,
+  InboundContact,
   InboundLocation,
   InboundMessage,
   InboundInteraction,
@@ -26,7 +27,7 @@ import type {
   MessageType,
   SenderInfo,
 } from '@botmesh/core'
-import { toInboundLocation } from '@botmesh/core/spi'
+import { toInboundContacts, toInboundLocation } from '@botmesh/core/spi'
 import type {
   TelegramCallbackQuery,
   TelegramChat,
@@ -86,6 +87,17 @@ function chatInfo(chat: TelegramChat): ChatInfo {
     isBroadcast: kind === 'channel',
     platformData: { chatType: chat.type, username: str(chat.username) },
   }
+}
+
+/**
+ * The topic `msg` was sent in (`ChatInfo.threadId`): a forum or private-chat topic, or a
+ * `dm:<id>` direct messages topic of a channel. Plain replies in a supergroup also carry
+ * `message_thread_id`, without `is_topic_message`: they are not a topic.
+ */
+function threadOf(msg: TelegramMessage): { threadId?: string } {
+  const direct: unknown = isObj(msg.direct_messages_topic) ? msg.direct_messages_topic.topic_id : undefined
+  if (isId(direct)) return { threadId: `dm:${direct}` }
+  return msg.is_topic_message === true && isId(msg.message_thread_id) ? { threadId: String(msg.message_thread_id) } : {}
 }
 
 /** The private chat between the bot and `user` (inline-mode callbacks carry no chat). */
@@ -151,7 +163,7 @@ function messageRef(msg: TelegramMessage, chatId: string, updateId?: number): Me
   return undefined
 }
 
-function mediaOf(msg: TelegramMessage): { type: MessageType; body: string; media?: MediaRef; location?: InboundLocation } {
+function mediaOf(msg: TelegramMessage): { type: MessageType; body: string; media?: MediaRef; location?: InboundLocation; contacts?: InboundContact[] } {
   const caption = str(msg.caption) ?? ''
   // Sizes come smallest first: take the largest well-formed one.
   const sizes = arr(msg.photo).map(fileOf).filter((f) => f !== undefined)
@@ -196,7 +208,9 @@ function mediaOf(msg: TelegramMessage): { type: MessageType; body: string; media
   }
   if (isObj(msg.contact)) {
     const c: Record<string, unknown> = msg.contact
-    return { type: 'contact', body: [str(c.first_name), str(c.last_name), str(c.phone_number)].filter(Boolean).join(' ') }
+    const name = [str(c.first_name), str(c.last_name)].filter(Boolean).join(' ')
+    const contacts = toInboundContacts([{ name, phones: c.phone_number, userId: isId(c.user_id) ? c.user_id : undefined }])
+    return { type: 'contact', body: [name, str(c.phone_number)].filter(Boolean).join(' '), ...(contacts ? { contacts } : {}) }
   }
   if (isObj(msg.poll)) return { type: 'poll', body: str((msg.poll as Record<string, unknown>).question) ?? '' }
   return { type: 'unknown', body: '' }
@@ -246,7 +260,7 @@ function stripOwnMention(entities: unknown, text: string, botUsername?: string):
 }
 
 function toMessage(msg: TelegramMessage, updateId: number, selfId?: string, botUsername?: string): InboundMessage<TelegramMessage> {
-  const chat = chatInfo(msg.chat)
+  const chat: ChatInfo = { ...chatInfo(msg.chat), ...threadOf(msg) }
   const chatId = chat.id
   const sender = senderOf(msg, chatId)
   const senderId = sender.id
@@ -255,6 +269,7 @@ function toMessage(msg: TelegramMessage, updateId: number, selfId?: string, botU
   let body: string
   let media: MediaRef | undefined
   let location: InboundLocation | undefined
+  let contacts: InboundContact[] | undefined
   if (typeof msg.text === 'string') {
     type = 'text'
     body = stripOwnMention(msg.entities, msg.text, botUsername)
@@ -267,6 +282,7 @@ function toMessage(msg: TelegramMessage, updateId: number, selfId?: string, botU
       : parsed.body
     media = parsed.media
     location = parsed.location
+    contacts = parsed.contacts
   }
 
   const replyTo = isObj(msg.reply_to) && isObj(msg.reply_to.message) ? msg.reply_to.message : undefined
@@ -306,6 +322,7 @@ function toMessage(msg: TelegramMessage, updateId: number, selfId?: string, botU
     quoted,
     media,
     ...(location ? { location } : {}),
+    ...(contacts ? { contacts } : {}),
     raw: msg,
   }
 }
@@ -328,7 +345,7 @@ function toInteraction(cb: TelegramCallbackQuery, updateId: number): InboundInte
   const from = userOf(cb.from)
   if (typeof cb.id !== 'string' || cb.id === '' || !from) return undefined
   const msg = isObj(cb.message) && chatOf(cb.message.chat) ? cb.message : undefined
-  const chat = msg ? chatInfo(msg.chat) : userChatInfo(from)
+  const chat: ChatInfo = msg ? { ...chatInfo(msg.chat), ...threadOf(msg) } : userChatInfo(from)
   let ref: MessageRef
   if (msg) {
     ref = messageRef(msg, chat.id, updateId) as MessageRef

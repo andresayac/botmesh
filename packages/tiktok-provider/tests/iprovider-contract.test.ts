@@ -57,7 +57,7 @@ describe('TikTokProvider + Bot', () => {
       })
     })
     await bot.start()
-    expect(provider.ingest(fx.commentInsertRaw, sign(fx.commentInsertRaw))).toBe(200)
+    expect(await provider.ingest(fx.commentInsertRaw, sign(fx.commentInsertRaw))).toBe(200)
     await replied
     await bot.stop()
 
@@ -87,14 +87,14 @@ describe('TikTokProvider + Bot', () => {
     })
     await bot.start()
     const hic = JSON.stringify(fx.highIntentComment)
-    expect(provider.ingest(hic, sign(hic))).toBe(200)
+    expect(await provider.ingest(hic, sign(hic))).toBe(200)
     await vi.waitFor(() => expect(bodies).toHaveLength(1))
     const answer = JSON.stringify(fx.envelope('im_receive_msg', {
       ...(JSON.parse(String((fx.dmText as { content: string }).content)) as Record<string, unknown>),
       message_id: 'msg-answer',
       text: { body: 'M' },
     }))
-    expect(provider.ingest(answer, sign(answer))).toBe(200)
+    expect(await provider.ingest(answer, sign(answer))).toBe(200)
     expect(await done).toBe('M')
     await vi.waitFor(() => expect(bodies).toHaveLength(2))
     await bot.stop()

@@ -16,7 +16,7 @@
  *   source: '917834811114',
  *   webhookToken: process.env.GUPSHUP_WEBHOOK_TOKEN!,   // callback: https://bot.example.com/gupshup?token=…
  * })
- * app.post('/gupshup', express.raw({ type: '*\/*' }), (req, res) => {
+ * app.post('/gupshup', express.raw({ type: '*\/*' }), async (req, res) => {
  *   res.sendStatus(provider.ingestRequest({ url: req.originalUrl, body: req.body, headers: req.headers }))
  * })
  * ```
@@ -37,8 +37,10 @@ import type {
   UserId,
 } from '@botmesh/core'
 import { ProviderError } from '@botmesh/core'
+import { InboundFeed, ingestStatus } from '@botmesh/core/spi'
 import { fetchTyped, header, rawText, request, retryAfterMs, safeEqual, type HeaderBag } from './http.js'
 import { parseInbound } from './parseInbound.js'
+import { GupshupIdentity, isBsuid } from './identity.js'
 import { toOutbound } from './toOutbound.js'
 import { toGupshupError } from './errors.js'
 import type { GupshupCallback, GupshupProviderConfig, GupshupSendResponse } from './types.js'
@@ -77,7 +79,8 @@ export class GupshupProvider implements IProvider<GupshupCallback> {
 
   private readonly config: GupshupProviderConfig & { baseUrl: string; webhookTokenHeader: string; webhookTokenParam: string }
   private readonly logger: LoggerLike
-  private readonly listeners = new Set<(e: InboundEvent<GupshupCallback>) => void | Promise<void>>()
+  private readonly identity: GupshupIdentity
+  private readonly feed = new InboundFeed<GupshupCallback>({ error: (obj, msg) => this.logger.error(obj, msg) })
 
   constructor(config: GupshupProviderConfig) {
     if (!config.apiKey) throw new Error('GupshupProvider requires `apiKey`.')
@@ -99,6 +102,7 @@ export class GupshupProvider implements IProvider<GupshupCallback> {
       webhookTokenHeader: config.webhookTokenHeader ?? 'x-webhook-token',
       webhookTokenParam: config.webhookTokenParam ?? 'token',
     }
+    this.identity = new GupshupIdentity(config.identityMap)
     this.logger = config.logger ?? pino({ level: config.debug ? 'debug' : 'error' })
     if (!config.webhookToken) {
       this.logger.warn('GupshupProvider unsigned webhook mode explicitly enabled; never expose this endpoint publicly.')
@@ -111,27 +115,25 @@ export class GupshupProvider implements IProvider<GupshupCallback> {
   /* Events ---------------------------------------------------------------- */
 
   onEvent(listener: (e: InboundEvent<GupshupCallback>) => void | Promise<void>): () => void {
-    this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
+    return this.feed.onEvent(listener)
   }
 
-  private fan(e: InboundEvent<GupshupCallback>): void {
-    for (const listener of this.listeners) {
-      try {
-        void Promise.resolve(listener(e))
-          .catch((error) => this.logger.error({ err: error, eventKind: e.kind }, 'provider event listener failed'))
-      } catch (error) {
-        this.logger.error({ err: error, eventKind: e.kind }, 'provider event listener failed')
-      }
-    }
+  /** Emit one event; the promise (if any) settles when the bot accepted it, see `InboundFeed`. */
+  private fan(e: InboundEvent<GupshupCallback>): Promise<void> | undefined {
+    return this.feed.emit(e)
+  }
+
+  /** Emit an event nobody has to accept (connection changes, statuses, votes). */
+  private announce(e: InboundEvent<GupshupCallback>): void {
+    this.fan(e)?.catch(() => {})
   }
 
   async start(): Promise<void> {
-    this.fan({ kind: 'connection', update: { state: 'ready' } })
+    this.announce({ kind: 'connection', update: { state: 'ready' } })
   }
 
   async stop(): Promise<void> {
-    this.fan({ kind: 'connection', update: { state: 'closed' } })
+    this.announce({ kind: 'connection', update: { state: 'closed' } })
   }
 
   /* Webhook --------------------------------------------------------------- */
@@ -142,9 +144,10 @@ export class GupshupProvider implements IProvider<GupshupCallback> {
    * header (`webhookTokenHeader`). `requestUrl` (path + query, or absolute) is
    * what the `@botmesh/server` ingress passes as the third argument, so the
    * documented `?token=` callback URL works there too.
-   * Returns 200 accepted, 400 unreadable, 401 bad token.
+   * Returns the HTTP status, or a promise of it (always `await` it): 200 accepted, 400
+   * unreadable, 401 bad token, 503 when the bot did not accept it (stopped, or its store is down).
    */
-  ingest(rawEvent: unknown, headers?: HeaderBag, requestUrl?: string): number {
+  ingest(rawEvent: unknown, headers?: HeaderBag, requestUrl?: string): number | Promise<number> {
     const fromUrl = requestUrl !== undefined ? this.queryTokens(requestUrl) : undefined
     const fromHeader = header(headers, this.config.webhookTokenHeader)
     return this.handle(rawEvent, fromUrl ?? (fromHeader !== undefined ? [fromHeader] : []))
@@ -155,7 +158,7 @@ export class GupshupProvider implements IProvider<GupshupCallback> {
    * (`webhookTokenParam`) or, failing that, the token header. Same as
    * `ingest(req.body, req.headers, req.url)`.
    */
-  ingestRequest(req: GupshupIngestRequest): number {
+  ingestRequest(req: GupshupIngestRequest): number | Promise<number> {
     return this.ingest(req.body, req.headers, req.url)
   }
 
@@ -188,7 +191,7 @@ export class GupshupProvider implements IProvider<GupshupCallback> {
     return undefined
   }
 
-  private handle(rawEvent: unknown, tokens: readonly string[]): number {
+  private handle(rawEvent: unknown, tokens: readonly string[]): number | Promise<number> {
     const expected = this.config.webhookToken
     // Every candidate is compared (no short-circuit) so timing does not reveal which reading matched.
     if (expected && !tokens.reduce((ok, t) => safeEqual(t, expected) || ok, false)) {
@@ -202,8 +205,16 @@ export class GupshupProvider implements IProvider<GupshupCallback> {
       try { body = JSON.parse(raw) } catch { return 400 }
     }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return 400
-    for (const event of parseInbound(body as GupshupCallback)) this.fan(event)
-    return 200
+    const callback = body as GupshupCallback
+    const events = parseInbound(callback, Date.now, (phone, bsuid) => {
+      const id = this.identity.resolve(phone, bsuid)
+      if (!id && callback.type === 'message') {
+        const messageId = (callback.payload as { id?: unknown } | undefined)?.id
+        this.logger.warn({ messageId }, 'Gupshup message with no sender (neither phone nor user id); dropped')
+      }
+      return id
+    })
+    return ingestStatus(events.map((event) => this.fan(event)))
   }
 
   /* Outbound -------------------------------------------------------------- */
@@ -214,7 +225,7 @@ export class GupshupProvider implements IProvider<GupshupCallback> {
     const form = new URLSearchParams()
     form.append('channel', 'whatsapp')
     form.append('source', this.config.source)
-    form.append('destination', chatId)
+    form.append(isBsuid(chatId) ? 'userId' : 'destination', chatId)
     form.append('src.name', this.config.appName)
     let path: string
     if (out.endpoint === 'template') {
@@ -242,6 +253,11 @@ export class GupshupProvider implements IProvider<GupshupCallback> {
   }
 
   /* Capability-gated actions ---------------------------------------------- */
+
+  /** The other ids known for a person (phone number and BSUID), for `bot.deleteSubject()` / `exportSubject()`. */
+  userAliases(userId: UserId): UserId[] {
+    return this.identity.aliasesOf(userId)
+  }
 
   /**
    * Durable media: Gupshup hands a hosted attachment URL, journaled only while it is an

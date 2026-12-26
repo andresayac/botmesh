@@ -35,6 +35,7 @@ plugin registered through `ctx.bot`:
 - nested plugins (`ctx.bot.plug()`);
 - flows registered at runtime with `ctx.bot.registerFlow()`, or created (not
   replaced) with `ctx.bot.replaceFlow()`;
+- the `ctx.onSubjectData()` handler;
 - every `ctx.onDispose(fn)` callback.
 
 It does **not** undo anything else: event listeners (`ctx.bot.on()` /
@@ -192,6 +193,7 @@ The `ctx` that `install` receives:
 | `ctx.tools` | The [injected tools](#share-tools-dependency-injection) registry. |
 | `ctx.config` | The config passed to `bot.plug()`. |
 | `ctx.onDispose(fn)` | Register cleanup to run on unplug. |
+| `ctx.onSubjectData({ export, erase })` | Export and erase the personal data your plugin keeps ([details](./privacy#erase-the-data-of-your-plugin)). |
 
 ::: warning `install()` must be synchronous and return nothing
 `bot.plug()` does not `await` `install()`. TypeScript rejects an `async install`

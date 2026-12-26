@@ -36,8 +36,8 @@ await bot.start()
 
 const app = express()
 // RAW body: the Ed25519 signature is computed over the exact bytes.
-app.post('/ghl/webhook', express.raw({ type: 'application/json' }), (req, res) => {
-  res.sendStatus(provider.ingest(req.body, req.headers))
+app.post('/ghl/webhook', express.raw({ type: 'application/json' }), async (req, res) => {
+  res.sendStatus(await provider.ingest(req.body, req.headers))
 })
 app.listen(3000)
 ```

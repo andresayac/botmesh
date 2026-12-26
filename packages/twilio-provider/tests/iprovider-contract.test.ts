@@ -45,7 +45,7 @@ describe('TwilioProvider — IProvider contract', () => {
     })
     await bot.start()
     const sig = computeTwilioSignature('tok', 'https://bot.example.com/hook', WA_TEXT)
-    expect(provider.ingest(form(WA_TEXT), { 'X-Twilio-Signature': sig })).toBe(200)
+    expect(await provider.ingest(form(WA_TEXT), { 'X-Twilio-Signature': sig })).toBe(200)
     await expect.poll(() => calls.length).toBe(1)
     expect(seen).toEqual(['whatsapp:+573001112233'])
     expect(parseFormParams(calls[0]!.body)).toMatchObject({ To: 'whatsapp:+573001112233', Body: '¡Hola!' })

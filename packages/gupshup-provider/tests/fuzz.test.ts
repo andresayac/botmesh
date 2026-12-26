@@ -24,7 +24,7 @@ describe('GupshupProvider — fuzzed callbacks', () => {
       const payload = mutate(r, pick(r, FIXTURES))
       const body = r() < 0.7 ? Buffer.from(JSON.stringify(payload) ?? '') : payload
       let status = 0
-      expect(() => { status = provider.ingestRequest({ url: '/gupshup?token=secret-token', body }) }, `seed ${seed}`).not.toThrow()
+      expect(() => { status = provider.ingestRequest({ url: '/gupshup?token=secret-token', body }) as number }, `seed ${seed}`).not.toThrow()
       expect([200, 400], `seed ${seed}`).toContain(status)
       for (const e of events) expect(eventProblem(e), `seed ${seed}`).toBeUndefined()
     }
@@ -45,7 +45,7 @@ describe('GupshupProvider — fuzzed callbacks', () => {
       const url = pick(r, ['/gupshup', `/gupshup?token=${encodeURIComponent(randomString(r).replace(/[\uD800-\uDFFF]/g, '?'))}`, randomString(r), 'http://[::1', '?token=secret-token&token=x'])
       const body = pick(r, [randomBytes(r), int(r, 3), null, [], 'x'])
       let status = 0
-      expect(() => { status = provider.ingestRequest({ url, body, headers: { 'x-webhook-token': randomString(r) } }) }, `seed ${seed}`).not.toThrow()
+      expect(() => { status = provider.ingestRequest({ url, body, headers: { 'x-webhook-token': randomString(r) } }) as number }, `seed ${seed}`).not.toThrow()
       expect([200, 400, 401], `seed ${seed}`).toContain(status)
       if (status === 200) expect(events.filter((e) => e.kind !== 'connection'), `seed ${seed}`).toEqual([])
     }

@@ -35,6 +35,7 @@ import type {
   UserId,
 } from '@botmesh/core'
 import { ProviderError, UnsupportedContentError } from '@botmesh/core'
+import { InboundFeed, ingestStatus } from '@botmesh/core/spi'
 import {
   toGraphError,
   graphRequest,
@@ -82,7 +83,7 @@ export class MessengerProvider implements IProvider<unknown> {
 
   private readonly config: Required<Pick<MessengerProviderConfig, 'apiVersion' | 'graphUrl' | 'pageId'>> & MessengerProviderConfig
   private readonly logger: LoggerLike
-  private listeners = new Set<(e: InboundEvent) => void | Promise<void>>()
+  private readonly feed = new InboundFeed({ error: (obj, msg) => this.logger.error(obj, msg) })
 
   constructor(config: MessengerProviderConfig) {
     if (typeof config.accessToken !== 'string' || config.accessToken.trim() === '') {
@@ -119,22 +120,20 @@ export class MessengerProvider implements IProvider<unknown> {
   /* Events ---------------------------------------------------------------- */
 
   onEvent(listener: (e: InboundEvent) => void | Promise<void>): () => void {
-    this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
+    return this.feed.onEvent(listener)
   }
   /** The last connection state this provider emitted was `'ready'` (presence hints are skipped otherwise). */
   private presenceReady = false
 
-  private fan(e: InboundEvent): void {
+  /** Emit one event; the promise (if any) settles when the bot accepted it, see `InboundFeed`. */
+  private fan(e: InboundEvent): Promise<void> | undefined {
     if (e.kind === 'connection') this.presenceReady = e.update.state === 'ready'
-    for (const listener of this.listeners) {
-      try {
-        void Promise.resolve(listener(e))
-          .catch((error) => this.logger.error({ err: error, eventKind: e.kind }, 'provider event listener failed'))
-      } catch (error) {
-        this.logger.error({ err: error, eventKind: e.kind }, 'provider event listener failed')
-      }
-    }
+    return this.feed.emit(e)
+  }
+
+  /** Emit an event nobody has to accept (connection changes, statuses, votes). */
+  private announce(e: InboundEvent): void {
+    this.fan(e)?.catch(() => {})
   }
 
   /** Set by `stop()`, cleared by `start()`: a stopped provider refuses webhooks with 503 so Meta redelivers them. */
@@ -143,13 +142,13 @@ export class MessengerProvider implements IProvider<unknown> {
   /** No socket to open — the transport is webhook-driven. */
   async start(): Promise<void> {
     this.stopped = false
-    this.fan({ kind: 'connection', update: { state: 'ready' } })
+    this.announce({ kind: 'connection', update: { state: 'ready' } })
     this.logger.debug('MessengerProvider ready — wire your webhook to ingest()')
   }
   async stop(): Promise<void> {
     this.stopped = true
     this.presenceReady = false
-    this.fan({ kind: 'connection', update: { state: 'closed' } })
+    this.announce({ kind: 'connection', update: { state: 'closed' } })
   }
 
   /* Webhook --------------------------------------------------------------- */
@@ -164,9 +163,10 @@ export class MessengerProvider implements IProvider<unknown> {
    * verified against `X-Hub-Signature-256` first (forged bodies → 403).
    * Normalized events are emitted via onEvent. Pass the RAW body so the
    * signature computes over exactly what Meta signed. A body that is not a
-   * JSON object answers 400 instead of throwing; a stopped provider answers 503.
+   * JSON object answers 400 instead of throwing; a stopped provider, or a bot that could not
+   * accept the events (its store is down), answers 503. May return a promise: always `await` it.
    */
-  ingest(body: unknown, headers?: Record<string, string | string[] | undefined>): number {
+  ingest(body: unknown, headers?: Record<string, string | string[] | undefined>): number | Promise<number> {
     // Stopped: nothing may reach the bot. 503 makes Meta redeliver after a restart.
     if (this.stopped) return 503
     const sig = checkGraphSignature({ body, headers, appSecret: this.config.appSecret, logger: this.logger })
@@ -176,8 +176,7 @@ export class MessengerProvider implements IProvider<unknown> {
       this.logger.warn('webhook rejected: body is not a JSON object')
       return parsed.status
     }
-    for (const event of parseInbound(parsed.body, this.config.selfId)) this.fan(event)
-    return 200
+    return ingestStatus(parseInbound(parsed.body, this.config.selfId).map((event) => this.fan(event)))
   }
 
   /* Outbound -------------------------------------------------------------- */
@@ -321,7 +320,7 @@ export class MessengerProvider implements IProvider<unknown> {
   }
 
   /** Typing indicator (sender_action 'typing_on' / 'typing_off'). */
-  async typing(chatId: ChatId, state?: 'typing' | 'recording' | 'paused'): Promise<void> {
+  async typing(chatId: ChatId, state?: 'typing' | 'recording' | 'paused', _options?: { threadId?: string }): Promise<void> {
     // Best-effort: nothing is sent while disconnected (IProvider "PRESENCE WHILE DISCONNECTED").
     if (!this.presenceReady) return
     const action = state === 'paused' ? 'typing_off' : 'typing_on'

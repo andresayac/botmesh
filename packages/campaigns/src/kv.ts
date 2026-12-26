@@ -6,6 +6,10 @@
  * id = recipient id and the document holds `sent`, the live reservations and the recent
  * deliveries. Reservation and settlement are compare-and-set loops over that single
  * document, so the operation is atomic in the backend, even between processes.
+ *
+ * `product/campaigns/index/<tenant>` lists the campaigns, so a person can be found in all of
+ * them. A campaign enters it with its next new recipient: one written by an older version and
+ * never planned again is only reached by passing its id in `campaignIds`.
  */
 
 import type { DurableKv } from '@botmesh/core'
@@ -16,11 +20,12 @@ import {
   assertReserveInput,
   emptyState,
   parseDeliveryId,
+  recordOf,
   type RecipientState,
   type TrackedDelivery,
 } from './memory.js'
 import type { CampaignStore } from './store.js'
-import { UnknownDeliveryError, type Delivery, type ReserveInput, type ReservationOutcome, type SettleOutcome } from './types.js'
+import { UnknownDeliveryError, type Delivery, type RecipientRecord, type ReserveInput, type ReservationOutcome, type SettleOutcome } from './types.js'
 
 export interface KvCampaignStoreOptions {
   /** Time source (epoch ms). Default `Date.now`. */
@@ -74,6 +79,7 @@ const backoff = (attempt: number): Promise<void> => {
 
 export class KvCampaignStore implements CampaignStore {
   private readonly states: TenantDocs<RecipientState>
+  private readonly index: TenantDocs<{ id: string }>
   private readonly clock: () => number
   private readonly attempts: number
 
@@ -85,6 +91,14 @@ export class KvCampaignStore implements CampaignStore {
       family: ['campaigns', 'state'],
       parse: parseState,
       order: (state) => -(state.sent + Object.keys(state.inflight).length),
+    })
+    this.index = new TenantDocs<{ id: string }>(kv, {
+      family: ['campaigns', 'index'],
+      parse: (value) => {
+        if (!isRecord(value) || !isString(value.id)) throw new TypeError('bad campaign index entry')
+        return { id: value.id }
+      },
+      order: () => 0,
     })
   }
 
@@ -100,6 +114,8 @@ export class KvCampaignStore implements CampaignStore {
       // A refused reservation is still written when it expired stale ones (as the memory
       // store does): an expired delivery can then no longer be settled and over-count.
       if (outcome !== 'reserved' && (!current || Object.keys(state.inflight).length === reservations)) return outcome
+      // Listed before the first write, so no recipient is ever stored in an unlisted campaign.
+      if (!current) await this.index.in(input.tenantId).insert(input.campaignId, { id: input.campaignId })
       const written = current ? await table.replace(input.recipientId, current.version, state) : await table.insert(input.recipientId, state)
       if (written) return outcome
     }
@@ -128,5 +144,42 @@ export class KvCampaignStore implements CampaignStore {
     assertTenantId(campaignId, 'campaignId')
     assertTenantId(recipientId, 'recipientId')
     return (await this.states.in(tenantId, campaignId).get(recipientId))?.doc.sent ?? 0
+  }
+
+  async campaigns(tenantId: string): Promise<string[]> {
+    return this.index.in(tenantId).ids({ limit: Number.POSITIVE_INFINITY })
+  }
+
+  async exportRecipient(tenantId: string, recipientId: string, options: { campaignIds?: Iterable<string> } = {}): Promise<RecipientRecord[]> {
+    assertTenantId(recipientId, 'recipientId')
+    const records: RecipientRecord[] = []
+    for (const campaignId of new Set([...await this.campaigns(tenantId), ...(options.campaignIds ?? [])])) {
+      const state = await this.states.in(tenantId, campaignId).get(recipientId)
+      if (state) records.push(recordOf(state.doc))
+    }
+    return records
+  }
+
+  async eraseRecipient(tenantId: string, recipientId: string, options: { campaignIds?: Iterable<string> } = {}): Promise<number> {
+    assertTenantId(recipientId, 'recipientId')
+    let erased = 0
+    for (const campaignId of new Set([...await this.campaigns(tenantId), ...(options.campaignIds ?? [])])) {
+      if (await this.states.in(tenantId, campaignId).delete(recipientId)) erased++
+    }
+    return erased
+  }
+
+  async deleteCampaign(tenantId: string, campaignId: string): Promise<boolean> {
+    assertTenantId(tenantId)
+    assertTenantId(campaignId, 'campaignId')
+    const table = this.states.in(tenantId, campaignId)
+    let deleted = false
+    for (;;) {
+      const ids = await table.ids({ limit: 100 })
+      if (ids.length === 0) break
+      for (const id of ids) if (await table.delete(id)) deleted = true
+    }
+    await this.index.in(tenantId).delete(campaignId)
+    return deleted
   }
 }

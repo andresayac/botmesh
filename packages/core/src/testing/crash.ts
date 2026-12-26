@@ -32,7 +32,7 @@ import { MockProvider } from './MockProvider.js'
  * @category Crash testing
  */
 export type JournalOp =
-  | `inbox.${'append' | 'claim' | 'claimOne' | 'ack' | 'fail' | 'release' | 'extend' | 'replay' | 'get' | 'list' | 'purge'}`
+  | `inbox.${'append' | 'claim' | 'claimOne' | 'ack' | 'fail' | 'release' | 'extend' | 'replay' | 'get' | 'list' | 'discard' | 'purge'}`
   | `outbox.${'put' | 'begin' | 'extend' | 'markSent' | 'markFailed' | 'claimDue' | 'resolveAmbiguous' | 'get' | 'list' | 'retry' | 'discard' | 'purge'}`
 
 /**

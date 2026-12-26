@@ -56,6 +56,7 @@ import {
   type Coordinator,
   type CoordinatorEvents,
   type LeaseLossReason,
+  type LoggerLike,
 } from '@botmesh/core'
 import {
   type AcquireTurnOptions,
@@ -67,7 +68,7 @@ import type { NativeRedisClient, RedisLikeClient } from './RedisStore.js'
 import { PROBE_EXISTS_SCRIPT, TURN_CLUSTER_SCRIPT } from './clusterScripts.js'
 import { coordKeys, type CoordKeys, type RedisKeyLayout } from './layout.js'
 import {
-  createOwnRedisClient, resolveLayout, withClusterRetry,
+  CLOSE_TIMEOUT_MS, closeOwnRedisClient, createOwnRedisClient, reconnectDelay, resolveLayout, settlesWithin, withClusterRetry,
   type NativeRedisClusterClient, type RedisClusterConnectOptions,
 } from './client.js'
 import {
@@ -122,11 +123,12 @@ export interface RedisCoordinatorOptions {
    * failovers) of a coordinator-created client: an own client always has an `'error'`
    * listener, so a dropped connection is retried instead of crashing the process.
    */
-  logger?: { warn?: (obj: object, msg?: string) => void }
+  logger?: Partial<LoggerLike>
 }
 
-interface HeldTurn { key: string; seq: number; value: string; ownerKey: string; ac: AbortController; released?: boolean }
-interface HeldLead { name: string; term: number; value: string; leadKey: string; ac: AbortController; released?: boolean }
+/** `confirmed`: performance.now() at which the last call that granted or renewed this lease was SENT. */
+interface HeldTurn { confirmed: number; key: string; seq: number; value: string; ownerKey: string; ac: AbortController; released?: boolean }
+interface HeldLead { confirmed: number; name: string; term: number; value: string; leadKey: string; ac: AbortController; released?: boolean }
 
 type Listener = (payload: never) => void
 
@@ -174,11 +176,10 @@ export class RedisCoordinator implements Coordinator {
   private readonly listeners = new Map<string, Set<Listener>>()
   private running = false
   private timer?: ReturnType<typeof setInterval>
-  /** Fires 90% of a lease after the last confirmed renewal: give every lease up locally. */
+  /** Fires when the oldest unconfirmed lease reaches 90% of its time: give it up locally. */
   private deadline?: ReturnType<typeof setTimeout>
   private renewing = false
-  /** performance.now() at which the last fully successful renewal round was SENT. */
-  private lastRenewOk = 0
+  private keepReconnecting = false
   /** Tickets still in use per key (reserved and waiting, or granted and not released yet). */
   private readonly live = new Map<string, Set<number>>()
   /** Reservations in flight per key: a sweep then waits, or it would withdraw them. */
@@ -200,6 +201,7 @@ export class RedisCoordinator implements Coordinator {
     const raw = (opts.client ?? createOwnRedisClient({
       url: opts.url,
       cluster: opts.cluster,
+      reconnectStrategy: (retries, cause) => (this.keepReconnecting ? reconnectDelay(retries) : cause),
       // node-redis re-throws an unheard 'error' event: a dropped node connection would crash the process.
       onError: (err: unknown) => this.logger?.warn?.({ err }, 'RedisCoordinator client error'),
     })) as CoordinatorClient
@@ -220,10 +222,12 @@ export class RedisCoordinator implements Coordinator {
 
   async start(): Promise<void> {
     if (this.running) return
-    if (this.ownsClient && this.client.isOpen !== true) await this.client.connect?.()
+    if (this.ownsClient && this.client.isOpen !== true) {
+      this.keepReconnecting = false // the first attempt fails fast; retry with backoff only once connected
+      await this.client.connect?.()
+    }
+    this.keepReconnecting = true
     await this.run(HEARTBEAT_SCRIPT, [this.repKey(this.incarnation)], [this.leaseMs])
-    this.lastRenewOk = performance.now()
-    this.armDeadline()
     this.running = true
     this.timer = setInterval(() => {
       this.tick().catch((err: unknown) => this.logger?.warn?.({ err }, 'RedisCoordinator: lease renewal failed'))
@@ -237,6 +241,8 @@ export class RedisCoordinator implements Coordinator {
     if (this.timer) clearInterval(this.timer)
     this.timer = undefined
     if (this.deadline) clearTimeout(this.deadline)
+    this.deadline = undefined
+    this.keepReconnecting = false
     const releases: Array<Promise<unknown>> = []
     for (const t of [...this.turns]) {
       this.drop(t, 'stopped', false)
@@ -246,14 +252,20 @@ export class RedisCoordinator implements Coordinator {
       this.dropLead(l, 'stopped', false)
       releases.push(this.releaseLead(l).catch(() => {}))
     }
-    await Promise.all(releases)
-    // Withdraw the tickets still reserved (and anything a failed release left behind).
-    const keys = new Set([...this.live.keys(), ...this.dirty])
-    this.live.clear()
-    this.dirty.clear()
-    await Promise.all([...keys].map((key) => this.sweep(key).catch(() => {})))
-    await this.run(LEAVE_SCRIPT, [this.repKey(this.incarnation)], []).catch(() => {})
-    if (this.ownsClient) await this.client.quit?.().catch(() => {})
+    const leave = async (): Promise<void> => {
+      await Promise.all(releases)
+      // Withdraw the tickets still reserved (and anything a failed release left behind).
+      const keys = new Set([...this.live.keys(), ...this.dirty])
+      this.live.clear()
+      this.dirty.clear()
+      await Promise.all([...keys].map((key) => this.sweep(key).catch(() => {})))
+      await this.run(LEAVE_SCRIPT, [this.repKey(this.incarnation)], []).catch(() => {})
+    }
+    // With Redis unreachable nothing can be released: the leases expire on their own.
+    if (!(await settlesWithin(leave(), CLOSE_TIMEOUT_MS))) {
+      this.logger?.warn?.({}, 'RedisCoordinator: Redis did not answer while stopping; leases will expire on their own')
+    }
+    if (this.ownsClient) await closeOwnRedisClient(this.client).catch(() => {})
   }
 
   /**
@@ -337,14 +349,15 @@ export class RedisCoordinator implements Coordinator {
       }
       if (status === 1) {
         const value = `${ticket.seq}|${this.incarnation}`
-        const held: HeldTurn = { key: ticket.key, seq: ticket.seq, value, ownerKey: k.owner, ac: new AbortController() }
+        const held: HeldTurn = { confirmed: sentAt, key: ticket.key, seq: ticket.seq, value, ownerKey: k.owner, ac: new AbortController() }
         if (!this.running) {
           await this.releaseTurn(held).catch(() => {})
           throw new LeaseLostError(ticket.key, ticket.seq, 'stopped')
         }
         this.turns.add(held)
         // A turn granted by a reply that took longer than the lease is already unsafe.
-        if (performance.now() - sentAt > this.leaseMs * 0.9) this.drop(held, 'expired', true)
+        if (this.stale(held)) this.drop(held, 'expired', true)
+        else this.armDeadline()
         const last = reply[1] ? String(reply[1]) : null
         return this.turnOf(held, last === this.incarnation ? this.replicaId : last)
       }
@@ -381,7 +394,7 @@ export class RedisCoordinator implements Coordinator {
       signal,
       assertHeld: () => {
         // The watchdog may not have run yet (a long synchronous stretch): check the deadline here too.
-        if (!signal.aborted && performance.now() - this.lastRenewOk > this.leaseMs * 0.9) this.drop(held, 'expired', true)
+        if (!signal.aborted && this.stale(held)) this.drop(held, 'expired', true)
         if (signal.aborted) throw signal.reason
       },
       // Released even after a local loss: the compare-and-set only acts while it is still ours.
@@ -457,6 +470,7 @@ export class RedisCoordinator implements Coordinator {
     this.assertRunning(name)
     const { lease: leadKey, term: termKey } = this.keys.lead(name)
     let term: number
+    const sentAt = performance.now()
     try {
       term = Number(await this.run(LEAD_SCRIPT, [leadKey, termKey], [this.incarnation, this.leaseMs]))
     } catch (error) {
@@ -468,10 +482,12 @@ export class RedisCoordinator implements Coordinator {
     }
     let held = [...this.leads].find((l) => l.name === name && l.term === term)
     if (!held) {
-      held = { name, term, value: `${term}|${this.incarnation}`, leadKey, ac: new AbortController() }
+      held = { confirmed: sentAt, name, term, value: `${term}|${this.incarnation}`, leadKey, ac: new AbortController() }
       this.leads.add(held)
       this.emit('leader', { name, fence: term })
-    }
+    } else held.confirmed = sentAt // the script renewed the lease we already had
+    if (this.stale(held)) this.dropLead(held, 'expired', true)
+    else this.armDeadline()
     const entry = held
     return {
       name,
@@ -508,40 +524,55 @@ export class RedisCoordinator implements Coordinator {
   /* watchdog --------------------------------------------------------------- */
 
   /**
-   * If Redis has not confirmed our leases for 90% of a lease, give them all up locally,
-   * BEFORE the server-side PX can expire and hand them to another replica.
+   * Whether Redis has not confirmed this lease for 90% of its time. Each lease carries its own
+   * stamp: one granted after an outage is good even if no renewal round has finished since.
+   */
+  private stale(held: HeldTurn | HeldLead): boolean {
+    return performance.now() - held.confirmed >= this.leaseMs * 0.9
+  }
+
+  /**
+   * Give a lease up locally BEFORE its server-side PX can expire and hand it to another
+   * replica. One timer, due with the oldest confirmation (a newer lease never needs an earlier one).
    */
   private armDeadline(): void {
-    if (this.deadline) clearTimeout(this.deadline)
-    const due = this.lastRenewOk + this.leaseMs * 0.9 - performance.now()
-    this.deadline = setTimeout(() => this.giveUpIfStale(), Math.max(0, due))
+    if (this.deadline || !this.running) return
+    let oldest = Infinity
+    for (const t of this.turns) oldest = Math.min(oldest, t.confirmed)
+    for (const l of this.leads) oldest = Math.min(oldest, l.confirmed)
+    if (oldest === Infinity) return
+    this.deadline = setTimeout(() => this.giveUpStale(), Math.max(0, Math.ceil(oldest + this.leaseMs * 0.9 - performance.now())))
     this.deadline.unref?.()
   }
 
-  private giveUpIfStale(): void {
-    if (performance.now() - this.lastRenewOk < this.leaseMs * 0.9) return this.armDeadline()
-    for (const t of [...this.turns]) this.drop(t, 'coordinator-down', true)
-    for (const l of [...this.leads]) this.dropLead(l, 'coordinator-down', true)
+  private giveUpStale(): void {
+    if (this.deadline) clearTimeout(this.deadline)
+    this.deadline = undefined
+    for (const t of [...this.turns]) if (this.stale(t)) this.drop(t, 'coordinator-down', true)
+    for (const l of [...this.leads]) if (this.stale(l)) this.dropLead(l, 'coordinator-down', true)
+    this.armDeadline()
   }
 
   private async tick(): Promise<void> {
     if (!this.running) return
-    if (performance.now() - this.lastRenewOk > this.leaseMs * 0.9) this.giveUpIfStale()
+    this.giveUpStale()
     if (this.renewing) return
     this.renewing = true
     const sentAt = performance.now()
     try {
       const turns = [...this.turns]
       const leads = [...this.leads]
-      const results = await Promise.all([
+      const renew = async (held: HeldTurn | HeldLead, key: string, lost: () => void): Promise<void> => {
+        if (Number(await this.run(RENEW_SCRIPT, [key], [held.value, this.leaseMs])) !== 1) lost()
+        else held.confirmed = Math.max(held.confirmed, sentAt)
+      }
+      const results = await Promise.allSettled([
         this.run(HEARTBEAT_SCRIPT, [this.repKey(this.incarnation)], [this.leaseMs]),
-        ...turns.map((t) => this.run(RENEW_SCRIPT, [t.ownerKey], [t.value, this.leaseMs])),
-        ...leads.map((l) => this.run(RENEW_SCRIPT, [l.leadKey], [l.value, this.leaseMs])),
+        ...turns.map((t) => renew(t, t.ownerKey, () => { if (this.turns.has(t)) this.drop(t, 'expired', true) })),
+        ...leads.map((l) => renew(l, l.leadKey, () => { if (this.leads.has(l)) this.dropLead(l, 'expired', true) })),
       ])
-      turns.forEach((t, i) => { if (Number(results[i + 1]) !== 1 && this.turns.has(t)) this.drop(t, 'expired', true) })
-      leads.forEach((l, i) => { if (Number(results[i + 1 + turns.length]) !== 1 && this.leads.has(l)) this.dropLead(l, 'expired', true) })
-      this.lastRenewOk = sentAt
-      if (this.running) this.armDeadline()
+      const failed = results.find((r) => r.status === 'rejected')
+      if (failed) throw failed.reason
       if (this.dirty.size > 0) await this.sweepDirty()
     } catch (error) {
       this.logger?.warn?.({ err: error }, 'RedisCoordinator: lease renewal failed')

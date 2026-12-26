@@ -39,7 +39,10 @@ export interface Delivery {
    * (`sent`) or {@link CampaignPlanner.markFailed} (`failed`).
    */
   state: 'queued' | 'sent' | 'failed' | 'skipped'
-  /** Handle for settling the delivery; present on queued, sent and failed deliveries. */
+  /**
+   * Handle for settling the delivery; present on queued, sent and failed deliveries. It encodes
+   * the tenant, campaign and recipient ids (it is not anonymous): keep it out of logs.
+   */
   deliveryId?: string
   /**
    * Why the recipient was skipped; only present when `state` is `'skipped'`.
@@ -66,6 +69,15 @@ export interface ReserveInput {
   /** A reservation not settled by `now + ttlMs` stops reserving its slot. */
   now: number
   ttlMs: number
+}
+
+/** A recipient's record in one campaign, as {@link CampaignStore.exportRecipient} returns it. */
+export interface RecipientRecord {
+  campaignId: string
+  /** Confirmed sends. */
+  sent: number
+  /** Recent deliveries, oldest first. */
+  deliveries: Array<{ state: 'queued' | 'sent' | 'failed'; at: number; error?: string }>
 }
 
 /** Outcome of {@link CampaignStore.settle}. */

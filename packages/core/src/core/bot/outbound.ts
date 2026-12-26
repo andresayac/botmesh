@@ -328,14 +328,14 @@ export class OutboundPipeline {
    * (`skipped`) if, by the end of the wait, the bot is stopping or the chat was handed
    * off meanwhile (a reply that started in an already handed-off chat still goes out).
    */
-  paced(chatId: ChatId, text: string, opts: ReplyOptions | undefined, send: () => Promise<SentMessage>): Promise<SentMessage> {
+  paced(chatId: ChatId, text: string, opts: ReplyOptions | undefined, send: () => Promise<SentMessage>, threadId?: string): Promise<SentMessage> {
     const tracing = this.k.tracing
     if (tracing?.paceSpans) {
       // Tracing: `bot.pace` covers the wait (delay + typing) and the send it releases.
       const started = Date.now()
       let sendAt: number | undefined
       return tracing.trace(SPAN_NAMES.pace, {}, (span) => {
-        const op = this.pacedNow(chatId, text, opts, () => { sendAt = Date.now(); return send() })
+        const op = this.pacedNow(chatId, text, opts, () => { sendAt = Date.now(); return send() }, threadId)
         op.then((r) => {
           span.setAttribute(TRACE_ATTR.paceMs, (sendAt ?? Date.now()) - started)
           if (r.skipped) span.setAttribute(TRACE_ATTR.sendOutcome, 'skipped')
@@ -343,13 +343,14 @@ export class OutboundPipeline {
         return op
       })
     }
-    return this.pacedNow(chatId, text, opts, send)
+    return this.pacedNow(chatId, text, opts, send, threadId)
   }
 
-  private pacedNow(chatId: ChatId, text: string, opts: ReplyOptions | undefined, send: () => Promise<SentMessage>): Promise<SentMessage> {
+  private pacedNow(chatId: ChatId, text: string, opts: ReplyOptions | undefined, send: () => Promise<SentMessage>, threadId?: string): Promise<SentMessage> {
     const { isHandedOff, state, inflightSends } = this.k
     const handedOffAtStart = isHandedOff(chatId)
     const op = this.k.pacer.run(chatId, text, opts, send, {
+      ...(threadId !== undefined ? { threadId } : {}),
       cancelled: () => !state.pacedSendsOpen || (!handedOffAtStart && isHandedOff(chatId)),
       skip: () => ({ ref: { id: 'skipped', chatId }, id: 'skipped', chatId, skipped: true }),
     })
@@ -364,12 +365,12 @@ export class OutboundPipeline {
    * failing provider indicator (rejected or thrown) is logged at debug and swallowed,
    * so it never aborts the reply it decorates — same policy as the BotConfig.typing pacer.
    */
-  async typing(chatId: ChatId, state: 'typing' | 'recording' | 'paused'): Promise<void> {
+  async typing(chatId: ChatId, state: 'typing' | 'recording' | 'paused', options?: { threadId?: string }): Promise<void> {
     try {
       assertCoordinated(this.k)
       // Best-effort while the transport is disconnected (skipped, logged, counted).
       if (!presenceAllowed(this.k, 'typing', chatId)) return
-      await this.k.provider.typing?.(chatId, state)
+      await (options ? this.k.provider.typing?.(chatId, state, options) : this.k.provider.typing?.(chatId, state))
     } catch (error) {
       this.k.logger.debug({ chatId: this.k.logId(chatId), state, err: error instanceof Error ? error.message : String(error) }, 'typing indicator failed (ignored)')
     }
@@ -379,7 +380,7 @@ export class OutboundPipeline {
   messagingDeps(): ContextMessagingDeps {
     const provider = this.k.provider
     return {
-      pace: (chatId, text, opts, send) => this.paced(chatId, text, opts, send),
+      pace: (chatId, text, opts, send, threadId) => this.paced(chatId, text, opts, send, threadId),
       editMessage: provider.editMessage ? (ref, content) => this.edit(ref, content) : undefined,
       sendClock: this.k.externalSends,
       supports: (feature) => messagingSupport(provider, feature),

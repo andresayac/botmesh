@@ -47,12 +47,12 @@ before, in memory and in a single process.
 | `FileDurability.open(path)` | `@botmesh/core` | Yes | No (a lock file refuses a second live process, and a second open in the same process until `close()`) |
 | `store.durability()` of a `SQLiteStore` (`SQLiteDurability`) | `@botmesh/sqlite-store` | Yes | Processes on one host sharing the file |
 | `RedisDurability({ client \| url \| cluster, prefix })` | `@botmesh/redis-store` | Yes (with Redis persistence on) | Yes, with sticky per-chat routing or `coordination` (see [Several replicas](#several-replicas)) |
-| `PostgresDurability({ pool \| connectionString, tablePrefix, logger })` | `@botmesh/postgres-store` | Yes | Yes, like Redis |
+| `PostgresDurability({ pool \| url, tablePrefix, logger })` | `@botmesh/postgres-store` | Yes | Yes, like Redis |
 | `eventsDurability({ journal })` | `@botmesh/events/durability` | With a `FileEventJournal` opened with `{ lock: true }` or a `SharedFileEventJournal` | With a `SharedFileEventJournal` (processes on one host; see [below](#an-botmesh-events-journal)) |
 
 SQLite keeps the journals in the `durable` table of the store's file, created
 with the rest of the schema. PostgreSQL creates one table, `{tablePrefix}durable`, idempotently on start.
-With `connectionString` it creates (and later ends) its own pool, and a connection the
+With `url` (or `connectionString`) it creates (and later ends) its own pool, and a connection the
 server drops while idle (restart, failover) is reported to `logger.error` and replaced on
 the next query. An injected `pool` is yours: give it a `pool.on('error', …)` listener,
 because node-postgres crashes the process when nobody listens.
@@ -173,6 +173,7 @@ const bot = new Bot({ provider, durability: { backend: eventsDurability({ journa
 | `outbox.leaseMs` | `'60s'` | Lease of a send in flight (at least 20 ms). |
 | `pollMs` | `'1s'` | Period of the background sweeper (retries, expired leases). |
 | `retention` | `'7d'` | How long `done`/`sent` records are kept before they are purged; `0` keeps them. |
+| `deadRetention` | `'30d'` | How long incoming messages that failed for good are kept for `replayInbound()`. Never shorter than `retention`; `0` keeps them. |
 
 Durations take a string (`'15s'`) or milliseconds, like every duration option
 of the bot.
@@ -304,9 +305,12 @@ d.metrics()  // { inboundJournaled, inboundDuplicates, inboundReplayed, inboundD
 - **Retention.** `done` and `sent` records are purged after `retention` (default
   `7d`). Keep it longer than the longest redelivery window of your channels, because
   a redelivery is only recognised while its record still exists.
+- **While stopping.** What arrives while `bot.stop()` finishes is journaled and
+  processed on the next start, as is an AI answer that was cut short.
 - **Fail-closed.** If the journal cannot record an inbound event, the event is not
-  dispatched. An `'error'` is emitted and the in-memory dedupe forgets the event, so
-  a redelivery is processed. Set `failOpen: true` to dispatch without the journal
+  dispatched. An `'error'` is emitted and the channel is told: a webhook answers
+  `503`, and Telegram polling and IMAP do not advance. The bot also retries it after
+  1, 5 and 15 seconds. Set `failOpen: true` to dispatch without the journal
   instead.
 - **Payload size.** Outbound content is journaled as JSON, with Buffers
   base64-encoded. A payload over `outbox.maxPayloadBytes` (default 1 MiB), or one

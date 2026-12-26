@@ -1,4 +1,5 @@
 /** Every InboxStore against the shared conformance suite: memory, Kv over MemoryKv, Kv over a FileDurability file. */
+import { describe, expect, it } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -27,4 +28,16 @@ runInboxStoreConformance('KvInboxStore (FileDurability)', {
       },
     }
   },
+})
+
+describe('KvInboxStore.erase', () => {
+  it('erases a conversation whose notes or record can no longer be read', async () => {
+    const kv = new MemoryKv()
+    const store = new KvInboxStore(kv)
+    const notes = 'product/inbox/note/a/c'
+    await kv.insert('product/inbox/conv/a', 'c', '{}', { due: 0, done: null })
+    await kv.insert(notes, 'bad', 'not json', { due: 0, done: null })
+    expect(await store.erase('a', 'c')).toBe(true)
+    expect(await kv.range(notes, 'due', Number.POSITIVE_INFINITY, 10)).toEqual([])
+  })
 })

@@ -94,8 +94,8 @@ export class TikTokSimulator extends PlatformSimulator {
     this.clientKey = options.clientKey ?? 'awsandboxclientkey'
   }
 
-  providerConfig(): { accessToken: string; businessId: string; appSecret: string; apiBaseUrl: string; selfUniqueIdentifier: string; http: { allowHttp: true; allowPrivateHosts: true } } {
-    return { accessToken: this.accessToken, businessId: this.businessId, appSecret: this.appSecret, apiBaseUrl: `${this.url}/open_api`, selfUniqueIdentifier: this.businessHandle, http: { allowHttp: true, allowPrivateHosts: true } }
+  providerConfig(): { accessToken: string; businessId: string; appSecret: string; baseUrl: string; selfUniqueIdentifier: string; http: { allowHttp: true; allowPrivateHosts: true } } {
+    return { accessToken: this.accessToken, businessId: this.businessId, appSecret: this.appSecret, baseUrl: `${this.url}/open_api`, selfUniqueIdentifier: this.businessHandle, http: { allowHttp: true, allowPrivateHosts: true } }
   }
 
   /** The conversation id of a user (created on first use). */

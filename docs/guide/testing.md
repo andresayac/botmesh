@@ -89,6 +89,7 @@ The helpers throw `TestKitError` with an actionable message. `expectReply` and
 You can also drive the mock directly: `provider.incoming(text, { from, sender, ... })`,
 `provider.incomingMedia(kind, bytes, opts)`, `provider.interaction(data, { kind })`
 (button and list taps), `provider.incomingLocation(location, opts)`,
+`provider.incomingDeletion(ref, { deletedBy })`,
 `provider.reaction(emoji, { to })` and `provider.call({ id, from, status })` (for
 [`CALL` triggers](./triggers#call)). `provider.journal` keeps inbound messages,
 interactions and sends (with their `ref`) in order, bounded by `maxJournal`

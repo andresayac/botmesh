@@ -97,3 +97,20 @@ describe('residual behaviour: a PN mapping learned mid-conversation', () => {
     expect(after.chatId).toBe(PN)
   })
 })
+
+describe('userAliases (data-subject requests)', () => {
+  it('gives the LID of a phone number and the reverse', async () => {
+    const { p, sock } = providerWithMapping(async (lid) => (lid === LID ? '573001112233:4@s.whatsapp.net' : null))
+    Object.assign(sock.signalRepository.lidMapping, { getLIDForPN: async (pn: string) => (pn === '57311@s.whatsapp.net' ? '555:1@lid' : null) })
+    expect(await p.userAliases('57311@s.whatsapp.net')).toEqual(['555@lid'])
+    expect(await p.userAliases(LID)).toEqual([PN])
+    expect(await p.userAliases(PN)).toEqual([LID])
+    expect(await p.userAliases('57999@s.whatsapp.net')).toEqual([])
+  })
+
+  it('answers without a connection', async () => {
+    const p = new BaileysProvider({ session: 'lid-only', rateLimit: { enabled: false } })
+    expect(await p.userAliases(PN)).toEqual([])
+    expect(await p.userAliases(LID)).toEqual([])
+  })
+})

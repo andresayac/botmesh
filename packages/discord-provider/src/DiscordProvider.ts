@@ -32,6 +32,7 @@ import type {
   SerializedMediaRef,
 } from '@botmesh/core'
 import { ProviderError, UnsupportedContentError } from '@botmesh/core'
+import { InboundFeed } from '@botmesh/core/spi'
 import { isAllowedHostUrl } from '@botmesh/http'
 import type { DiscordAllowedMentions, DiscordProviderConfig } from './types.js'
 import { DEFAULT_INTENTS } from './types.js'
@@ -132,7 +133,7 @@ export class DiscordProvider implements IProvider<unknown> {
   private readonly logger: LoggerLike
   private readonly rest: DiscordRestClient
   private gateway: GatewaySocket | null = null
-  private listeners = new Set<(e: InboundEvent) => void | Promise<void>>()
+  private readonly feed = new InboundFeed({ error: (obj, msg) => this.logger.error(obj, msg) })
   private _selfId: UserId | null
   /**
    * `channelId \0 messageId` → the emoji the bot last reacted with (bounded LRU,
@@ -203,13 +204,16 @@ export class DiscordProvider implements IProvider<unknown> {
       throw new TypeError("DiscordProvider: allowedMentions must be Discord's allowed_mentions object, e.g. { parse: ['users'] } (parse: 'users' | 'roles' | 'everyone'; users/roles: id arrays)")
     }
     this.allowedMentions = config.allowedMentions ? structuredClone(config.allowedMentions) : DEFAULT_ALLOWED_MENTIONS
+    if (config.baseUrl !== undefined && config.apiUrl !== undefined && config.baseUrl !== config.apiUrl) {
+      throw new TypeError('DiscordProvider: `baseUrl` and `apiUrl` are the same option; set only `baseUrl`')
+    }
     // `??` per field: an explicit `undefined` (an unset env var) keeps the default.
     this.config = {
       ...config,
       token,
       intents: config.intents ?? DEFAULT_INTENTS,
       gatewayUrl: config.gatewayUrl ?? 'wss://gateway.discord.gg',
-      apiUrl: config.apiUrl ?? 'https://discord.com/api',
+      apiUrl: config.baseUrl ?? config.apiUrl ?? 'https://discord.com/api',
       apiVersion: config.apiVersion ?? 'v10',
       reconnectDelayMs: config.reconnectDelayMs ?? 500,
     }
@@ -233,22 +237,15 @@ export class DiscordProvider implements IProvider<unknown> {
   /* Events ---------------------------------------------------------------- */
 
   onEvent(listener: (e: InboundEvent) => void | Promise<void>): () => void {
-    this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
+    return this.feed.onEvent(listener)
   }
   /** The last connection state this provider emitted was `'ready'` (presence hints are skipped otherwise). */
   private presenceReady = false
 
+  /** Emit one event. A socket cannot ask for it again, so what the bot refused is its own to retry. */
   private fan(e: InboundEvent): void {
     if (e.kind === 'connection') this.presenceReady = e.update.state === 'ready'
-    for (const listener of this.listeners) {
-      try {
-        void Promise.resolve(listener(e))
-          .catch((error) => this.logger.error({ err: error, eventKind: e.kind }, 'provider event listener failed'))
-      } catch (error) {
-        this.logger.error({ err: error, eventKind: e.kind }, 'provider event listener failed')
-      }
-    }
+    this.feed.emit(e)?.catch(() => {})
   }
 
   /* Lifecycle --------------------------------------------------------------- */
@@ -297,6 +294,11 @@ export class DiscordProvider implements IProvider<unknown> {
     }
     if (t === 'INTERACTION_CREATE') this.learnAppId((d as { application_id?: unknown } | undefined)?.application_id)
     if (t === 'MESSAGE_UPDATE' && (!this.deliverEdits || !this.isNewEdit(d))) return
+    if (t === 'MESSAGE_DELETE_BULK') {
+      const bulk = d as { ids?: unknown; channel_id?: unknown } | null | undefined
+      for (const id of Array.isArray(bulk?.ids) ? bulk.ids : []) this.onGatewayDispatch('MESSAGE_DELETE', { id, channel_id: bulk?.channel_id })
+      return
+    }
     const event = parseDispatch(t, d, this._selfId)
     if (event?.kind === 'interaction') this.rememberInteraction(d)
     if (event) this.fan(event)
@@ -524,7 +526,7 @@ export class DiscordProvider implements IProvider<unknown> {
    * and 'recording'; it has no stop-typing primitive (the indicator expires on
    * its own or when a message is sent), so 'paused' is a no-op.
    */
-  async typing(chatId: ChatId, state?: 'typing' | 'recording' | 'paused'): Promise<void> {
+  async typing(chatId: ChatId, state?: 'typing' | 'recording' | 'paused', _options?: { threadId?: string }): Promise<void> {
     // Best-effort: nothing is sent while disconnected (IProvider "PRESENCE WHILE DISCONNECTED").
     if (!this.presenceReady) return
     if (state === 'paused') return

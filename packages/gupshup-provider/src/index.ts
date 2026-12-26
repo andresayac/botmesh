@@ -9,6 +9,8 @@
 
 export { GupshupProvider } from './GupshupProvider.js'
 export type { GupshupIngestRequest } from './GupshupProvider.js'
+export { isBsuid } from './identity.js'
+export type { GupshupIdentityMap } from './identity.js'
 export { GupshupApiError, toGupshupError } from './errors.js'
 export { DEFAULT_LIST_BUTTON_TEXT } from './toOutbound.js'
 export type { HeaderBag, ProviderHttpOptions } from './http.js'

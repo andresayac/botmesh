@@ -34,6 +34,7 @@
 import type { ConnectionState, DisconnectReason, LoggerLike } from '@botmesh/core'
 import type { EmailMailboxCursor } from './threading.js'
 import type { ImapClientLike } from './types.js'
+import { InboundNotAcceptedError } from '@botmesh/core/spi'
 
 export interface ImapMessageMeta {
   uid: number
@@ -302,7 +303,8 @@ export class ImapIngress {
 
   /**
    * Process one message, retrying with backoff: a failure is usually the thread store being
-   * down. `false` once the attempts run out (it stays unread for a human), `undefined` when
+   * down. A message the bot refuses (it is stopping, or cannot record it) is retried until it
+   * is accepted: the cursor never passes it. `false` once the attempts run out (it stays unread for a human), `undefined` when
    * the connection ended meanwhile.
    */
   private async deliver(client: ImapClientLike, source: Buffer, meta: ImapMessageMeta): Promise<boolean | undefined> {
@@ -311,7 +313,8 @@ export class ImapIngress {
         await this.opts.onMessage(source, meta)
         return true
       } catch (err) {
-        if (attempt === MAX_ATTEMPTS) {
+        const refused = err instanceof InboundNotAcceptedError
+        if (attempt >= MAX_ATTEMPTS && !refused) {
           this.opts.logger.error({ err, uid: meta.uid }, 'email processing failed; the message is skipped and left unread')
           return false
         }

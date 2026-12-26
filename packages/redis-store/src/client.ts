@@ -78,6 +78,38 @@ export interface OwnClientOptions {
   onError?: (err: unknown) => void
 }
 
+/** How long closing an own client, or releasing leases on stop, may wait for Redis. */
+export const CLOSE_TIMEOUT_MS = 2_000
+
+/** Whether `work` settled within `ms`; its rejection is the caller's to handle, a late one is ignored. */
+export async function settlesWithin(work: Promise<unknown>, ms: number): Promise<boolean> {
+  let timer: NodeJS.Timeout | undefined
+  work.catch(() => {}) // still awaited below; this only covers the timeout path
+  const timedOut = new Promise<false>((resolve) => { timer = setTimeout(() => resolve(false), ms) })
+  try {
+    return await Promise.race([work.then(() => true as const), timedOut])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** Graceful QUIT (pending replies still arrive), bounded so a `stop()` can never hang. */
+export async function closeOwnRedisClient(client: { isReady?: boolean; quit?(): Promise<unknown>; disconnect?(): Promise<unknown> }): Promise<void> {
+  if (client.isReady === false && client.disconnect) {
+    await client.disconnect()
+    return
+  }
+  if (client.quit && !(await settlesWithin(client.quit(), CLOSE_TIMEOUT_MS)) && client.disconnect) {
+    // The socket closed cleanly after QUIT was written (e.g. the server
+    // restarted): node-redis then never settles QUIT. disconnect() flushes
+    // the queue (rejecting it) and only then complains the client is closed.
+    await client.disconnect().catch(() => {})
+  }
+}
+
+/** Backoff of an own client once it has connected; the first connection fails fast instead. */
+export const reconnectDelay = (retries: number): number => Math.min(retries * 50, 500)
+
 /** Create a node-redis client (single node, or cluster when `cluster` is given) with an `'error'` listener. */
 export function createOwnRedisClient(o: OwnClientOptions): NativeRedisClient | NativeRedisClusterClient {
   let client: NativeRedisClient | NativeRedisClusterClient

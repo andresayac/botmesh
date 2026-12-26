@@ -56,7 +56,7 @@ node-postgres emits `'error'` on the pool when an **idle** client loses its conn
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `connectionString` | `string` | `'postgres://localhost:5432/botwa'` | Connection URL. Ignored when `pool` is given. |
+| `url` (or `connectionString`) | `string` | `'postgres://localhost:5432/botwa'` | Connection URL. Ignored when `pool` is given. |
 | `pool` | `PostgresPoolLike \| NativePostgresPool` | none | An existing pool. The store never creates or ends it; `start()` still creates the tables. |
 | `tablePrefix` | `string` | `''` | Prefix for every table (`'mybot_'` → `mybot_messages`), so several bots share one database. Letters, digits and `_` only, at most 42 characters (PostgreSQL cuts names at 63 bytes). |
 | `maxMessagesPerChat` | `number` | unbounded | Keep only the newest N messages per chat; older rows are pruned on each save. |
@@ -93,7 +93,7 @@ bot.schedule('0 9 * * 1-5', { id: 'daily-report', timeZone: 'America/Bogota' }, 
 | `PostgresDurability` option | Default | Description |
 | --- | --- | --- |
 | `pool` | none | An existing pool (shared with the store). Never ended by the backend. |
-| `connectionString` | `'postgres://localhost:5432/botwa'` | Used to create a pool when `pool` is not given; `stop()` ends it. |
+| `url` (or `connectionString`) | `'postgres://localhost:5432/botwa'` | Used to create a pool when `pool` is not given; `stop()` ends it. |
 | `tablePrefix` | `''` | Prefix for the `durable` table (same rules as the store's). |
 | `logger` | none | Receives the idle-client errors of a pool the backend created, and a failure to end it on `stop()`. |
 

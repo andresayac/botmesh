@@ -197,7 +197,7 @@ an error thrown by a dispatch handler is logged, never raised into the socket.
 | `uploadTimeoutMs` | `300000` | Client timeout of a request that uploads files. |
 | `mediaDownload` | `@botmesh/http` defaults | Download policy for attachments (`maxBytes`, `timeoutMs`, ...). |
 | `mediaRefHosts` | `DISCORD_MEDIA_HOSTS` | Hosts whose attachment URLs are journaled for a durable replay. |
-| `gatewayUrl` / `apiUrl` / `apiVersion` | `wss://gateway.discord.gg` / `https://discord.com/api` / `v10` | Endpoints (a proxy or a local simulator). |
+| `gatewayUrl` / `baseUrl` (or `apiUrl`) / `apiVersion` | `wss://gateway.discord.gg` / `https://discord.com/api` / `v10` | Endpoints (a proxy or a local simulator). |
 | `reconnectDelayMs` | `500` | Base of the gateway reconnect backoff. |
 | `socketFactory` | `ws` | Injectable websocket factory (tests). |
 | `logger` | pino, `error` level | Any `LoggerLike` (pino, `console`, ...). `debug: true` is deprecated: pass a logger. |

@@ -47,6 +47,7 @@ import {
   RecipientUnreachableError,
   UnsupportedContentError,
 } from '@botmesh/core'
+import { InboundFeed, ingestStatus } from '@botmesh/core/spi'
 import type { TelegramProviderConfig, TelegramResponse, TelegramUpdate, TelegramUser } from './types.js'
 import { parsePollAnswer, parseUpdate } from './parseInbound.js'
 import { PollTracker } from './polls.js'
@@ -186,7 +187,7 @@ export class TelegramProvider implements IProvider<unknown> {
   /** Consecutive getUpdates failures — drives the exponential backoff; reset on success. */
   private pollErrors = 0
   private readonly logger: LoggerLike
-  private listeners = new Set<(e: InboundEvent) => void | Promise<void>>()
+  private readonly feed = new InboundFeed({ error: (obj, msg) => this.logger.error(obj, msg) })
   private _selfId: string | null = null
   /** The bot's @username (no @): config `username` or getMe; recognises /cmd@username in groups. */
   private username?: string
@@ -283,25 +284,23 @@ export class TelegramProvider implements IProvider<unknown> {
   /* Events ---------------------------------------------------------------- */
 
   onEvent(listener: (e: InboundEvent) => void | Promise<void>): () => void {
-    this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
+    return this.feed.onEvent(listener)
   }
   /** The last connection state this provider emitted was `'ready'` (presence hints are skipped otherwise). */
   private presenceReady = false
 
-  private fan(e: InboundEvent): void {
+  /** Emit one event; the promise (if any) settles when the bot accepted it, see `InboundFeed`. */
+  private fan(e: InboundEvent): Promise<void> | undefined {
     if (e.kind === 'connection') this.presenceReady = e.update.state === 'ready'
-    for (const listener of this.listeners) {
-      try {
-        void Promise.resolve(listener(e))
-          .catch((error) => this.logger.error({ err: error, eventKind: e.kind }, 'provider event listener failed'))
-      } catch (error) {
-        this.logger.error({ err: error, eventKind: e.kind }, 'provider event listener failed')
-      }
-    }
+    return this.feed.emit(e)
+  }
+
+  /** Emit an event nobody has to accept (connection changes, statuses, votes). */
+  private announce(e: InboundEvent): void {
+    this.fan(e)?.catch(() => {})
   }
   private emitConnection(state: ConnectionState, reason?: DisconnectReason, detail?: string): void {
-    this.fan({ kind: 'connection', update: { state, reason, detail: detail ? { message: detail } : undefined } })
+    this.announce({ kind: 'connection', update: { state, reason, detail: detail ? { message: detail } : undefined } })
   }
 
   /* Lifecycle -------------------------------------------------------------- */
@@ -385,18 +384,28 @@ export class TelegramProvider implements IProvider<unknown> {
         })
         this.pollErrors = 0 // a successful round resets the backoff ramp
         const batch = Array.isArray(updates) ? updates : []
+        const accepted: Array<{ next: number; pending: Promise<void> | undefined }> = []
         for (const u of batch) {
           // A null / non-object entry (buggy or hostile server, proxy) is skipped:
           // throwing here would fail the whole round and re-poll the same batch forever.
           if (!u || typeof u !== 'object') continue
-          if (typeof u.update_id === 'number' && Number.isSafeInteger(u.update_id)) this.offset = u.update_id + 1
-          if (this.handleDraftStopped(u)) continue
-          this.dispatchUpdate(u)
+          const pending = this.handleDraftStopped(u) ? undefined : this.dispatchUpdate(u)
+          if (typeof u.update_id === 'number' && Number.isSafeInteger(u.update_id)) accepted.push({ next: u.update_id + 1, pending })
         }
         if (!this.readyEmitted) {
           this.readyEmitted = true
           this.emitConnection('ready')
         }
+        // The next offset confirms everything before it: stop at the first update the bot refused.
+        if (!(await this.confirm(accepted, stopSignal))) {
+          if (this.stopped) break
+          const delay = Math.min(this.config.errorBackoffMs * 2 ** this.refusals, this.config.maxBackoffMs)
+          this.refusals++
+          this.logger.warn(`the bot did not accept an update; asking Telegram for it again in ${delay}ms`)
+          await sleep(delay, stopSignal)
+          continue
+        }
+        this.refusals = 0
         // Empty batch: the server already waited `timeout` seconds; a small
         // client-side pause also guards against hot loops on mocked/odd servers.
         if (!batch.length) await sleep(this.config.pollIdleMs, stopSignal)
@@ -432,15 +441,32 @@ export class TelegramProvider implements IProvider<unknown> {
     }
   }
 
+  /** Rounds in a row with an update the bot refused (backoff ramp). */
+  private refusals = 0
+
+  /**
+   * Advance the offset past the updates the bot accepted, in order. `false` when one was
+   * refused (or stop() cut the wait): it and the ones after it stay unconfirmed, so Telegram
+   * delivers them again and the bot recognises those it already has.
+   */
+  private async confirm(updates: ReadonlyArray<{ next: number; pending: Promise<void> | undefined }>, stop: AbortSignal | undefined): Promise<boolean> {
+    for (const { next, pending } of updates) {
+      if (pending && !(await acceptedBefore(stop, pending))) return false
+      this.offset = next
+    }
+    return true
+  }
+
   /* Webhook --------------------------------------------------------------- */
 
   /**
    * Feed one raw Update (object or JSON string) from the host's webhook route.
-   * Returns the HTTP status the host should answer with (200 accepted,
-   * 401 when the secret-token header is missing/wrong, 400 unparseable —
-   * Telegram retries non-200s).
+   * Returns the HTTP status the host should answer with, or a promise of it (always `await`
+   * it): 200 once the bot accepted it, 401 when the secret-token header is missing/wrong, 400
+   * unparseable, 503 when it was not accepted (the bot is stopped, or its store is down) —
+   * Telegram retries non-200s.
    */
-  ingest(rawEvent: unknown, headers?: TelegramWebhookHeaders): number {
+  ingest(rawEvent: unknown, headers?: TelegramWebhookHeaders): number | Promise<number> {
     // Stopped: nothing may reach the bot. 503 makes Telegram redeliver after a restart.
     if (this.stopped) return 503
     if (!this.secretMatches(headers)) {
@@ -462,24 +488,23 @@ export class TelegramProvider implements IProvider<unknown> {
     if (this.handleDraftStopped(update)) return 200
     // A payload the normalizer cannot handle would fail the same way on every
     // retry: it is logged and acknowledged (200) instead of thrown at the host.
-    this.dispatchUpdate(update)
-    return 200
+    return ingestStatus([this.dispatchUpdate(update)])
   }
 
   /** Normalize one Update and emit it; `edited_message` is dropped under `editedMessages: 'ignore'`. */
-  private dispatchUpdate(update: TelegramUpdate): void {
-    if (!update || typeof update !== 'object') return
-    if (!this.deliverEdits && update.edited_message && !update.message) return
-    if (update.poll_answer !== undefined) { this.dispatchPollAnswer(update); return }
+  private dispatchUpdate(update: TelegramUpdate): Promise<void> | undefined {
+    if (!update || typeof update !== 'object') return undefined
+    if (!this.deliverEdits && update.edited_message && !update.message) return undefined
+    if (update.poll_answer !== undefined) { this.dispatchPollAnswer(update); return undefined }
     let ev: InboundEvent | undefined
     try {
       ev = parseUpdate(update, this._selfId ?? undefined, this.username)
     } catch (err) {
       // Never log the payload (it carries message text / personal data).
       this.logger.error({ err, updateId: update.update_id }, 'TelegramProvider: could not normalize an Update; it was skipped')
-      return
+      return undefined
     }
-    if (ev) this.fan(ev)
+    return ev ? this.fan(ev) : undefined
   }
 
   /** Tally a `poll_answer` against the poll this process sent and emit it as a poll vote. */
@@ -492,7 +517,7 @@ export class TelegramProvider implements IProvider<unknown> {
       this.logger.debug({ pollId: answer.pollId }, 'poll answer for a poll this process has not sent; dropped')
       return
     }
-    this.fan({ kind: 'poll-vote', vote })
+    this.announce({ kind: 'poll-vote', vote })
   }
 
   /* Outbound -------------------------------------------------------------- */
@@ -543,6 +568,8 @@ export class TelegramProvider implements IProvider<unknown> {
       : undefined
     const out = toOutbound(content, media)
     const params: Record<string, unknown> = { chat_id: chatId, ...out.params }
+    // Reactions, the only other content, take no topic.
+    if (out.method.startsWith('send')) Object.assign(params, threadParams(options?.threadId))
     if (options?.quoted && REPLYABLE.has(out.method)) {
       // Inline-mode messages and synthetic refs cannot be replied to: send unquoted.
       const reply = replyParametersOf(options.quoted)
@@ -721,11 +748,11 @@ export class TelegramProvider implements IProvider<unknown> {
   // No markRead(): bots get no read receipts on Telegram (capabilities.readReceipts false).
 
   /** sendChatAction: typing / record_voice. 'paused' has no Bot API primitive. */
-  async typing(chatId: ChatId, state: 'typing' | 'recording' | 'paused' = 'typing'): Promise<void> {
+  async typing(chatId: ChatId, state: 'typing' | 'recording' | 'paused' = 'typing', options?: { threadId?: string }): Promise<void> {
     // Best-effort: nothing is sent while disconnected (IProvider "PRESENCE WHILE DISCONNECTED").
     if (!this.presenceReady) return
     if (state === 'paused') return
-    await this.callApi('sendChatAction', { chat_id: chatId, action: state === 'recording' ? 'record_voice' : 'typing' })
+    await this.callApi('sendChatAction', { chat_id: chatId, action: state === 'recording' ? 'record_voice' : 'typing', ...forumThread(options?.threadId) })
   }
 
   /** deleteMessage — regular messages only (inline-mode and ephemeral messages are not deletable by id). */
@@ -785,6 +812,7 @@ export class TelegramProvider implements IProvider<unknown> {
       chat_id: chatId,
       draft_id: draftId,
       text,
+      ...forumThread(opts?.threadId),
       ...(opts?.canStop ? { can_stop: true } : {}),
       ...(opts?.keepOnStop ? { keep_on_stop: true } : {}),
       ...(opts?.platformData ?? {}),
@@ -831,4 +859,28 @@ function downloadError(err: unknown): ProviderError {
   }
   ;(wrapped as { cause?: unknown }).cause = err
   return wrapped
+}
+
+/** The Bot API parameter that sends to a `threadId` of this provider (see `threadOf` in parseInbound.ts). */
+function threadParams(threadId: string | undefined): Record<string, number> {
+  if (threadId === undefined) return {}
+  const m = /^(dm:)?(\d+)$/.exec(threadId)
+  if (!m) throw new ProviderError(`Telegram: ${JSON.stringify(threadId)} is not a topic id: pass the threadId of a message, or a message_thread_id as a string`)
+  return { [m[1] ? 'direct_messages_topic_id' : 'message_thread_id']: Number(m[2]) }
+}
+
+/** Same for sendChatAction and sendMessageDraft, which know no direct messages topics. */
+function forumThread(threadId: string | undefined): Record<string, number> {
+  return threadId?.startsWith('dm:') ? {} : threadParams(threadId)
+}
+
+/** Did the bot accept the update? `false` when it refused it, or when `stop` aborts first. */
+function acceptedBefore(stop: AbortSignal | undefined, pending: Promise<void>): Promise<boolean> {
+  return new Promise((resolve) => {
+    const onStop = (): void => resolve(false)
+    if (stop?.aborted) return onStop()
+    stop?.addEventListener('abort', onStop, { once: true })
+    const settle = (ok: boolean) => (): void => { stop?.removeEventListener('abort', onStop); resolve(ok) }
+    pending.then(settle(true), settle(false))
+  })
 }

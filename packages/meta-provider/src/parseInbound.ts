@@ -11,6 +11,7 @@
 
 import type {
   InboundEvent,
+  InboundContact,
   InboundLocation,
   InboundMessage,
   MessageType,
@@ -18,7 +19,7 @@ import type {
   SenderInfo,
   FormReply,
 } from '@botmesh/core'
-import { formReplyBody, toInboundLocation } from '@botmesh/core/spi'
+import { formReplyBody, toInboundContacts, toInboundLocation } from '@botmesh/core/spi'
 import {
   IdentityResolver,
   MemoryIdentityMap,
@@ -59,7 +60,7 @@ export interface GraphMessage {
   sticker?: GraphMedia
   location?: { latitude?: number; longitude?: number; name?: string; address?: string }
   /** Shared contact cards (`type: 'contacts'`). */
-  contacts?: Array<{ name?: { formatted_name?: string } }>
+  contacts?: Array<{ name?: { formatted_name?: string }; phones?: Array<{ phone?: string; wa_id?: string }> }>
   /** Template quick-reply button click (`type: 'button'`). */
   button?: { payload?: string; text?: string }
   reaction?: { message_id?: string; emoji?: string }
@@ -217,6 +218,7 @@ function toMessage(msg: GraphMessage, id: string, who: ResolvedParty): InboundMe
   let body = ''
   let media: MediaRef | undefined
   let location: InboundLocation | undefined
+  let contacts: InboundContact[] | undefined
 
   if (msg.type === 'text') {
     type = 'text'
@@ -229,6 +231,10 @@ function toMessage(msg: GraphMessage, id: string, who: ResolvedParty): InboundMe
     type = 'contact'
     const cards = Array.isArray(msg.contacts) ? msg.contacts : []
     body = cards.map((c) => str(c?.name?.formatted_name)).filter(Boolean).join(', ')
+    contacts = toInboundContacts(cards.map((c) => {
+      const phones = Array.isArray(c?.phones) ? c.phones : []
+      return { name: c?.name?.formatted_name, phones: phones.map((p) => p?.phone), userId: phones.map((p) => p?.wa_id).find((id) => str(id)) }
+    }))
   } else if (msg.type !== undefined && msg.type in mediaFields) {
     const parsed = mediaOf(msg)
     type = parsed.type
@@ -254,6 +260,7 @@ function toMessage(msg: GraphMessage, id: string, who: ResolvedParty): InboundMe
     ...(quotedId !== undefined ? { quoted: { ref: { id: quotedId, chatId } } } : {}),
     media,
     ...(location ? { location } : {}),
+    ...(contacts ? { contacts } : {}),
     raw: msg,
   }
 }

@@ -295,6 +295,64 @@ bot.conversation('envio', async (c) => {
 })
 ```
 
+## Recibir un contacto
+
+Un contacto compartido llega con `ctx.type === 'contact'` y sus tarjetas en
+`ctx.sharedContacts`: `{ name?, phones, userId? }[]`. `phones` conserva el formato
+de la tarjeta y `userId` es el id del contacto en este canal, cuando la tarjeta lo
+trae, así que puedes escribirle con `bot.send()`:
+
+```ts
+bot.onType('contact', async (ctx) => {
+  for (const contact of ctx.sharedContacts ?? []) {
+    await ctx.reply(`${contact.name ?? 'Contacto'}: ${contact.phones.join(', ') || 'sin teléfono'}`)
+  }
+})
+```
+
+Lo rellenan Baileys, Cloud API, Evolution API, WPPConnect, Gupshup y Telegram, y el
+mensaje guardado lo conserva (`StoredMessage.contacts`). Si escribes un provider,
+mapea el payload con `toInboundContacts()` de `@botmesh/core/spi`, que también lee
+vCards.
+
+## Hilos y temas
+
+En un chat con temas (los foros de Telegram), un mensaje trae su tema en
+`ctx.threadId`. Todo lo que envíe el handler o la conversación vuelve a ese tema, y
+una misma persona puede tener una conversación distinta en cada uno. Desde fuera de
+un handler, indica el tema:
+
+```ts
+await bot.send(chatId, 'Ticket nuevo', { threadId: '77' })
+```
+
+Los canales sin temas ignoran `threadId`. Un hilo de Discord es un chat propio, con
+su `ctx.from`, así que no necesita nada.
+
+## Mensajes borrados
+
+Cuando alguien borra un mensaje para todos, el bot emite `'message-deleted'` y
+**borra su contenido del store**: texto, ubicación, contactos, cita y payload
+nativo. La fila se queda, con el autor, el tipo y `deletedAt`.
+
+```ts
+bot.on('message-deleted', ({ ref, deletedBy, message }) => {
+  // message → el mensaje guardado tal como estaba, si el store lo tenía
+  console.log(`${deletedBy ?? 'alguien'} borró ${ref.id}`, message?.type)
+})
+```
+
+- `deletedMessages: 'keep'` en `BotConfig` conserva el contenido y solo anota `deletedAt`.
+- Un borrado a nombre de alguien que no es el autor se ignora, salvo que el canal
+  haya comprobado que administra el grupo. Baileys lo comprueba; con Evolution y
+  WPPConnect no se informa del borrado de un administrador sobre un mensaje ajeno.
+- Discord no dice quién borró un mensaje, así que allí falta `deletedBy`. También
+  falta cuando lo borró la propia cuenta del bot.
+- Informan de borrados Baileys, Evolution API, WPPConnect, Instagram y Discord. Los
+  demás, Telegram incluido, no avisan a los bots.
+- Lo que el plugin de IA recuerda de la conversación va aparte: consulta
+  [Memoria](/es/guide/ai-memoria-rag).
+
 ## Votos de encuestas
 
 `ctx.poll(pregunta, opciones, multiSelect?)` envía una encuesta nativa. Los

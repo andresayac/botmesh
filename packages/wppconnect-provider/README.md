@@ -10,7 +10,8 @@ through webhooks.
   redirect following). With `secretKey`, the token is generated on `start()` and
   regenerated once after a 401 (the `secretKey` never appears in errors).
 - **Inbound:** webhooks (`onmessage`, `onack`, `onreactionmessage`,
-  `incomingcall`, `onparticipantschanged`, `status-find`, `qrcode`) →
+  `onrevokedmessage` (needs `webhook.onRevokedMessage: true` in the server's
+  config), `incomingcall`, `onparticipantschanged`, `status-find`, `qrcode`) →
   `await provider.ingest(body, headers, url)`, with a mandatory token and a
   `session` check.
 - **Stable identity:** unknown LIDs are resolved to their number with

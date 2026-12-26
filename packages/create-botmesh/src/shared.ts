@@ -107,7 +107,7 @@ export interface BotModuleParts {
  */
 export function botModule(parts: BotModuleParts): string {
   const indent = (lines: string[]) => lines.map((line) => (line ? '  ' + line : line))
-  const coreNames = ['Bot', 'defineBot', 'flow', 'isMainModule', ...(parts.coreImports ?? [])]
+  const coreNames = ['Bot', 'defineBot', 'flow', 'isMainModule', 'stopOnSignals', ...(parts.coreImports ?? [])]
   return [
     'import { ' + coreNames.join(', ') + " } from '@botmesh/core'",
     ...parts.imports,
@@ -210,6 +210,7 @@ export function baileysMain(defaultSession: string, readyLine: string, createArg
     "const bot = await createBot(new BaileysProvider({ session: process.env.BOT_SESSION ?? '" + defaultSession + "' })" + createArgs + ')',
     "bot.on('qr', () => bot.logger.info('Scan the QR printed in the terminal to link WhatsApp'))",
     "bot.on('ready', () => bot.logger.info('" + readyLine.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'))",
+    'stopOnSignals(bot) // Ctrl-C, docker stop: finish the replies in progress, then exit',
     'await bot.start()',
   ]
 }

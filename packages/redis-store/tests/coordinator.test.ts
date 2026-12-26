@@ -5,7 +5,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { Bot, CoordinationUnavailableError, LeaseLostError, MemoryStore } from '@botmesh/core'
 import { MockProvider } from '@botmesh/core/testing'
-import { RedisCoordinator, RedisStore } from '../src/index.js'
+import { RedisCoordinator, RedisDurableKv, RedisStore } from '../src/index.js'
 import { RELEASE_TURN_SCRIPT, RESERVE_SCRIPT } from '../src/coordScripts.js'
 import { FakeRedisClient } from './fakeRedis.js'
 
@@ -93,6 +93,49 @@ describe('RedisCoordinator (fake Redis)', () => {
     expect(() => turn.assertHeld()).toThrow(LeaseLostError)
     expect(lost).toHaveBeenCalledWith(expect.objectContaining({ key: 'chat', fence: 1, reason: 'expired' }))
     await a.stop()
+  })
+
+  it('keeps a turn and a leadership granted right after an outage longer than the lease', async () => {
+    const fake = new FakeRedisClient()
+    let down = false
+    const flaky = { eval: (s: string, o?: { keys?: string[]; arguments?: string[] }) => (down ? Promise.reject(new Error('ECONNRESET')) : fake.eval(s, o)) }
+    const a = new RedisCoordinator({ client: flaky, replicaId: 'a', leaseMs: 300 })
+    await a.start()
+    const old = await a.acquireTurn(await a.reserve('old'))
+    down = true
+    await new Promise((r) => setTimeout(r, 360))
+    expect(() => old.assertHeld()).toThrow(LeaseLostError)
+    down = false
+    const turn = await a.acquireTurn(await a.reserve('chat'))
+    const lead = await a.tryLead('provider:x')
+    expect(() => turn.assertHeld()).not.toThrow()
+    await new Promise((r) => setTimeout(r, 400)) // renewed from here on
+    expect(() => turn.assertHeld()).not.toThrow()
+    expect(lead!.signal.aborted).toBe(false)
+    await a.stop()
+  })
+
+  it('stop() ends, and says so, when Redis does not answer', async () => {
+    const fake = new FakeRedisClient()
+    let hang = false
+    const client = { eval: (s: string, o?: { keys?: string[]; arguments?: string[] }) => (hang ? new Promise<never>(() => {}) : fake.eval(s, o)) }
+    const warn = vi.fn()
+    const a = new RedisCoordinator({ client, replicaId: 'a', logger: { warn } })
+    await a.start()
+    await a.acquireTurn(await a.reserve('chat'))
+    hang = true
+    const started = performance.now()
+    await a.stop()
+    expect(performance.now() - started).toBeLessThan(4_000)
+    expect(warn).toHaveBeenCalledWith({}, expect.stringContaining('expire on their own'))
+  })
+
+  it('start() rejects at once when its own client cannot connect, and stop() still ends', async () => {
+    const url = 'redis://127.0.0.1:1'
+    await expect(new RedisCoordinator({ url }).start()).rejects.toThrow()
+    const kv = new RedisDurableKv({ url })
+    await expect(kv.start()).rejects.toThrow()
+    await kv.stop()
   })
 
   it('gives every lease up locally when Redis stops answering, before the server-side lease could expire', async () => {

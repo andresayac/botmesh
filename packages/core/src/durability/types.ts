@@ -166,6 +166,11 @@ export interface InboxJournal {
   get(id: string): Promise<InboxRecord | undefined>
   /** Records, optionally by state, oldest `receivedAt` first. */
   list(filter?: { state?: InboxState; limit?: number }): Promise<InboxRecord[]>
+  /**
+   * Remove a record whatever its state (data-subject erasure). Optional: without it,
+   * `bot.deleteSubject()` reports the journal under `failures`.
+   */
+  discard?(id: string): Promise<void>
   /** Delete `done` records completed before `doneBefore` (and `dead` ones when `includeDead`). Returns the count. */
   purge(options: { doneBefore: number; includeDead?: boolean }): Promise<number>
 }
@@ -445,4 +450,10 @@ export interface DurabilityConfig {
    * a late transport redelivery is still recognised as a duplicate. Default `'7d'`; `0` disables purging.
    */
   retention?: number | string
+  /**
+   * Keep inbound records that failed for good (`dead`, waiting for `replayInbound()`) this long.
+   * Never shorter than `retention`, and unused when `retention` is `0` (keep everything).
+   * Default `'30d'`; `0` keeps them until they are replayed.
+   */
+  deadRetention?: number | string
 }

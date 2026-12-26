@@ -262,7 +262,11 @@ export function parseInbound(body: IgWebhookBody, selfId?: string): InboundEvent
       // is_echo = a message the connected IG account sent itself; skip it.
       if (msg.is_echo) continue
       // An unsend notification is not new input: never answer a deleted message.
-      if (msg.is_deleted) continue
+      if (msg.is_deleted) {
+        const id = str(msg.mid)
+        if (id) events.push({ kind: 'message-deleted', deletion: { ref: { id, chatId }, deletedBy: chatId, timestamp: eventTime(ev.timestamp) } })
+        continue
+      }
       // Quick reply tap → interaction (IG has no structured postback buttons).
       const quickReply = rec<{ payload?: unknown }>(msg.quick_reply)
       if (quickReply) {

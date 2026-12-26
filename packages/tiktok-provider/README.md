@@ -45,8 +45,8 @@ await bot.start()
 
 // YOUR server serves the webhook. Pass the RAW body: the signature is computed over those bytes.
 const app = express()
-app.post('/tiktok/webhook', express.raw({ type: '*/*' }), (req, res) => {
-  res.sendStatus(provider.ingest(req.body, req.headers))
+app.post('/tiktok/webhook', express.raw({ type: '*/*' }), async (req, res) => {
+  res.sendStatus(await provider.ingest(req.body, req.headers))
 })
 app.listen(3000)
 ```
@@ -72,7 +72,7 @@ curl -X POST https://business-api.tiktok.com/open_api/v1.3/business/webhook/upda
 | `allowUnsignedWebhooks` | `false` | Isolated local development: accepts unsigned webhooks. |
 | `signatureToleranceSec` | `300` | Anti-replay window (maximum difference between `t` and the local clock). |
 | `selfUniqueIdentifier` | — | The account's own `unique_identifier`. **Required to receive comments**: its comments (including bot replies seen by another instance or after a restart) arrive with `fromMe: true` and are not dispatched. Without it, comment webhooks are ignored; DMs work the same. |
-| `apiBaseUrl` / `apiVersion` | `https://business-api.tiktok.com/open_api` / `v1.3` | API endpoint. |
+| `baseUrl` / `apiVersion` | `https://business-api.tiktok.com/open_api` / `v1.3` | API endpoint. |
 | `http` | — | `secureFetch` options (`timeoutMs`, `maxBytes`, `resolver`, `fetch`…). |
 | `logger` / `debug` | pino `error` | pino-compatible logger. |
 

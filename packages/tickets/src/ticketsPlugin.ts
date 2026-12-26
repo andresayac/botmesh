@@ -125,6 +125,17 @@ export function ticketsPlugin(config: TicketsPluginConfig = {}): PluginSpec {
         },
       })
 
+      ctx.onSubjectData({
+        export: async ({ ids, chatIds }) => {
+          const tickets = (await Promise.all([...new Set([...ids, ...chatIds])].map((chatId) => desk.list({ chatId })))).flat()
+          return tickets.length > 0 ? tickets : undefined
+        },
+        erase: async ({ ids, chatIds }) => {
+          let erased = 0
+          for (const chatId of new Set([...ids, ...chatIds])) erased += await desk.erase(chatId)
+          return erased
+        },
+      })
       ctx.tools.tickets = desk
       ctx.onDispose(() => { if (ctx.tools.tickets === desk) delete ctx.tools.tickets })
     },

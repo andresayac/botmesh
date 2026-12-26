@@ -535,9 +535,11 @@ un `maxTokens` que no es un entero positivo, un `context.maxMessages` negativo o
 `NaN`, límites de `memory` inválidos, un `toolConfirm.timeout` que no se puede
 leer o una herramienta sin `handler`.
 
-`bot.stop()` aborta todas las llamadas al modelo en curso: las respuestas
+`bot.stop({ drain: true })` espera las respuestas en curso, hasta su `timeout`.
+Después, o al momento sin `drain`, aborta todas las llamadas al modelo que queden: las respuestas
 automáticas, la extracción de memoria en segundo plano y las llamadas que hacen
-tus handlers con `ctx.tools.ai`, que rechazan con un `AbortError`. Un proveedor
+tus handlers con `ctx.tools.ai`, que rechazan con un `AbortError`. Con [durabilidad](./durabilidad), un mensaje cuya
+respuesta se cortó se contesta en el siguiente arranque. Un proveedor
 lento nunca mantiene vivo el proceso. Una llamada que supera `timeoutMs`
 rechaza con `AITimeoutError`.
 

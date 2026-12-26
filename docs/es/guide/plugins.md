@@ -35,6 +35,7 @@ a lo más antiguo, lo que el plugin registró vía `ctx.bot`:
 - plugins anidados (`ctx.bot.plug()`);
 - flows registrados en caliente con `ctx.bot.registerFlow()`, o creados (no
   reemplazados) con `ctx.bot.replaceFlow()`;
+- el handler de `ctx.onSubjectData()`;
 - cada callback de `ctx.onDispose(fn)`.
 
 **No** deshace nada más: listeners de eventos (`ctx.bot.on()` / `once()`),
@@ -193,6 +194,7 @@ El `ctx` que recibe `install`:
 | `ctx.tools` | El registro de [herramientas inyectadas](#compartir-herramientas-inyeccion-de-dependencias). |
 | `ctx.config` | La config pasada a `bot.plug()`. |
 | `ctx.onDispose(fn)` | Registra limpieza para el momento de desenchufar. |
+| `ctx.onSubjectData({ export, erase })` | Exportar y borrar los datos personales que guarda tu plugin ([detalle](./privacidad#borrar-los-datos-de-tu-plugin)). |
 
 ::: warning `install()` debe ser síncrono y no devolver nada
 `bot.plug()` no hace `await` de `install()`. TypeScript rechaza un `install`

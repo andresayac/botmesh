@@ -43,7 +43,7 @@ describe.skipIf(!BASE)('Evolution API (Docker) + EvolutionProvider', () => {
       http: { allowHttp: true, allowPrivateHosts: true }, logger: pino({ level: 'silent' }),
     })
     provider.onEvent((e) => { if (e.kind === 'connection') updates.push(e.update) })
-    const counting = { ingest: (raw: unknown, headers?: Record<string, string | string[] | undefined>) => { const s = provider.ingest(raw, headers); statuses.push(s); return s } }
+    const counting = { ingest: async (raw: unknown, headers?: Record<string, string | string[] | undefined>) => { const s = await provider.ingest(raw, headers); statuses.push(s); return s } }
     ingress = await serveWebhooks([{ path: '/webhook/evolution', provider: counting }])
   }, T)
 
@@ -102,7 +102,7 @@ describe.skipIf(!BASE)('Evolution API (Docker) + EvolutionProvider', () => {
     const seen: ConnectionUpdate[] = []
     const codes: number[] = []
     jwtProvider.onEvent((e) => { if (e.kind === 'connection') seen.push(e.update) })
-    const jwtIngress = await serveWebhooks([{ path: '/webhook/evolution-jwt', provider: { ingest: (raw: unknown, headers?: Record<string, string | string[] | undefined>) => { const s = jwtProvider.ingest(raw, headers); codes.push(s); return s } } }])
+    const jwtIngress = await serveWebhooks([{ path: '/webhook/evolution-jwt', provider: { ingest: async (raw: unknown, headers?: Record<string, string | string[] | undefined>) => { const s = await jwtProvider.ingest(raw, headers); codes.push(s); return s } } }])
     try {
       const created = await evo('POST', '/instance/create', {
         instanceName: jwtInstance, integration: 'WHATSAPP-BAILEYS', qrcode: true,

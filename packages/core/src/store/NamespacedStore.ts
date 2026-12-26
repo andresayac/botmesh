@@ -9,6 +9,7 @@ import type {
   FlowCheckpoint,
   IStore,
   MessageRef,
+  StoreListOptions,
   StoredChat,
   StoredContact,
   StoredMessage,
@@ -55,6 +56,10 @@ export class NamespacedStore implements IStore {
   readonly setCheckpointIf?: (key: string, cp: FlowCheckpoint, expectedRevision: number) => Promise<boolean>
   readonly clearCheckpointIf?: (key: string, expectedRevision: number) => Promise<boolean>
 
+  /* Lookups of a data-subject request: same honest-capability rule. */
+  readonly getMessagesBySender?: (senderId: UserId) => Promise<StoredMessage[]>
+  readonly listConversations?: (options?: StoreListOptions) => Promise<string[]>
+
   constructor(
     readonly innerStore: IStore,
     readonly namespace: StoreNamespace,
@@ -69,6 +74,24 @@ export class NamespacedStore implements IStore {
     this.prefix = Object.values(namespace).map(encodeURIComponent).join('|') + '|'
     this.bindUserData(innerStore)
     this.bindCheckpointCas(innerStore)
+    this.bindLookups(innerStore)
+  }
+
+  /** Install the optional lookups of a data-subject request when `inner` supports them. */
+  private bindLookups(inner: IStore): void {
+    const { getMessagesBySender, listConversations } = inner
+    const self = this as { -readonly [K in 'getMessagesBySender' | 'listConversations']: NamespacedStore[K] }
+    if (getMessagesBySender) {
+      self.getMessagesBySender = async (senderId) =>
+        (await getMessagesBySender.call(inner, this.user(senderId))).map((message) => this.publicMessage(message)!)
+    }
+    if (listConversations) {
+      const prefix = this.key('conversation', '')
+      self.listConversations = async (options) =>
+        (await listConversations.call(inner, { prefix: prefix + (options?.prefix ?? '') }))
+          .filter((key) => key.startsWith(prefix))
+          .map((key) => key.slice(prefix.length))
+    }
   }
 
   /** Install the namespaced conditional checkpoint writes when `inner` supports them. */
@@ -166,8 +189,8 @@ export class NamespacedStore implements IStore {
     const chat = await this.innerStore.getChat(this.chat(chatId))
     return chat ? { ...chat, id: this.unprefix(chat.id, 'chat') } : undefined
   }
-  async listChats(): Promise<StoredChat[]> {
-    return (await this.innerStore.listChats())
+  async listChats(options?: StoreListOptions): Promise<StoredChat[]> {
+    return (await this.innerStore.listChats({ prefix: this.chat(options?.prefix ?? '') }))
       .filter((chat) => this.owns(chat.id, 'chat'))
       .map((chat) => ({ ...chat, id: this.unprefix(chat.id, 'chat') }))
   }
@@ -182,8 +205,8 @@ export class NamespacedStore implements IStore {
     const contact = await this.innerStore.getContact(this.user(userId))
     return contact ? { ...contact, id: this.unprefix(contact.id, 'user') } : undefined
   }
-  async listContacts(): Promise<StoredContact[]> {
-    return (await this.innerStore.listContacts())
+  async listContacts(options?: StoreListOptions): Promise<StoredContact[]> {
+    return (await this.innerStore.listContacts({ prefix: this.user(options?.prefix ?? '') }))
       .filter((contact) => this.owns(contact.id, 'user'))
       .map((contact) => ({ ...contact, id: this.unprefix(contact.id, 'user') }))
   }
@@ -217,9 +240,9 @@ export class NamespacedStore implements IStore {
   async clearCheckpoint(key: string): Promise<void> {
     await this.innerStore.clearCheckpoint(this.key('checkpoint', key))
   }
-  async listCheckpoints(): Promise<Array<[string, FlowCheckpoint]>> {
+  async listCheckpoints(options?: StoreListOptions): Promise<Array<[string, FlowCheckpoint]>> {
     const prefix = this.key('checkpoint', '')
-    return (await this.innerStore.listCheckpoints())
+    return (await this.innerStore.listCheckpoints({ prefix: prefix + (options?.prefix ?? '') }))
       .filter(([key]) => key.startsWith(prefix))
       .map(([key, checkpoint]) => [key.slice(prefix.length), checkpoint])
   }

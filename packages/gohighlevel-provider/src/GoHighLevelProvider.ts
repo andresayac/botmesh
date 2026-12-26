@@ -11,8 +11,8 @@
  *   accessToken: process.env.GHL_TOKEN!,      // Private Integration Token
  *   locationId: process.env.GHL_LOCATION_ID!,
  * })
- * app.post('/ghl/webhook', express.raw({ type: 'application/json' }), (req, res) => {
- *   res.sendStatus(provider.ingest(req.body, req.headers))
+ * app.post('/ghl/webhook', express.raw({ type: 'application/json' }), async (req, res) => {
+ *   res.sendStatus(await provider.ingest(req.body, req.headers))
  * })
  * ```
  */
@@ -35,6 +35,7 @@ import type {
   UserId,
 } from '@botmesh/core'
 import { ProviderError } from '@botmesh/core'
+import { InboundFeed, ingestStatus } from '@botmesh/core/spi'
 import { BoundedMap, fetchTyped, header, request, retryAfterMs, type HeaderBag } from './http.js'
 import { canonicalChannel, parseInbound } from './parseInbound.js'
 import { GHL_WEBHOOK_PUBLIC_KEY, verifyGhlSignature } from './signature.js'
@@ -110,7 +111,7 @@ export class GoHighLevelProvider implements IProvider<GhlWebhookBody> {
 
   private readonly config: GoHighLevelProviderConfig & { apiVersion: string; baseUrl: string; defaultChannel: GhlChannel }
   private readonly logger: LoggerLike
-  private readonly listeners = new Set<(e: InboundEvent<GhlWebhookBody>) => void | Promise<void>>()
+  private readonly feed = new InboundFeed<GhlWebhookBody>({ error: (obj, msg) => this.logger.error(obj, msg) })
   /** contactId → channel of the contact's last inbound message. */
   private readonly channels = new BoundedMap<ChatId, GhlChannel>()
   private readonly publicKey: readonly KeyObject[]
@@ -153,32 +154,30 @@ export class GoHighLevelProvider implements IProvider<GhlWebhookBody> {
   /* Events ---------------------------------------------------------------- */
 
   onEvent(listener: (e: InboundEvent<GhlWebhookBody>) => void | Promise<void>): () => void {
-    this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
+    return this.feed.onEvent(listener)
   }
 
   /** The last connection state this provider emitted was `'ready'` (presence hints are skipped otherwise). */
   private presenceReady = false
 
-  private fan(e: InboundEvent<GhlWebhookBody>): void {
+  /** Emit one event; the promise (if any) settles when the bot accepted it, see `InboundFeed`. */
+  private fan(e: InboundEvent<GhlWebhookBody>): Promise<void> | undefined {
     if (e.kind === 'connection') this.presenceReady = e.update.state === 'ready'
-    for (const listener of this.listeners) {
-      try {
-        void Promise.resolve(listener(e))
-          .catch((error) => this.logger.error({ err: error, eventKind: e.kind }, 'provider event listener failed'))
-      } catch (error) {
-        this.logger.error({ err: error, eventKind: e.kind }, 'provider event listener failed')
-      }
-    }
+    return this.feed.emit(e)
+  }
+
+  /** Emit an event nobody has to accept (connection changes, statuses, votes). */
+  private announce(e: InboundEvent<GhlWebhookBody>): void {
+    this.fan(e)?.catch(() => {})
   }
 
   async start(): Promise<void> {
-    this.fan({ kind: 'connection', update: { state: 'ready' } })
+    this.announce({ kind: 'connection', update: { state: 'ready' } })
   }
 
   async stop(): Promise<void> {
     this.presenceReady = false
-    this.fan({ kind: 'connection', update: { state: 'closed' } })
+    this.announce({ kind: 'connection', update: { state: 'closed' } })
   }
 
   /* Webhook --------------------------------------------------------------- */
@@ -186,10 +185,11 @@ export class GoHighLevelProvider implements IProvider<GhlWebhookBody> {
   /**
    * Feed a webhook POST. Pass the RAW body (Buffer/string): the Ed25519
    * `X-GHL-Signature` is verified over those exact bytes. Returns the HTTP
-   * status to answer: 200 accepted (also for ignored event types / other
-   * locations), 400 unreadable, 401 missing/invalid signature.
+   * status to answer, or a promise of it (always `await` it): 200 accepted (also for
+   * ignored event types / other locations), 400 unreadable, 401 missing/invalid
+   * signature, 503 when the bot did not accept it (stopped, or its store is down).
    */
-  ingest(rawEvent: unknown, headers?: HeaderBag): number {
+  ingest(rawEvent: unknown, headers?: HeaderBag): number | Promise<number> {
     let raw: Buffer | undefined
     if (Buffer.isBuffer(rawEvent)) raw = rawEvent
     else if (rawEvent instanceof Uint8Array) raw = Buffer.from(rawEvent)
@@ -232,8 +232,7 @@ export class GoHighLevelProvider implements IProvider<GhlWebhookBody> {
     }
     const parsed = parseInbound(event)
     if (parsed.channel) this.channels.set(parsed.channel.contactId, parsed.channel.channel)
-    for (const e of parsed.events) this.fan(e)
-    return 200
+    return ingestStatus(parsed.events.map((e) => this.fan(e)))
   }
 
   /* Outbound -------------------------------------------------------------- */

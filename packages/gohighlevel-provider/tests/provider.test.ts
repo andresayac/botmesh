@@ -57,13 +57,13 @@ describe('GoHighLevelProvider — webhook signature (X-GHL-Signature, Ed25519)',
     expect(verifyGhlSignature({ rawBody: raw, ghlSignature: K.signEd('{"a":1}') }).ok).toBe(false)
   })
 
-  it('accepts several public keys, so a rotation can be configured in advance', () => {
+  it('accepts several public keys, so a rotation can be configured in advance', async () => {
     const next = keys()
     const { provider, events } = make(undefined, { publicKey: [K.publicKey, next.publicKey] })
     const { raw, headers } = signed(SMS_INBOUND)
-    expect(provider.ingest(raw, headers)).toBe(200)
-    expect(provider.ingest(raw, { ...headers, 'x-ghl-signature': next.signEd(raw.toString()) })).toBe(200)
-    expect(provider.ingest(raw, { ...headers, 'x-ghl-signature': keys().signEd(raw.toString()) })).toBe(401)
+    expect(await provider.ingest(raw, headers)).toBe(200)
+    expect(await provider.ingest(raw, { ...headers, 'x-ghl-signature': next.signEd(raw.toString()) })).toBe(200)
+    expect(await provider.ingest(raw, { ...headers, 'x-ghl-signature': keys().signEd(raw.toString()) })).toBe(401)
     expect(events).toHaveLength(2)
     expect(() => make(undefined, { publicKey: [] })).toThrow(/publicKey/)
     expect(() => make(undefined, { publicKey: [K.publicKey, 'nope'] })).toThrow(/publicKey/)
@@ -80,35 +80,35 @@ describe('GoHighLevelProvider — webhook signature (X-GHL-Signature, Ed25519)',
     expect(logged).toEqual(['error', 'warn'])
   })
 
-  it('accepts a correctly signed raw body (Buffer or string)', () => {
+  it('accepts a correctly signed raw body (Buffer or string)', async () => {
     const { provider, events } = make()
     const { raw, headers } = signed(SMS_INBOUND)
-    expect(provider.ingest(raw, headers)).toBe(200)
-    expect(provider.ingest(raw.toString('utf8'), headers)).toBe(200)
+    expect(await provider.ingest(raw, headers)).toBe(200)
+    expect(await provider.ingest(raw.toString('utf8'), headers)).toBe(200)
     expect(events).toHaveLength(2)
   })
 
-  it('rejects a tampered body, a missing / N/A / garbage signature with 401', () => {
+  it('rejects a tampered body, a missing / N/A / garbage signature with 401', async () => {
     const { provider, events } = make()
     const { raw, headers } = signed(SMS_INBOUND)
-    expect(provider.ingest(Buffer.from(raw.toString().replace('hola', 'hack')), headers)).toBe(401)
-    expect(provider.ingest(raw, {})).toBe(401)
-    expect(provider.ingest(raw, { 'x-ghl-signature': 'N/A' })).toBe(401)
-    expect(provider.ingest(raw, { 'x-ghl-signature': '%%%' })).toBe(401)
+    expect(await provider.ingest(Buffer.from(raw.toString().replace('hola', 'hack')), headers)).toBe(401)
+    expect(await provider.ingest(raw, {})).toBe(401)
+    expect(await provider.ingest(raw, { 'x-ghl-signature': 'N/A' })).toBe(401)
+    expect(await provider.ingest(raw, { 'x-ghl-signature': '%%%' })).toBe(401)
     expect(events).toHaveLength(0)
   })
 
-  it('verifies over the RAW bytes: whitespace changes break the signature', () => {
+  it('verifies over the RAW bytes: whitespace changes break the signature', async () => {
     const { provider } = make()
     const raw = JSON.stringify(SMS_INBOUND, null, 2)
     const headers = { 'x-ghl-signature': K.signEd(raw) }
-    expect(provider.ingest(Buffer.from(raw), headers)).toBe(200)
-    expect(provider.ingest(Buffer.from(JSON.stringify(SMS_INBOUND)), headers)).toBe(401)
+    expect(await provider.ingest(Buffer.from(raw), headers)).toBe(200)
+    expect(await provider.ingest(Buffer.from(JSON.stringify(SMS_INBOUND)), headers)).toBe(401)
   })
 
-  it('refuses an already-parsed object when signatures are on (400)', () => {
+  it('refuses an already-parsed object when signatures are on (400)', async () => {
     const { provider } = make()
-    expect(provider.ingest({ ...SMS_INBOUND }, signed(SMS_INBOUND).headers)).toBe(400)
+    expect(await provider.ingest({ ...SMS_INBOUND }, signed(SMS_INBOUND).headers)).toBe(400)
   })
 
   it('legacy X-WH-Signature (RSA-SHA256) only verifies when a legacy key is configured', () => {
@@ -118,16 +118,16 @@ describe('GoHighLevelProvider — webhook signature (X-GHL-Signature, Ed25519)',
     expect(make(undefined, { legacyPublicKey: K.legacyPublicKey }).provider.ingest(Buffer.from(raw), headers)).toBe(200)
   })
 
-  it('X-GHL-Signature wins over the legacy header when both are present', () => {
+  it('X-GHL-Signature wins over the legacy header when both are present', async () => {
     const raw = JSON.stringify(SMS_INBOUND)
     const { provider } = make(undefined, { legacyPublicKey: K.legacyPublicKey })
-    expect(provider.ingest(Buffer.from(raw), { 'x-ghl-signature': 'AAAA', 'x-wh-signature': K.signRsa(raw) })).toBe(401)
+    expect(await provider.ingest(Buffer.from(raw), { 'x-ghl-signature': 'AAAA', 'x-wh-signature': K.signRsa(raw) })).toBe(401)
   })
 
-  it('allowUnsignedWebhooks accepts parsed objects (local dev only); malformed JSON → 400', () => {
+  it('allowUnsignedWebhooks accepts parsed objects (local dev only); malformed JSON → 400', async () => {
     const { provider, events } = make(undefined, { allowUnsignedWebhooks: true })
-    expect(provider.ingest({ ...SMS_INBOUND })).toBe(200)
-    expect(provider.ingest('{nope')).toBe(400)
+    expect(await provider.ingest({ ...SMS_INBOUND })).toBe(200)
+    expect(await provider.ingest('{nope')).toBe(400)
     expect(events).toHaveLength(1)
   })
 })
@@ -194,16 +194,16 @@ describe('GoHighLevelProvider — inbound normalization', () => {
 })
 
 describe('GoHighLevelProvider — per-chat text format', () => {
-  it('follows the channel replies go out on: WhatsApp markup, plain elsewhere', () => {
+  it('follows the channel replies go out on: WhatsApp markup, plain elsewhere', async () => {
     const { provider } = make()
     expect(provider.capabilities.textFormat).toBeUndefined()
     // Unknown contact → defaultChannel (SMS).
     expect(provider.textFormatFor('nobody')).toBe('plain')
     const { raw, headers } = signed(WHATSAPP_IMAGE)
-    expect(provider.ingest(raw, headers)).toBe(200)
+    expect(await provider.ingest(raw, headers)).toBe(200)
     expect(provider.textFormatFor(WHATSAPP_IMAGE.contactId)).toBe('whatsapp')
     const sms = signed(SMS_INBOUND)
-    expect(provider.ingest(sms.raw, sms.headers)).toBe(200)
+    expect(await provider.ingest(sms.raw, sms.headers)).toBe(200)
     expect(provider.textFormatFor(SMS_INBOUND.contactId)).toBe('plain')
   })
 
@@ -344,7 +344,7 @@ describe('GoHighLevelProvider — IProvider contract', () => {
     bot.when('hola', async (ctx) => { await ctx.reply('¡Hola desde HighLevel!') })
     await bot.start()
     const { raw, headers } = signed(WHATSAPP_IMAGE.body === 'hola' ? WHATSAPP_IMAGE : { ...WHATSAPP_IMAGE, body: 'hola', attachments: [] })
-    expect(provider.ingest(raw, headers)).toBe(200)
+    expect(await provider.ingest(raw, headers)).toBe(200)
     await expect.poll(() => calls.length).toBe(1)
     expect(JSON.parse(calls[0]!.body)).toEqual({ type: 'WhatsApp', contactId: SMS_INBOUND.contactId, message: '¡Hola desde HighLevel!' })
     await bot.stop()

@@ -13,8 +13,9 @@ import type { RuntimeMessage } from '../conversations/ConversationRuntime.js'
 import type { Bot } from './Bot.js'
 import type {
   CallEvent, ChatId, ConnectionUpdate, DefaultTools, DeliveryStatus, GroupEvent, InboundReaction, MessageContext,
-  MessageRef, OutboundContent, PollVote, PresenceEvent, SendOptions,
+  MessageDeletion, MessageRef, OutboundContent, PollVote, PresenceEvent, SendOptions,
 } from './provider.js'
+import type { SubjectDataHandler } from './subjectData.js'
 import type { TypeTrigger, WelcomeTrigger } from './triggers.js'
 
 /* ============================================================================
@@ -36,6 +37,8 @@ export type {
   MediaSource,
   InboundEvent,
   InboundLocation,
+  InboundContact,
+  MessageDeletion,
   InboundMessage,
   InboundInteraction,
   DeliveryStatus,
@@ -98,6 +101,7 @@ export type HookEvent =
   | 'reaction'
   | 'poll'
   | 'status'
+  | 'message-deleted'
   // Custom plugin events are any other string; `string & {}` keeps editor autocomplete
   // for the built-in names (a bare `| string` collapses the union to `string`).
   | (string & {})
@@ -172,6 +176,7 @@ export interface HookContextMap {
   reaction: InboundReaction
   poll: PollVote
   status: DeliveryStatus
+  'message-deleted': MessageDeletion
 }
 
 /**
@@ -227,6 +232,11 @@ export interface PluginContext<TTools extends object = DefaultTools> {
   config: Record<string, unknown>
   /** Register extra cleanup to run when the plugin is unplugged. */
   onDispose(fn: () => void): void
+  /**
+   * Take part in `bot.exportSubject()` and `bot.deleteSubject()` with the personal data the
+   * plugin keeps outside the bot's own records. Undone when the plugin is unplugged.
+   */
+  onSubjectData(handler: SubjectDataHandler): void
 }
 
 /**

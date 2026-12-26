@@ -59,3 +59,25 @@ describe('WaIdentityStore persistence', () => {
     expect(writes).toBe(4)
   })
 })
+
+describe('WaIdentityStore.aliasesOf', () => {
+  it('returns every other id of the person, from any of them, without learning anything', () => {
+    const ids = new WaIdentityStore()
+    ids.resolve('111@s.whatsapp.net', '999@lid')
+    ids.resolve('222@s.whatsapp.net')
+    expect(ids.aliasesOf('999@lid')).toEqual(['111@s.whatsapp.net'])
+    expect(ids.aliasesOf('111:3@s.whatsapp.net')).toEqual(['999@lid'])
+    expect(ids.aliasesOf('333@lid')).toEqual([])
+    expect(ids.aliasesOf('')).toEqual([])
+    expect(ids.size).toBe(3)
+  })
+
+  it('includes the persisted ones when the persistence can list them', () => {
+    const db = new Map([['999@lid', '111@s.whatsapp.net']])
+    const ids = new WaIdentityStore(10, {
+      get: (a) => db.get(a), set: (a, c) => { db.set(a, c) },
+      aliases: (canonical) => [...db].filter(([, c]) => c === canonical).map(([a]) => a),
+    })
+    expect(ids.aliasesOf('111@s.whatsapp.net')).toEqual(['999@lid'])
+  })
+})

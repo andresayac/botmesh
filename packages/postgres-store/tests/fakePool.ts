@@ -249,6 +249,19 @@ function parseWhere(def: TableDef, where: string): Predicate[] {
         return row[col!] != null && want != null && compare(def.columns.get(col!), row[col!], want) === 0
       }
     }
+    m = /^starts_with\((\w+), \$(\d+)\)$/.exec(clause)
+    if (m) {
+      const [, col, n] = m
+      return (row, values) => String(row[col!]).startsWith(String(typed(col!, values, n!)))
+    }
+    m = /^(\w+)->>'(\w+)' = \$(\d+)$/.exec(clause)
+    if (m) {
+      const [, col, field, n] = m
+      return (row, values) => {
+        const doc = typeof row[col!] === 'string' ? (JSON.parse(row[col!] as string) as unknown) : row[col!]
+        return isPlainObject(doc) && doc[field!] != null && String(doc[field!]) === String(values[Number(n) - 1])
+      }
+    }
     m = /^(\w+) #>> '\{(\w+),(\w+)\}' = \$(\d+)$/.exec(clause)
     if (m) {
       // jsonb `#>>` path as text (message ownership checks): null when missing.

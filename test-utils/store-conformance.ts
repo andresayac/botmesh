@@ -137,6 +137,38 @@ export function runStoreConformance(name: string, h: ConformanceHarness): void {
       expect((await store.listContacts()).map((c) => c.id)).toEqual(['u1'])
     })
 
+    it('listings honour a literal key prefix', async () => {
+      // Wildcards of LIKE and of Redis globs, an accent and an astral character: all literal.
+      const own = 'a%_*[1]é:'
+      const other = 'aXX1é:'
+      const ids = [`${own}1`, `${own}\u{1F600}`, `${own}é`]
+      for (const id of [...ids, `${other}1`, 'z']) {
+        await store.upsertChat({ id })
+        await store.upsertContact({ id })
+        await store.setCheckpoint(id, { flowId: 'f', step: 1, state: {}, updatedAt: 1 })
+        await store.setConversation(id, [{ role: 'user', content: 'x' }])
+      }
+      const want = [...ids].sort()
+      expect((await store.listChats({ prefix: own })).map((c) => c.id).sort()).toEqual(want)
+      expect((await store.listContacts({ prefix: own })).map((c) => c.id).sort()).toEqual(want)
+      expect((await store.listCheckpoints({ prefix: own })).map(([k]) => k).sort()).toEqual(want)
+      expect(await store.listChats({})).toHaveLength(5)
+      if (store.listConversations) {
+        expect((await store.listConversations({ prefix: own })).sort()).toEqual(want)
+        expect(await store.listConversations()).toHaveLength(5)
+      }
+    })
+
+    it('getMessagesBySender finds a person in every chat (when implemented)', async (ctx) => {
+      if (!store.getMessagesBySender) return ctx.skip()
+      const from = (chatId: string, id: string, senderId: string, ts: number): StoredMessage => ({ ...msg(chatId, id, id, ts), senderId })
+      await store.saveMessage(from('c1', 'm1', 'ana', 1))
+      await store.saveMessage(from('c1', 'm2', 'ANA', 2))
+      await store.saveMessage(from('c2', 'm3', 'ana', 3))
+      expect((await store.getMessagesBySender('ana')).map((m) => m.ref.id).sort()).toEqual(['m1', 'm3'])
+      expect(await store.getMessagesBySender('nobody')).toEqual([])
+    })
+
     it('deletes a contact without affecting others', async () => {
       await store.upsertContact({ id: 'delete-me' })
       await store.upsertContact({ id: 'keep-me' })

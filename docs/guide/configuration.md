@@ -74,6 +74,7 @@ schedules, durable journals, traces), so two bots can share one database.
 | `environmentId` | `'default'` | Environment namespace (`'prod'`, `'staging'`…). |
 | `botId` | `session`, else the provider id | Stable bot id. |
 | `connectionId` | `session`, else `'default'` | Provider account or connection id. |
+| `deletedMessages` | `'erase'` | What happens to the stored copy of a message its author deletes: `'erase'` removes its content, `'keep'` only marks it ([details](/guide/messages#deleted-messages)). |
 | `persistRaw` | `false` | Also store the provider's native payloads. Off to keep less personal data. |
 
 Changing any of them later makes the bot look in a new namespace: existing
@@ -143,7 +144,8 @@ Listen with `bot.on(event, fn)` (`bot.once`, `bot.off` too):
 | `qr` | `string` | A QR (or pairing code) to link the account (Baileys). |
 | `connection` | `ConnectionUpdate` | The transport's connection state changed. |
 | `ready` | none | The transport is connected. |
-| `started` / `stopping` / `stopped` | none | Lifecycle. `stopping` fires before the drain: cancel long work there. |
+| `started` / `stopped` | none | Lifecycle |
+| `stopping` | `{ drain, signal }` | `stop()` began. With `drain`, finish the work in progress and cancel it only when `signal` aborts (the drain timed out); without it `signal` aborts right after this event. |
 | `message` | `MessageContext` | After every processed message, even one a handler consumed. |
 | `command:unknown` | `{ ctx, command }` | A `/command` nobody registered. |
 | `error` | `{ error, ctx? }` | A handler, hook, store or provider error. Always emitted. |

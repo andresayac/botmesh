@@ -12,6 +12,13 @@ const silentLogger: IngressLogger = { warn: noop, error: noop }
 
 const TIMEOUT = Symbol('timeout')
 const EVICTED = Symbol('evicted')
+const TOO_LARGE = 'webhook lost: body too large — raise maxBodyBytes on this route, or stop the platform from embedding media in the webhook'
+
+/** `{ provider: id }` when the provider names itself. */
+function providerId(route: IngressRoute): { provider?: string } {
+  const id = (route.provider as { id?: unknown }).id
+  return typeof id === 'string' ? { provider: id } : {}
+}
 
 /** Strip a trailing slash (except for `/`). */
 export function normalizePath(path: string): string {
@@ -219,7 +226,7 @@ export function createIngress(options: IngressOptions): Ingress {
     const limit = route.maxBodyBytes ?? maxBodyBytes
     const declared = contentLength(req.headers)
     if (declared !== undefined && declared > limit) {
-      logger.warn({ method, path, status: 413, bytes: declared, limit }, 'webhook rejected: body too large')
+      logger.error({ method, path, status: 413, bytes: declared, limit, ...providerId(route) }, TOO_LARGE)
       return text(413, 'payload too large', { closeConnection: true })
     }
 
@@ -245,7 +252,7 @@ export function createIngress(options: IngressOptions): Ingress {
         raw = body
       } catch (err) {
         done()
-        return bodyFailure(err, method, path, limit)
+        return bodyFailure(err, method, path, limit, route)
       }
       if (ingesting >= maxConcurrent) {
         done()
@@ -314,9 +321,9 @@ export function createIngress(options: IngressOptions): Ingress {
     return text(503, 'busy', { headers: { 'retry-after': '1', 'content-type': 'text/plain; charset=utf-8' } })
   }
 
-  function bodyFailure(err: unknown, method: string, path: string, limit: number): IngressResponse {
+  function bodyFailure(err: unknown, method: string, path: string, limit: number, route: IngressRoute): IngressResponse {
     if (err instanceof BodyTooLargeError) {
-      logger.warn({ method, path, status: 413, limit }, 'webhook rejected: body too large')
+      logger.error({ method, path, status: 413, limit, ...providerId(route) }, TOO_LARGE)
       return text(413, 'payload too large', { closeConnection: true })
     }
     if (err instanceof BodyTimeoutError) {

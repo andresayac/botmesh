@@ -43,6 +43,7 @@ import type {
   IStore,
   LoggerLike,
   MessageRef,
+  StoreListOptions,
   StoredChat,
   StoredContact,
   StoredMessage,
@@ -206,6 +207,11 @@ interface CursorDoc {
  * semantics of the other stores.
  */
 const UPSERT = { upsert: true, ignoreUndefined: true } as const
+/** Filter for the documents whose `_id` starts with a prefix (strings compare by their UTF-8 bytes). */
+function byPrefix({ prefix = '' }: StoreListOptions = {}): Record<string, unknown> {
+  return idString(prefix, 'prefix') === '' ? {} : { _id: { $gte: prefix, $lt: `${prefix}\u{10FFFF}` } }
+}
+
 /** Filter matching a checkpoint row without a compare-and-set revision (revision 0). */
 const UNREVISIONED = { $or: [{ 'cp.revision': { $exists: false } }, { 'cp.revision': 0 }] } as const
 
@@ -398,6 +404,12 @@ export class MongoStore implements IStore {
     return docs.reverse().map((d) => d.msg)
   }
 
+  /** Reads the whole message collection: meant for data-subject requests, not for a handler. */
+  async getMessagesBySender(senderId: UserId): Promise<StoredMessage[]> {
+    const docs = await this.messages.find({ 'msg.senderId': idString(senderId, 'senderId') }, READ).toArray()
+    return docs.map((d) => d.msg)
+  }
+
   async deleteMessage(ref: MessageRef): Promise<void> {
     idString(ref.id, 'ref.id')
     idString(ref.chatId, 'ref.chatId')
@@ -420,8 +432,8 @@ export class MongoStore implements IStore {
     const { _id, ...chat } = doc
     return chat
   }
-  async listChats(): Promise<StoredChat[]> {
-    const docs = await this.chats.find({}, READ).toArray()
+  async listChats(options?: StoreListOptions): Promise<StoredChat[]> {
+    const docs = await this.chats.find(byPrefix(options), READ).toArray()
     return docs.map(({ _id, ...chat }) => chat)
   }
   /**
@@ -463,8 +475,8 @@ export class MongoStore implements IStore {
     const { _id, ...contact } = doc
     return contact
   }
-  async listContacts(): Promise<StoredContact[]> {
-    const docs = await this.contacts.find({}, READ).toArray()
+  async listContacts(options?: StoreListOptions): Promise<StoredContact[]> {
+    const docs = await this.contacts.find(byPrefix(options), READ).toArray()
     return docs.map(({ _id, ...contact }) => contact)
   }
 
@@ -524,8 +536,8 @@ export class MongoStore implements IStore {
     if ((await this.checkpoints.deleteOne(filter)).deletedCount === 1) return true
     return (await this.checkpoints.findOne({ _id: key })) === null // absent counts as cleared
   }
-  async listCheckpoints(): Promise<Array<[string, FlowCheckpoint]>> {
-    const docs = await this.checkpoints.find({}, READ).toArray()
+  async listCheckpoints(options?: StoreListOptions): Promise<Array<[string, FlowCheckpoint]>> {
+    const docs = await this.checkpoints.find(byPrefix(options), READ).toArray()
     return docs.map((d) => [d._id, d.cp])
   }
 
@@ -539,6 +551,9 @@ export class MongoStore implements IStore {
   }
   async clearConversation(key: string): Promise<void> {
     await this.conversations.deleteOne({ _id: idString(key, 'key') })
+  }
+  async listConversations(options?: StoreListOptions): Promise<string[]> {
+    return (await this.conversations.find(byPrefix(options), { projection: { _id: 1 } }).toArray()).map((d) => d._id)
   }
 
   /* User data (ctx.user) — collection `user_data`, lazy expiry + purge ---- */

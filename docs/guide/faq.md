@@ -94,12 +94,13 @@ window: see [Session window](./session-window).
 ## How do I stop the bot properly?
 
 ```ts
-process.on('SIGINT', async () => {
-  console.log('🛑 Shutting down...')
-  await bot.stop({ drain: true }) // wait for in-flight and paced replies (up to `timeout`, 10 s by default)
-  process.exit(0)
-})
+import { stopOnSignals } from '@botmesh/core'
+
+stopOnSignals(bot) // SIGINT and SIGTERM: finish the work in progress, then exit
+await bot.start()
 ```
+
+See [Graceful shutdown](./deploy#graceful-shutdown).
 
 ## Can I have multiple bots in the same process?
 

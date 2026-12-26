@@ -45,6 +45,7 @@ const DURATION_OPTIONS = [
   'typing.maxMs',
   'durability.pollMs',
   'durability.retention',
+  'durability.deadRetention',
   'durability.inbox.leaseMs',
   'durability.inbox.backoff.baseMs',
   'durability.inbox.backoff.capMs',

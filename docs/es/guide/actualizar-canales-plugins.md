@@ -7,7 +7,22 @@ necesitan ningún cambio.
 
 ## Paquetes públicos
 
+### Canales con webhook
+
+**`ingest()` puede devolver una promesa.** Ahora espera a que el bot acepte el mensaje y
+responde `503` si no pudo, para que la plataforma lo reenvíe. `@botmesh/server` no necesita
+cambios. En una ruta propia, añade `await`:
+
+```ts
+res.sendStatus(await provider.ingest(req.body, req.headers)) // antes: provider.ingest(...)
+```
+
 ### `@botmesh/baileys`
+
+**Los mensajes recibidos durante una desconexión llegan al bot.** Antes se descartaban. Los
+de menos de 24 horas se procesan ahora al reconectar; `offlineMessages: 'drop'` recupera el
+comportamiento anterior.
+
 
 **`toJid()` lanza con una entrada que no puede convertir en JID.** Devolvía
 `'@s.whatsapp.net'` para una entrada sin dígitos, y un texto inválido `…@g.us:<usuario>`

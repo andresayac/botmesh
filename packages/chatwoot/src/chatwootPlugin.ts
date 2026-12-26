@@ -651,6 +651,34 @@ export function chatwootPlugin(config: ChatwootPluginConfig): ChatwootPlugin {
       })
       scoped.on('handoff', onHandoff)
       scoped.on('resume', onResume)
+      ctx.onSubjectData({
+        export: async ({ ids, chatIds }) => {
+          const links = []
+          for (const chatId of new Set([...ids, ...chatIds])) {
+            const link = await mapping.get(chatId)
+            if (link) links.push({ chatId, ...link })
+          }
+          return links.length > 0 ? links : undefined
+        },
+        erase: async ({ ids, chatIds }) => {
+          let erased = 0
+          const failures: unknown[] = []
+          // In the chat's queue: a message still being mirrored would write the link again.
+          for (const chatId of new Set([...ids, ...chatIds])) {
+            await enqueue(chatId, 'erase', async () => {
+              try {
+                if (!await mapping.get(chatId)) return
+                await mapping.delete(chatId)
+                erased++
+              } catch (error) {
+                failures.push(error)
+              }
+            })
+          }
+          if (failures.length > 0) throw failures[0]
+          return erased
+        },
+      })
       ctx.tools.chatwoot = api
       ctx.onDispose(() => {
         scoped.off('handoff', onHandoff)

@@ -232,8 +232,9 @@ no queda limitado por el bot mientras este corre.
 `bot.stop()` sobre un bot en marcha emite ahora `'stopping'` justo después de cerrar la
 entrada, antes del drenado y antes de parar el transporte; `'stopped'` sigue llegando
 al final. Cancela ahí el trabajo largo (llamadas al modelo, descargas): el transporte
-todavía puede entregar lo que está en curso. `@botmesh/ai` aborta sus llamadas al
-modelo en `'stopping'` (antes esperaba a `'stopped'`, con el transporte ya parado).
+todavía puede entregar lo que está en curso. El evento lleva `{ drain, signal }`: con drain, termina el
+trabajo y cancélalo solo cuando `signal` aborte. `@botmesh/ai` hace eso con sus llamadas al
+modelo (antes esperaba a `'stopped'`, con el transporte ya parado).
 
 ## Los flujos persistentes hacen checkpoint al empezar
 

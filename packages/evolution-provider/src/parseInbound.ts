@@ -7,11 +7,12 @@
  * `senderId` — even when a later payload only carries the LID.
  */
 
-import { toInboundLocation } from '@botmesh/core/spi'
+import { toInboundContacts, toInboundLocation } from '@botmesh/core/spi'
 import type {
   ChatInfo,
   DisconnectReason,
   InboundEvent,
+  InboundContact,
   InboundLocation,
   InboundMessage,
   MediaRef,
@@ -77,7 +78,10 @@ interface Classified {
   mediaPart?: Record<string, unknown>
   contextInfo?: EvolutionContextInfo
   location?: InboundLocation
+  contacts?: InboundContact[]
 }
+
+const pnJid = (waId: string): string => `${waId}@s.whatsapp.net`
 
 function classify(raw: Record<string, unknown>): Classified {
   const m = unwrapMessage(raw) ?? {}
@@ -105,8 +109,12 @@ function classify(raw: Record<string, unknown>): Classified {
     })
     return { type: 'location', body: str(loc.name) ?? str(loc.address) ?? '', contextInfo: ctxOf(loc), ...(location ? { location } : {}) }
   }
-  const contact = rec(m.contactMessage)
-  if (contact) return { type: 'contact', body: str(contact.displayName) ?? '', contextInfo: ctxOf(contact) }
+  const contact = rec(m.contactMessage) ?? rec(m.contactsArrayMessage)
+  if (contact) {
+    const cards = (Array.isArray(contact.contacts) ? contact.contacts : [contact]).map((c) => rec(c))
+    const contacts = toInboundContacts(cards.map((c) => c && { name: c.displayName, vcard: c.vcard, userIdOf: pnJid }))
+    return { type: 'contact', body: str(contact.displayName) ?? '', contextInfo: ctxOf(contact), ...(contacts ? { contacts } : {}) }
+  }
   const poll = rec(m.pollCreationMessage) ?? rec(m.pollCreationMessageV2) ?? rec(m.pollCreationMessageV3)
   if (poll) return { type: 'poll', body: str(poll.name) ?? '' }
   const btn = rec(m.buttonsResponseMessage)
@@ -229,6 +237,7 @@ export function parseMessage(data: EvolutionMessage, ctx: ParseContext): Inbound
     quoted,
     media,
     ...(c.location ? { location: c.location } : {}),
+    ...(c.contacts ? { contacts: c.contacts } : {}),
     raw: data,
   }
   return [{ kind: 'message', message }]
@@ -257,6 +266,21 @@ function parseStatus(data: Record<string, unknown>, ctx: ParseContext): InboundE
       timestamp: Date.now(),
     },
   }
+}
+
+/**
+ * `messages.delete`: the message key (its `participant` is who deleted it), or, for a deletion
+ * made through Evolution's own API, the stored row with the key of the message inside.
+ */
+function parseDeletion(data: Record<string, unknown>, ctx: ParseContext): InboundEvent | undefined {
+  const key = (rec(data.key) ?? data) as EvolutionMessageKey
+  const id = str(key.id)
+  const remote = normalizeJid(key.remoteJid)
+  if (!id || !remote || remote === 'status@broadcast') return undefined
+  const group = isGroupJid(remote)
+  const chatId = group ? remote : ctx.identity.resolve(remote, key.remoteJidAlt) ?? remote
+  const deletedBy = key.fromMe ? undefined : senderFor(key, group, chatId, ctx)
+  return { kind: 'message-deleted', deletion: { ref: { id, chatId, native: key }, ...(deletedBy ? { deletedBy } : {}), timestamp: Date.now() } }
 }
 
 /**
@@ -349,6 +373,11 @@ export function parseWebhook(body: EvolutionWebhook, ctx: ParseContext): Inbound
       case 'messages.upsert':
         out.push(...parseMessage(item as unknown as EvolutionMessage, ctx))
         break
+      case 'messages.delete': {
+        const e = parseDeletion(item, ctx)
+        if (e) out.push(e)
+        break
+      }
       case 'messages.update': {
         const e = parseStatus(item, ctx)
         if (e) out.push(e)

@@ -63,6 +63,10 @@ export interface BotMetricsSnapshot {
     handoff: number
     /** Echoes of the bot's own sends dropped by `BotConfig.echoFilter` (present only with the filter on). */
     echo?: number
+    /** Messages refused because the bot was not running (present only once it happens). */
+    stopped?: number
+    /** Messages given up after the store or the journal failed to record them (present only once it happens). */
+    failed?: number
   }
   /**
    * Presence hints (`ctx.typing()`/`recording()`, the automatic typing indicator,
@@ -117,6 +121,8 @@ export class MetricsCollector {
   private droppedBlocked = 0
   private droppedHandoff = 0
   private droppedEcho = 0
+  private droppedStopped = 0
+  private droppedFailed = 0
   /** `BotConfig.echoFilter` is on: the snapshot carries `dropped.echo` (set by the Bot). */
   trackEchoes = false
   private triggered = 0
@@ -149,6 +155,8 @@ export class MetricsCollector {
   blockedDropped(): void { this.droppedBlocked++ }
   handoffDropped(): void { this.droppedHandoff++ }
   echoDropped(): void { this.droppedEcho++ }
+  stoppedDropped(): void { this.droppedStopped++ }
+  failedDropped(): void { this.droppedFailed++ }
   triggerStarted(): void { this.triggered++ }
   presenceSkipped(kind: 'typing' | 'markRead'): void { if (kind === 'typing') this.skippedTyping++; else this.skippedMarkRead++ }
   error(): void { this.errors++ }
@@ -159,6 +167,7 @@ export class MetricsCollector {
     this.perFlow.clear()
     this.messagesIn = this.messagesOut = this.messagesOutFailed = 0
     this.droppedDuplicate = this.droppedBlocked = this.droppedHandoff = this.droppedEcho = 0
+    this.droppedStopped = this.droppedFailed = 0
     this.triggered = this.errors = 0
     this.skippedTyping = this.skippedMarkRead = 0
   }
@@ -177,6 +186,8 @@ export class MetricsCollector {
       dropped: {
         duplicate: this.droppedDuplicate, blocked: this.droppedBlocked, handoff: this.droppedHandoff,
         ...(this.trackEchoes || this.droppedEcho > 0 ? { echo: this.droppedEcho } : {}),
+        ...(this.droppedStopped > 0 ? { stopped: this.droppedStopped } : {}),
+        ...(this.droppedFailed > 0 ? { failed: this.droppedFailed } : {}),
       },
       presenceSkipped: { typing: this.skippedTyping, markRead: this.skippedMarkRead },
       triggered: this.triggered,

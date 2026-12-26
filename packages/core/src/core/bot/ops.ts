@@ -132,7 +132,7 @@ export class BotOps {
 
   /** Collaborators of `exportSubjectData()` / `deleteSubjectData()`. */
   subjectDeps(): SubjectDataDeps {
-    const { store, namespace, runtime, handoffs, chatWrites, i18n, welcome, users } = this.k
-    return { store, namespace, runtime, handoffs, chatWrites, i18n, welcome, users }
+    const { store, namespace, runtime, handoffs, chatWrites, i18n, welcome, users, provider, durable, subjectHandlers } = this.k
+    return { store, namespace, runtime, handoffs, chatWrites, i18n, welcome, users, provider, durable, subjectHandlers }
   }
 }

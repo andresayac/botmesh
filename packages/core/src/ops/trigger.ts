@@ -22,6 +22,8 @@ export interface TriggerOptions {
   userId?: UserId
   /** Is `chatId` a group? (default `false`). With `conversationScope: 'participant'` it keys the conversation per `userId`. */
   isGroup?: boolean
+  /** Topic or thread of the chat to run it in (see `ChatInfo.threadId`). */
+  threadId?: string
   /** Seeds `c.state` (shallow copy) — e.g. `{ cita: 'mañana 3pm' }` → `c.state.cita`. */
   data?: Record<string, unknown>
   /**
@@ -81,7 +83,7 @@ export function triggerInbound(name: string, opts: TriggerOptions): InboundMessa
   const isGroup = opts.isGroup === true
   return {
     ref: { id: randomId('trigger'), chatId },
-    chat: { id: chatId, kind: isGroup ? 'group' : 'dm', isGroup, isBroadcast: false },
+    chat: { id: chatId, kind: isGroup ? 'group' : 'dm', isGroup, isBroadcast: false, ...(opts.threadId !== undefined ? { threadId: opts.threadId } : {}) },
     senderInfo: { id: senderId },
     from: chatId,
     sender: senderId,
@@ -108,6 +110,9 @@ export function assertTriggerArgs(name: unknown, opts: unknown): asserts opts is
   }
   if (o.data !== undefined && (typeof o.data !== 'object' || o.data === null || Array.isArray(o.data))) {
     throw new TypeError('bot.trigger(): opts.data must be a plain object')
+  }
+  if (o.threadId !== undefined && (typeof o.threadId !== 'string' || o.threadId === '')) {
+    throw new TypeError('bot.trigger(): opts.threadId must be a non-empty string when given')
   }
   if (o.body !== undefined && typeof o.body !== 'string') throw new TypeError('bot.trigger(): opts.body must be a string')
   if (o.ifActive !== undefined && o.ifActive !== 'skip' && o.ifActive !== 'replace') {

@@ -375,6 +375,10 @@ export class FakePool implements MysqlPoolLike {
       this.table(messages).set(key(id), { id: key(id), chat_id: key(chatId), timestamp: Number(timestamp), msg: stored })
       return header(existed ? 2 : 1)
     }
+    if (s === `SELECT msg FROM \`${messages}\` WHERE JSON_UNQUOTE(JSON_EXTRACT(msg, '$.senderId')) = ?`) {
+      const rows = [...this.table(messages).values()].filter((r) => (JSON.parse(String(r.msg)) as { senderId?: unknown }).senderId === p[0])
+      return [rows.map((r) => ({ msg: this.jsonOut(String(r.msg)) })), []]
+    }
     if (s === `SELECT msg FROM \`${messages}\` WHERE id = ?`) {
       const row = this.table(messages).get(key(p[0]))
       return [row ? [{ msg: this.jsonOut(String(row.msg)) }] : [], []]
@@ -475,8 +479,8 @@ export class FakePool implements MysqlPoolLike {
         const row = this.table(name).get(key(p[0]))
         return [row ? [{ data: this.jsonOut(String(row.data)) }] : [], []]
       }
-      if (s === `SELECT data FROM \`${name}\``) {
-        return [[...this.table(name).values()].map((r) => ({ data: this.jsonOut(String(r.data)) })), []]
+      if (s === `SELECT data FROM \`${name}\`` || s === `SELECT data FROM \`${name}\` WHERE id >= ? AND LEFT(id, ?) = ?`) {
+        return [[...this.table(name).values()].filter((r) => keyHasPrefix(r.id, p)).map((r) => ({ data: this.jsonOut(String(r.data)) })), []]
       }
       if (s === `DELETE FROM \`${name}\` WHERE id = ?`) {
         await this.lock(conn, name, key(p[0]))
@@ -538,12 +542,15 @@ export class FakePool implements MysqlPoolLike {
     if (s === `DELETE FROM \`${checkpoints}\` WHERE \`key\` = ?`) {
       return header(this.table(checkpoints).delete(key(p[0])) ? 1 : 0)
     }
-    if (s === `SELECT \`key\`, cp FROM \`${checkpoints}\``) {
+    if (s === `SELECT \`key\`, cp FROM \`${checkpoints}\`` || s === `SELECT \`key\`, cp FROM \`${checkpoints}\` WHERE \`key\` >= ? AND LEFT(\`key\`, ?) = ?`) {
       // VARBINARY comes back from mysql2 as a Buffer.
-      return [[...this.table(checkpoints).values()].map((r) => ({ key: Buffer.from(String(r.key), 'utf8'), cp: this.jsonOut(String(r.cp)) })), []]
+      return [[...this.table(checkpoints).values()].filter((r) => keyHasPrefix(r.key, p)).map((r) => ({ key: Buffer.from(String(r.key), 'utf8'), cp: this.jsonOut(String(r.cp)) })), []]
     }
 
     /* conversations ----------------------------------------------------------- */
+    if (s === `SELECT \`key\` FROM \`${conversations}\`` || s === `SELECT \`key\` FROM \`${conversations}\` WHERE \`key\` >= ? AND LEFT(\`key\`, ?) = ?`) {
+      return [[...this.table(conversations).values()].filter((r) => keyHasPrefix(r.key, p)).map((r) => ({ key: Buffer.from(String(r.key), 'utf8') })), []]
+    }
     if (
       s === `INSERT INTO \`${conversations}\` (\`key\`, messages) VALUES (?, ?) ON DUPLICATE KEY UPDATE messages = VALUES(messages)`
     ) {
@@ -580,4 +587,11 @@ export class FakePool implements MysqlPoolLike {
   async end(): Promise<void> {
     this.ended = true
   }
+}
+
+/** `<key> >= ? AND LEFT(<key>, ?) = ?` over a VARBINARY key (`[prefix, bytes, prefix]`; none = every row). */
+function keyHasPrefix(value: unknown, [prefix, bytes, same]: readonly unknown[]): boolean {
+  if (prefix === undefined) return true
+  const key = Buffer.from(String(value), 'utf8')
+  return Buffer.compare(key, Buffer.from(String(prefix), 'utf8')) >= 0 && key.subarray(0, Number(bytes)).equals(Buffer.from(String(same), 'utf8'))
 }

@@ -45,7 +45,7 @@ number for the last check.
 Every simulator is a small `node:http` server (Discord adds a WebSocket gateway on the same
 port). Every provider points at it through the base-URL option it already has: `graphUrl` (Meta,
 Messenger, Instagram), `apiUrl` and `gatewayUrl` (Discord), `baseUrl` (Telegram, Gupshup,
-HighLevel), `apiBaseUrl` (Twilio, TikTok). `sim.providerConfig()` returns that configuration,
+HighLevel, TikTok), `apiBaseUrl` (Twilio). `sim.providerConfig()` returns that configuration,
 including the media-download options that allow `http://127.0.0.1`.
 
 ## The web chat

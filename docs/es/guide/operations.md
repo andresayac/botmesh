@@ -24,7 +24,7 @@ const m = bot.metrics()
 //   conversations: { started, completed, ended, guarded, cancelled, timedOut, retriesExceeded, errored, avgDurationMs, active },
 //   flows: { registro: { started, completed, ended, guarded, cancelled, timedOut, retriesExceeded, errored, avgDurationMs } },
 //   messages: { in, out, outFailed },
-//   dropped: { duplicate, blocked, handoff, echo? },
+//   dropped: { duplicate, blocked, handoff, echo?, stopped?, failed? },
 //   presenceSkipped: { typing, markRead },
 //   triggered,   // llamadas a bot.trigger() que iniciaron una conversación
 //   errors,      // errores reportados en bot.on('error')
@@ -34,6 +34,9 @@ const m = bot.metrics()
 - `messages.in` cuenta los mensajes e interacciones de entrada aceptados
   tras las listas de acceso y el dedupe. `out` / `outFailed` cuentan los
   envíos que el provider aceptó o rechazó.
+- `dropped.stopped` cuenta los mensajes rechazados porque el bot estaba parado o
+  parándose, y `dropped.failed` los que su store o su journal no pudo anotar. El
+  canal lo sabe, así que la mayoría los reenvía. Solo aparecen cuando pasan de cero.
 - `dropped.duplicate` cuenta las reentregas que descarta el
   [dedupe de entrada](./conceptos#dedupe-de-entrada), `blocked` los mensajes,
   interacciones y llamadas que descartan la blacklist / whitelist (cada
@@ -76,7 +79,7 @@ El prefijo por defecto es `botmesh_` (`prefix: 'botwa_'` produce los nombres her
 `flow_started_total{flow}`, `flow_ended_total{flow,outcome}`,
 `flow_duration_avg_seconds{flow}`, `messages_in_total`,
 `messages_out_total{result}` (`sent` / `failed`),
-`inbound_dropped_total{reason}` (`duplicate` / `blocked` / `handoff`, más `echo` con `echoFilter`),
+`inbound_dropped_total{reason}` (`duplicate` / `blocked` / `handoff`, más `echo` con `echoFilter`, y `stopped` / `failed` cuando ocurren),
 `presence_skipped_total{kind}` (`typing` / `mark_read`),
 `triggers_total` y `errors_total`. Un prefijo o un nombre de label inválido
 lanza `TypeError`.
@@ -138,6 +141,9 @@ El mismo journal puede servir además como backend de durabilidad de un bot (`ev
 ### Campañas, plugins y despliegues
 
 `@botmesh/campaigns` descarta opt-outs, segmentos que no coinciden y destinatarios duplicados. El store reserva un hueco de envío por `(tenant, campaña, destinatario)` con TTL; `markSent` cuenta el envío y `markFailed` libera el hueco. `sendCampaign(bot, planner, …)` envía con `bot.broadcast()` y asienta cada delivery con el resultado real (aceptado, fallido, descartado por un hook o cancelado), emparejado por el chat de destino aunque el proveedor responda con un id canónico; si el propio broadcast rechaza, se liberan todos los huecos reservados.
+`eraseRecipient(tenant, recipient)` y `exportRecipient()` del store de campañas atienden las
+solicitudes de datos personales en todas las campañas, y `deleteCampaign()` elimina una terminada;
+un `deliveryId` codifica el id del destinatario: no lo escribas en los logs.
 
 `@botmesh/hub` valida manifiestos de plugins, compatibilidad con el runtime y permisos concedidos antes de habilitar un plugin. Los manifiestos se tratan como JSON no confiable (se comprueba el tipo de cada campo y se rechazan los permisos desconocidos) y el enable vuelve a comprobar los permisos de forma atómica, así que una reinstalación concurrente con más permisos nunca queda habilitada sin ellos. Las instalaciones y el enable/disable se persisten por tenant; por sí solo no ejecuta ni aísla código no confiable.
 

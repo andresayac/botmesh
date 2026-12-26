@@ -54,6 +54,7 @@ export type { KvDurabilityOptions } from './durability/journal.js'
 export { MemoryKv, assertKvMutation } from './durability/kv.js'
 export type { DurableKvEntry, DurableKvIndex, DurableTable, KvMutation, MemoryKvSnapshot } from './durability/kv.js'
 export { StaleLeaseError } from './durability/errors.js'
+export { markInboundInterrupted } from './durability/causation.js'
 export { computeBackoff, DEFAULT_BACKOFF } from './durability/backoff.js'
 export type {
   InboxJournal, InboxRecord, InboxState, InboxAppend,
@@ -71,7 +72,11 @@ export type { LeaseGrant } from './coordination/lease.js'
 export type { LeaseInfo, Ticket, ChatTurn, Leadership, AcquireTurnOptions } from './coordination/types.js'
 
 // Transports
+export { InboundFeed, InboundNotAcceptedError, ingestStatus } from './core/inboundFeed.js'
+export type { InboundFeedLogger } from './core/inboundFeed.js'
 export { toInboundLocation } from './core/location.js'
+export { toInboundContacts } from './core/contacts.js'
+export type { InboundContactInput } from './core/contacts.js'
 export type { InboundLocationInput } from './core/location.js'
 export { formReplyBody, parseFormReply } from './forms/reply.js'
 export {

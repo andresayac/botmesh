@@ -7,7 +7,7 @@
  * BEFORE calling this mapper (see `WPPConnectProvider.ingest`).
  */
 
-import { toInboundLocation } from '@botmesh/core/spi'
+import { toInboundContacts, toInboundLocation } from '@botmesh/core/spi'
 import type {
   ChatInfo,
   DisconnectReason,
@@ -171,6 +171,10 @@ export function parseMessage(m: WppMessage, ctx: ParseContext): InboundEvent[] {
   const location = type === 'location'
     ? toInboundLocation({ latitude: m.lat, longitude: m.lng, name: m.loc, live: m.isLive === true })
     : undefined
+  const cards = Array.isArray(m.vcardList) ? m.vcardList : [{ displayName: m.vcardFormattedName, vcard: m.body }]
+  const contacts = type === 'contact'
+    ? toInboundContacts(cards.map((c) => (isRecord(c) ? { name: c.displayName, vcard: c.vcard, userIdOf: (waId) => `${waId}@c.us` } : undefined)))
+    : undefined
   const t = typeof m.t === 'number' ? m.t : Number(m.t)
   const message: InboundMessage<WppMessage> = {
     ref: { id: msgId, chatId, native: { id: msgId, remote, fromMe } },
@@ -190,6 +194,7 @@ export function parseMessage(m: WppMessage, ctx: ParseContext): InboundEvent[] {
     quoted,
     media,
     ...(location ? { location } : {}),
+    ...(contacts ? { contacts } : {}),
     raw: m,
   }
   return [{ kind: 'message', message }]
@@ -213,6 +218,19 @@ function parseAck(d: Record<string, unknown>, ctx: ParseContext): InboundEvent |
   if (!status || !id || !remote) return undefined
   const chatId = isGroupJid(remote) ? remote : ctx.identity.lookup(remote) ?? remote
   return { kind: 'status', status: { ref: { id, chatId, native: { id, remote } }, status, recipient: chatId, timestamp: Date.now() } }
+}
+
+/** `onrevokedmessage`: `refId` is the deleted message, `id` the notice that deleted it. */
+function parseRevoked(d: Record<string, unknown>, ctx: ParseContext): InboundEvent | undefined {
+  const target = serializedId(d.refId)
+  const remote = remoteOfMessageId(d.refId) ?? remoteOfMessageId(d.id)
+  if (!target || !remote || remote === 'status@broadcast') return undefined
+  const group = isGroupJid(remote)
+  const chatId = group ? remote : ctx.identity.resolve(remote) ?? remote
+  const own = serializedId(d.id)?.startsWith('true_') === true
+  const deletedBy = own ? undefined : group ? ctx.identity.resolve(jidOf(d.author)) : chatId
+  if (group && !own && !deletedBy) return undefined
+  return { kind: 'message-deleted', deletion: { ref: { id: target, chatId, native: { id: target, remote } }, ...(deletedBy ? { deletedBy } : {}), timestamp: Date.now() } }
 }
 
 function parseReaction(d: Record<string, unknown>, ctx: ParseContext): InboundEvent | undefined {
@@ -293,6 +311,8 @@ export function parseWebhook(body: Record<string, unknown>, ctx: ParseContext): 
       return one(parseAck(body, ctx))
     case 'onreactionmessage':
       return one(parseReaction(body, ctx))
+    case 'onrevokedmessage':
+      return one(parseRevoked(body, ctx))
     case 'incomingcall':
       return one(parseCall(body, ctx))
     case 'onparticipantschanged':

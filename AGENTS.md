@@ -98,6 +98,17 @@ Las dependencias internas se declaran como `"workspace:*"` en los paquetes priva
 - **Errores de envío tipados:** los providers rechazan con las subclases de `ProviderError` del core (`UnsupportedContentError`, `RateLimitedError`, `RecipientUnreachableError`, `PayloadTooLargeError`, `OutsideSessionWindowError`), no con `Error` genérico.
 - **SDKs opcionales con carga lazy:** en `@botmesh/ai`, los SDKs de proveedor (`@anthropic-ai/sdk`, `openai`, `@google/generative-ai`) son `peerDependencies` opcionales y se cargan con `loadModule()`. Nunca los importes al top level. Lo mismo vale para `better-sqlite3` en `sqlite-store`, `pg`/`mysql2`/`mongodb` en los stores SQL/Mongo (peers que solo se cargan al crear su propio pool o cliente; sus tipos nunca aparecen en los `.d.ts` publicados), `imapflow`/`nodemailer` en `@botmesh/email` y `pdf-parse` en `@botmesh/rag`.
 - **`@internal` desaparece de los `.d.ts` publicados** (`stripInternal` en `tsconfig.base.json`): un símbolo o miembro con esa etiqueta es invisible para los demás paquetes tras el build (compilan contra `lib/`) y para los usuarios; no lo uses entre paquetes y no etiquetes así nada que otro paquete importe. `pnpm api-check` (tras `pnpm build`) lo comprueba junto con los tipos sin exportar y los `any` de la API pública; `pnpm pack:smoke` falla si un tarball lleva `@internal`.
+- **Nombres de opciones.** Lo mismo se llama igual en todos los paquetes (lo comprueba `scripts/smoke/option-names.test.mjs`):
+
+  | Opción | Nombre |
+  | --- | --- |
+  | URL base de la API de la plataforma | `baseUrl` (los canales de Meta conservan `graphUrl`) |
+  | Conexión de un store de red | `url`; archivo local, `file` |
+  | Cliente o pool ya creado | `client` / `pool` |
+  | Opciones de red de un canal nuevo | `http` (`ProviderHttpOptions` o `SecureFetchOptions`) |
+  | Logger inyectado | `logger?: LoggerLike`; en stores, `Partial<LoggerLike>` |
+
+  Los nombres anteriores (`connectionString`, `uri`, `apiUrl`, `apiBaseUrl`) siguen como alias; dar los dos con valores distintos es un `TypeError`. No añadas otros.
 - **Comentarios y código en inglés**; los **README** (raíz y de paquete) y **`CONTRIBUTING.md`** van en **inglés** porque son la cara del proyecto en GitHub y en npmjs.com, mientras que las guías del sitio y el `CHANGELOG` están en **español** (el sitio es bilingüe EN/ES).
 - **TDD:** escribe primero el test que falla. Todo cambio de comportamiento lleva su test.
 
@@ -112,6 +123,7 @@ Son los errores que más caro han salido. Respétalos aunque un cambio "parezca"
 - En Baileys, el cambio LID↔PN es la causa número 1 de flujos rotos. Todo keying o enrutado nuevo debe pasar por la identidad canónica (`IdentityStore` en `baileys-provider/src/identity.ts` + `getPNForLID`), nunca por el `remoteJid` crudo.
 - El contrato completo está documentado en `packages/core/src/core/provider.ts`. Si cambias `IProvider`, revisa los trece canales y `MockProvider`.
 - Una ubicación entrante llega como `type: 'location'` con `InboundMessage.location` normalizado (`ctx.sharedLocation`; `ctx.location()` **envía** una). Los providers lo rellenan con `toInboundLocation()` del core, que descarta coordenadas inválidas; nunca construyas el objeto a mano. Lo rellenan Baileys, Cloud API, Telegram, Messenger, Instagram, Evolution, WPPConnect, Gupshup y Twilio; el bot lo guarda en `StoredMessage.location` y `c.waitLocation()` lo espera en conversaciones.
+- Contactos (`InboundMessage.contacts` con `toInboundContacts()`), temas (`ChatInfo.threadId`, `SendOptions.threadId`: el contexto lo propaga solo a los envíos al mismo chat y forma parte de la clave de la conversación) y borrados (`{ kind: 'message-deleted' }`) siguen la misma regla: el provider normaliza y el core no conoce el transporte. Un borrado lleva `deletedBy` con el id canónico; el core lo rechaza si no es el autor guardado, salvo `byAdmin`, que el provider solo pone si lo ha comprobado. Si la plataforma no dice quién, se omite `deletedBy`; nunca se inventa.
 - El dedupe de entrada guarda una huella de contenido (tipo + body, hasheada) por id: una **edición** que reutiliza el id original (Telegram `edited_message`, con `ref.native.edit_date` e `isEditedMessage(ctx)`) pasa como entrada nueva; un reintento idéntico no. Un provider que entregue ediciones debe conservar el `ref.id` original.
 
 ### Dispatcher y conversaciones
@@ -155,6 +167,10 @@ Son los errores que más caro han salido. Respétalos aunque un cambio "parezca"
 - `@botmesh/flow-schema` es la **única** definición del documento de flujo: esquema versionado, validador, expresiones seguras, compilador a `CompiledFlow`, exportación inversa y migraciones. `@botmesh/manager` depende de él (no mantengas una copia) y `@botmesh/deployments` solo aporta el almacenamiento vía `publishFlow`/`flowDocumentGate`. Es público: sus pasos anidados usan los hooks semver de `@botmesh/core/spi` (`pauseControls`, `runFormStep`), nunca `@botmesh/core/internal`, y no puede depender en runtime de `deployments` ni de `ai` (privados o opcionales).
 - Un documento es **datos puros**: no admite código, rutas locales ni `eval`. Las expresiones solo leen propiedades propias de `c.state`/`$body`/`$from`/`$sender`/`$isGroup`; las plantillas `{{ path }}` solo resuelven rutas; las URLs de media son http(s); el paso `http` usa `@botmesh/http` (anti-SSRF) y el paso `ai` solo puede restringir herramientas ya configuradas por id.
 - Los pasos declarativos se compilan 1:1 a `CompiledStep` (`say`, `ask`, `choose`, `goto`, `delay`, `media`, `guard`, `use`, `form`) y los que no tienen nodo (`condition`, `end`, `http`, `handoff`, `ai`) a un `do` con intérprete; el JSON de origen se guarda como metadato (`FLOW_STEP_SOURCE`) para que `exportFlowDocument` haga round-trip exacto. Un flujo con `do`/guard opacos lanza `FlowExportError`, no se exporta a medias.
+
+### Datos personales
+- `bot.deleteSubject()` / `exportSubject()` (`core/src/core/subjectData.ts`) buscan por **pertenencia** (chats directos, claves, autor), nunca comparando solo ids: en Discord o email el id del chat no es el del usuario. Todo dato personal nuevo que se persista debe quedar cubierto: en el core, ahí; en un plugin, con `ctx.onSubjectData()`; en un provider, con `eraseSubject()` (y `userAliases()` si conoce otros ids de la persona). Lo que falla va a `failures`, nunca se oculta. Añádelo también a la tabla de `docs/guide/privacy.md` y `docs/es/guide/privacidad.md`.
+- Los listados de `IStore` reciben `{ prefix }`; un store integrado lo aplica en el backend.
 
 ### Stores
 - `MemoryStore` es la **referencia del contrato** de `IStore`. Todos los stores pasan la misma suite compartida, `test-utils/store-conformance.ts` (`runStoreConformance`). Un store nuevo debe incluir su `tests/conformance.test.ts` y, si cambias la semántica del contrato, actualiza la suite y los seis stores a la vez. Los métodos opcionales de datos de usuario (`ctx.user`) tienen su propia suite compartida, `test-utils/user-data-conformance.ts` (`runUserDataConformance`).

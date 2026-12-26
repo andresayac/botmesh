@@ -45,7 +45,7 @@ describe('TikTokProvider — fuzzed webhooks', () => {
       const { provider, events } = harness()
       const raw = JSON.stringify(mutatedEnvelope(r)) ?? 'null'
       let status = 0
-      expect(() => { status = provider.ingest(Buffer.from(raw), sign(raw)) }, `seed ${seed}`).not.toThrow()
+      expect(() => { status = provider.ingest(Buffer.from(raw), sign(raw)) as number }, `seed ${seed}`).not.toThrow()
       expect([200, 400], `seed ${seed}`).toContain(status)
       for (const e of events) expect(eventProblem(e), `seed ${seed}`).toBeUndefined()
     }
@@ -68,7 +68,7 @@ describe('TikTokProvider — fuzzed webhooks', () => {
       const body = pick(r, [randomBytes(r), JSON.stringify(mutatedEnvelope(r)), mutatedEnvelope(r), int(r, 3), null])
       const headers = pick(r, [undefined, { 'tiktok-signature': randomString(r) }, { 'tiktok-signature': `t=${int(r, 2e9)},s=${randomString(r)}` }, { 'tiktok-signature': ['t=1,s=00'] }])
       let status = 0
-      expect(() => { status = provider.ingest(body, headers) }, `seed ${seed}`).not.toThrow()
+      expect(() => { status = provider.ingest(body, headers) as number }, `seed ${seed}`).not.toThrow()
       expect([400, 403], `seed ${seed}`).toContain(status)
       expect(events.filter((e) => e.kind !== 'connection'), `seed ${seed}`).toEqual([])
     }

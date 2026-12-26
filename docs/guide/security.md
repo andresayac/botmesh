@@ -38,7 +38,8 @@ What is left to you. The rest of this page explains each point.
 - **Operator endpoints are private.** Health, metrics and any admin API
   listen on a private interface or behind authentication.
 - **Answer erasure requests** with `bot.deleteSubject(userId)` (and
-  `bot.exportSubject(userId)` for access requests).
+  `bot.exportSubject(userId)` for access requests), and check `result.failures`:
+  [Personal data and erasure](./privacy) lists what is stored and what stays outside the bot.
 
 ## Security audit (2026-10)
 

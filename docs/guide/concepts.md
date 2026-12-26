@@ -286,7 +286,9 @@ conversation per group:
 const bot = new Bot({ provider, conversationScope: 'chat' })
 ```
 
-Handoff, `groupMode` and the `'message'` event stay per chat either way.
+Handoff, `groupMode` and the `'message'` event stay per chat either way. In a chat
+with topics (Telegram forums) there is one conversation per topic: see
+[Threads and topics](/guide/messages#threads-and-topics).
 
 ## Inbound dedupe
 
@@ -310,9 +312,10 @@ new Bot({ provider, dedupe: false })                      // turn it off
 - Events with an empty id are never deduplicated.
 - A blocked message is never recorded, so the same id redelivered after
   un-blocking is processed.
-- If persistence fails before the handlers run (store down), or the message is
-  still queued when `bot.stop()` runs, the key is released so a redelivery is
-  processed.
+- If persistence fails before the handlers run (store down), or the bot stops
+  before the message ran, the key is released and the channel is told the message
+  was not accepted (`503` on a webhook), so a redelivery is processed. When the
+  store fails the bot also retries on its own, after 1, 5 and 15 seconds.
 - `size` bounds an LRU; `ttl` (a [duration](./configuration#durations)) counts
   from the first acceptance.
 - **Limit:** it lives in process memory, so it does not deduplicate across

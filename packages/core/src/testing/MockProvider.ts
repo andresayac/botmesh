@@ -16,6 +16,7 @@ import type {
   TextFormat,
   InboundEvent,
   InboundInteraction,
+  InboundContact,
   InboundLocation,
   InboundMessage,
   MessageType,
@@ -109,6 +110,10 @@ export interface MockIncomingOptions {
   platformData?: Record<string, unknown>
   /** Shared location (`InboundMessage.location`); implies `type: 'location'` unless `type` is given. */
   location?: InboundLocation
+  /** Shared contact cards (`InboundMessage.contacts`); implies `type: 'contact'` unless `type` is given. */
+  contacts?: InboundContact[]
+  /** Topic or thread of the chat (`ChatInfo.threadId`). */
+  threadId?: string
   /** Override fields of the auto-built `MediaRef` of a media `type` (`token`, `mimetype`, `filename`, `size`). */
   media?: Partial<Omit<MediaRef, 'kind'>>
   /** Interaction kind for {@link MockProvider.interaction} (default `'button'`; `'list'` for list rows). */
@@ -385,13 +390,13 @@ export class MockProvider implements IProvider {
     const from = opts.from ?? 'user-1'
     const isGroup = opts.isGroup ?? false
     const senderId = opts.sender ?? from
-    const type = opts.type ?? (opts.location ? 'location' : 'text')
+    const type = opts.type ?? (opts.location ? 'location' : opts.contacts ? 'contact' : 'text')
     const media: MediaRef | undefined = MEDIA_TYPES.includes(type)
       ? { kind: type as MediaRef['kind'], token: null, ...opts.media }
       : undefined
     const message: InboundMessage = {
       ref: { id: opts.id ?? `in-${++counter}`, chatId: from },
-      chat: { id: from, kind: isGroup ? 'group' : 'dm', isGroup, isBroadcast: false },
+      chat: { id: from, kind: isGroup ? 'group' : 'dm', isGroup, isBroadcast: false, ...(opts.threadId !== undefined ? { threadId: opts.threadId } : {}) },
       senderInfo: senderInfoOf(senderId, opts),
       from, sender: senderId, chatId: from, senderId,
       isGroup, isBroadcast: false, fromMe: false,
@@ -400,6 +405,7 @@ export class MockProvider implements IProvider {
       mentions: opts.mentions ?? [],
       media,
       ...(opts.location ? { location: { ...opts.location } } : {}),
+      ...(opts.contacts ? { contacts: opts.contacts } : {}),
       raw: {},
     }
     this.emitEvent({ kind: 'message', message })
@@ -447,7 +453,7 @@ export class MockProvider implements IProvider {
       interaction: {
         interactionId: `it-${++counter}`,
         ref: { id: opts.id ?? `in-${++counter}`, chatId: from },
-        chat: { id: from, kind: isGroup ? 'group' : 'dm', isGroup, isBroadcast: false },
+        chat: { id: from, kind: isGroup ? 'group' : 'dm', isGroup, isBroadcast: false, ...(opts.threadId !== undefined ? { threadId: opts.threadId } : {}) },
         senderInfo: senderInfoOf(senderId, opts),
         from, sender: senderId, chatId: from, senderId,
         isGroup, kind: opts.kind ?? 'button', data,
@@ -468,6 +474,14 @@ export class MockProvider implements IProvider {
       kind: 'reaction',
       reaction: { ref: opts.to, emoji, senderId, ...(opts.removed ? { removed: true } : {}) },
     })
+  }
+
+  /**
+   * Simulate a message deleted for everyone (`bot.on('message-deleted')`). `deletedBy`
+   * defaults to the chat, as when the other person of a DM deletes their message.
+   */
+  incomingDeletion(ref: MessageRef, opts: { deletedBy?: UserId; byAdmin?: boolean } = {}): void {
+    this.emitEvent({ kind: 'message-deleted', deletion: { ref, deletedBy: opts.deletedBy ?? ref.chatId, ...(opts.byAdmin ? { byAdmin: true } : {}), timestamp: Date.now() } })
   }
 
   /**

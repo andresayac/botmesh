@@ -8,6 +8,7 @@
  * written through either object is the same state.
  */
 import type { Logger } from 'pino'
+import type { SubjectDataHandler } from '../subjectData.js'
 
 import type { HookSystem } from '../../hooks/HookSystem.js'
 import type { IStore } from '../../store/IStore.js'
@@ -44,6 +45,10 @@ export interface LifecycleState {
   sendsOpen: boolean
   /** Inbound events are processed (false before `start()` and from the first line of `stop()`). */
   acceptingInbound: boolean
+  /** Set while `start()` runs: resolves `true` once inbound is accepted, `false` when it failed. */
+  starting?: Promise<boolean>
+  /** `stop({ drain: true })` is waiting: messages already queued still get their turn. */
+  draining: boolean
   /**
    * Paced replies may still go out once their wait ends. Opened by `start()`, closed by
    * `stop()` after the optional drain — a reply waiting on its typing indicator past that
@@ -70,6 +75,7 @@ export function createLifecycleState(): LifecycleState {
     isStarted: false,
     sendsOpen: false,
     acceptingInbound: false,
+    draining: false,
     pacedSendsOpen: false,
     connState: 'closed',
     connReported: false,
@@ -138,6 +144,8 @@ export interface BotKernel {
   readonly inflightEvents: Set<Promise<void>>
   readonly tools: Record<string, unknown>
   readonly disposables: DisposableList
+  /** What plugins registered with `ctx.onSubjectData()`. */
+  readonly subjectHandlers: Set<{ source: string; handler: SubjectDataHandler }>
   readonly state: LifecycleState
   readonly events: BotEventSink
   /** Late-bound handoff check (`bot.isHandedOff`, a subclass may override it). */

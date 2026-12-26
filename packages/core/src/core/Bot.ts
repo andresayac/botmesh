@@ -43,6 +43,7 @@ import type {
   PresenceEvent,
   CallEvent,
   DeliveryStatus,
+  MessageDeletion,
   MessageContext,
   MessageType,
   OutboundContent,
@@ -80,7 +81,7 @@ import type { UserDataService } from '../user/UserDataService.js'
 import type { UserData } from '../user/types.js'
 import { MetricsCollector, type BotMetricsSnapshot, type ConversationEndedEvent, type ConversationStartedEvent } from '../ops/metrics.js'
 import { type BroadcastOptions, type BroadcastResult } from '../ops/broadcast.js'
-import { deleteSubjectData, exportSubjectData, type SubjectDataExport, type SubjectDeletionResult } from './subjectData.js'
+import { deleteSubjectData, exportSubjectData, type SubjectDataExport, type SubjectDataOptions, type SubjectDeletionResult } from './subjectData.js'
 import { type TriggerOptions, type TriggerResult } from '../ops/trigger.js'
 import type { I18n } from '../i18n/I18n.js'
 import type { ConversationHandoverEvent, CoordinatorEvents, Fence, LeaseLossReason } from '../coordination/types.js'
@@ -130,10 +131,11 @@ export interface BotEvents {
   started: void
   /**
    * Emitted once per `stop()` of a running bot, right after inbound is closed and BEFORE the
-   * drain and the transport stop: cancel long work here (model calls, downloads) while the
-   * transport can still deliver what is in flight. A throwing listener is reported on `'error'`.
+   * drain and the transport stop. Cancel long work here (model calls, downloads): at once, or,
+   * when `drain` is true, once `signal` aborts, so the replies being prepared still go out.
+   * A throwing listener is reported on `'error'`.
    */
-  stopping: void
+  stopping: BotStoppingEvent
   /** Emitted once `stop()` finishes. */
   stopped: void
   /** Emitted by the Dispatcher for an unrecognized `/xyz` command. */
@@ -150,6 +152,8 @@ export interface BotEvents {
   presence: PresenceEvent
   /** Forwarded provider event: outbound delivery/read receipt. */
   status: DeliveryStatus
+  /** Forwarded provider event: a message was deleted for everyone (see `BotConfig.deletedMessages`). */
+  'message-deleted': MessageDeletion
   /** A chat was handed off to a human (`bot.handoff()` / `ctx.handoff()`). */
   handoff: HandoffEvent
   /** A handed-off chat was given back to the bot (`bot.resume()`). */
@@ -182,6 +186,18 @@ export interface BotEvents {
 }
 
 /**
+ * Payload of the `'stopping'` event.
+ *
+ * @category Bot
+ */
+export interface BotStoppingEvent {
+  /** The bot is waiting for the work in progress (`stop({ drain: true })`). */
+  drain: boolean
+  /** Aborts when the drain ends (finished or timed out); without a drain, right after this event. */
+  signal: AbortSignal
+}
+
+/**
  * Listener arguments of a {@link BotEvents} entry (none for `void` events).
  *
  * @category Bot
@@ -194,7 +210,10 @@ export type BotEventArgs<K extends keyof BotEvents> = BotEvents[K] extends void 
  * @category Bot
  */
 export interface StopOptions {
-  /** Wait for in-flight sends to complete before stopping (default `false`). */
+  /**
+   * Finish what the bot already accepted before stopping (default `false`): handlers preparing
+   * their reply, messages queued behind them, conversation steps running and sends in flight.
+   */
   drain?: boolean
   /** Max time to wait for the drain before forcing the stop: a duration (`'5s'`) or ms. Default `10000`. */
   timeout?: string | number
@@ -211,9 +230,11 @@ export interface ConversationTarget {
   from: ChatId
   sender: UserId
   isGroup: boolean
+  /** Topic or thread of the chat (see `ChatInfo.threadId`). */
+  threadId?: string
 }
 
-export type { SubjectDataExport, SubjectDeletionResult } from './subjectData.js'
+export type { SubjectDataExport, SubjectDataFailure, SubjectDataHandler, SubjectDataOptions, SubjectDeletionResult } from './subjectData.js'
 
 /**
  * The bot engine. Register handlers, flows, conversations, hooks and plugins, then
@@ -381,7 +402,8 @@ export class Bot extends EventEmitter {
 
   /**
    * Stop the bot. By default aborts conversations and tears down immediately.
-   * @param opts.drain - Wait for in-flight sends to complete before stopping (default false).
+   * @param opts.drain - Finish the messages already accepted (handlers running, queued messages,
+   *   conversation steps, sends in flight) before stopping (default false).
    * @param opts.timeout - Max time to wait for drain before forcing stop: a duration
    *   (`'5s'`, same grammar as every other duration option) or ms (default 10000).
    */
@@ -1101,17 +1123,29 @@ export class Bot extends EventEmitter {
    */
   purgeExpiredUserData(): Promise<number> { return this.users.purgeExpired() }
 
-  /** Export normalized data associated with one subject in this bot namespace. */
-  exportSubject(userId: UserId): Promise<SubjectDataExport> {
-    return exportSubjectData(this.ops.subjectDeps(), userId)
+  /**
+   * Everything this bot keeps about one person: their messages and direct chats, AI histories,
+   * open flows, `ctx.user` profile and what the plugins hold. Check `failures`: a part that
+   * could not be read is listed there.
+   */
+  exportSubject(userId: UserId, options?: SubjectDataOptions): Promise<SubjectDataExport> {
+    return exportSubjectData(this.ops.subjectDeps(), userId, options)
   }
 
   /**
-   * Delete normalized subject data in this bot namespace, including the handoff of chat
-   * `userId` and the subject's live or dormant conversations.
+   * Erase what {@link exportSubject} returns, the person's records in the durable journals and
+   * their live conversations. Check `failures` before confirming the erasure to anyone, and
+   * see the privacy guide for what stays outside the bot (backups, the messaging platform,
+   * the AI provider).
+   *
+   * @example
+   * ```ts
+   * const { failures } = await bot.deleteSubject('573001112233@s.whatsapp.net')
+   * if (failures.length) throw new Error(`not erased yet: ${failures.map((f) => f.source).join(', ')}`)
+   * ```
    */
-  deleteSubject(userId: UserId): Promise<SubjectDeletionResult> {
-    return deleteSubjectData(this.ops.subjectDeps(), userId)
+  deleteSubject(userId: UserId, options?: SubjectDataOptions): Promise<SubjectDeletionResult> {
+    return deleteSubjectData(this.ops.subjectDeps(), userId, options)
   }
 
   /* =========================================================================

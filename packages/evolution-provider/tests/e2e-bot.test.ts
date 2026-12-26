@@ -49,9 +49,9 @@ describe('Evolution + Bot end to end', () => {
     bot.use(flow('hola').ask('¿Cómo te llamas?', 'name').say((_ctx, c) => `Encantado, ${String(c.state.name)} 👋`))
     await bot.start()
     try {
-      expect(provider.ingest(upsert('hola', { remoteJid: LID }), H)).toBe(200)
+      expect(await provider.ingest(upsert('hola', { remoteJid: LID }), H)).toBe(200)
       await until(() => texts().length === 1)
-      expect(provider.ingest(upsert('Ana 🌮', { remoteJid: PN, remoteJidAlt: LID }), H)).toBe(200)
+      expect(await provider.ingest(upsert('Ana 🌮', { remoteJid: PN, remoteJidAlt: LID }), H)).toBe(200)
       await until(() => texts().length === 2)
       expect(texts()).toEqual([
         { to: LID, text: '¿Cómo te llamas?' },

@@ -39,6 +39,8 @@ export interface TwilioProviderConfig {
   /** Explicit local-development escape hatch: accept webhooks without verifying the signature. */
   allowUnsignedWebhooks?: boolean
   /** REST base. Default `'https://api.twilio.com'`. */
+  baseUrl?: string
+  /** Same as `baseUrl` (its name before it was shared by every channel). */
   apiBaseUrl?: string
   /** Messaging v3 base (typing indicators). Default `'https://messaging.twilio.com'`. */
   messagingBaseUrl?: string

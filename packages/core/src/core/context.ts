@@ -51,13 +51,16 @@ export function buildMessageContext(deps: BuildContextDeps): IMessageContext {
   const from = inbound.from
   const isGroup = inbound.isGroup
   const isPrivate = inbound.chat.kind === 'dm'
+  const threadId = inbound.chat.threadId
+  const thread = threadId !== undefined ? { threadId } : undefined
 
   // This context's own last reply (target of `ctx.edit(content)`), stamped with the
   // external-send clock so a later `bot.send`/`sendTo` to the chat invalidates it.
   let ownLast: { ref: MessageRef; kind: OutboundContent['kind']; at: number } | undefined
 
   const sendTo = async (chatId: ChatId, content: OutboundContent, opts?: SendOptions, via: BuildContextDeps['send'] = send): Promise<SentMessage> => {
-    const r = await via(chatId, content, opts)
+    // Whatever goes to this chat goes to the thread the message came from.
+    const r = await via(chatId, content, thread && chatId === from ? { ...thread, ...opts } : opts)
     if (chatId === from && !r.skipped && isEditableSend(content)) {
       ownLast = { ref: r.ref, kind: content.kind, at: deps.sendClock?.now() ?? 0 }
     }
@@ -68,7 +71,7 @@ export function buildMessageContext(deps: BuildContextDeps): IMessageContext {
   // Text replies run through the pacer (delay + typing indicator) when the bot provides one.
   const sendText = (t: string, opts?: ReplyOptions, sendOpts?: SendOptions): Promise<SentMessage> => {
     const run = () => sendOut({ kind: 'text', text: t }, sendOpts)
-    return deps.pace ? deps.pace(from, t, opts, run) : run()
+    return deps.pace ? deps.pace(from, t, opts, run, threadId) : run()
   }
 
   const skipped = (ref: MessageRef = { id: 'skipped', chatId: from }): SentMessage =>
@@ -123,6 +126,8 @@ export function buildMessageContext(deps: BuildContextDeps): IMessageContext {
     quoted: inbound.quoted,
     media: undefined,
     sharedLocation: inbound.location,
+    ...(inbound.contacts ? { sharedContacts: inbound.contacts } : {}),
+    ...thread,
     ref: inbound.ref,
     raw: inbound.raw,
     timestamp: normalizeTimestamp(inbound.timestamp),
@@ -198,8 +203,8 @@ export function buildMessageContext(deps: BuildContextDeps): IMessageContext {
         send: deps.streamSend ? (content, o) => sendTo(from, content, o, deps.streamSend!) : sendOut,
         edit: deps.streamEdit ? (ref, content) => deps.streamEdit!(ref, content) : undefined,
         delete: deps.deleteStreamMessage ? (ref) => deps.deleteStreamMessage!(ref) : undefined,
-        draft: deps.sendDraft ? (draftId, text, o) => deps.sendDraft!(from, draftId, text, o) : undefined,
-        typing: deps.typing ? () => deps.typing!(from, 'typing') : undefined,
+        draft: deps.sendDraft ? (draftId, text, o) => deps.sendDraft!(from, draftId, text, thread ? { ...thread, ...o } : o) : undefined,
+        typing: deps.typing ? () => deps.typing!(from, 'typing', thread) : undefined,
         ...(stop ? { shutdown: stop } : {}),
       }, source, opts)
     },
@@ -216,8 +221,8 @@ export function buildMessageContext(deps: BuildContextDeps): IMessageContext {
     /* Actions — degrade to no-op when the provider lacks the capability -- */
     async markRead() { await deps.markRead?.(inbound.ref) },
     // Best-effort: a failing indicator never rejects (it must not abort the reply it precedes).
-    async typing() { try { await deps.typing?.(from, 'typing') } catch { /* ignored */ } },
-    async recording() { try { await deps.typing?.(from, 'recording') } catch { /* ignored */ } },
+    async typing() { try { await deps.typing?.(from, 'typing', thread) } catch { /* ignored */ } },
+    async recording() { try { await deps.typing?.(from, 'recording', thread) } catch { /* ignored */ } },
     async delete() { await deps.deleteMessage?.(inbound.ref) },
 
     /* Human handoff — resolves false when built without a bot (no `deps.handoff`) */

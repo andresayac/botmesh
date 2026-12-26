@@ -394,6 +394,35 @@ export class TicketDesk implements TicketsApi {
     return this.apply(id, { status: 'closed' }, opts.reason)
   }
 
+  /**
+   * Erase every ticket of a chat, closed ones included (data-subject requests). No callback
+   * runs and the ids are never reused. Resolves with how many tickets went.
+   */
+  async erase(chatId: string): Promise<number> {
+    // The claim first: it holds a copy of the ticket another replica could write back.
+    const claim = `${this.prefix}open:${chatId}`
+    if (this.shared) {
+      await this.serial('erase', async () => {
+        const raw = await this.storage.get(claim)
+        return !raw || await this.storage.setIf!(claim, raw, '') ? undefined : RETRY
+      })
+    }
+    const tickets = await this.list({ chatId })
+    for (const { id } of tickets) {
+      await this.serial('erase', async () => {
+        const entry = this.activeEntry(id) ?? await this.readClosed(id)
+        if (!entry) return undefined
+        if (!await this.write(`${this.prefix}t:${id}`, entry[1], '')) return RETRY
+        this.tickets.delete(id)
+        this.raws.delete(id)
+        // An index entry whose ticket is gone is skipped on read, so this can come last.
+        await this.editIndex('erase', (ids) => ids.filter((k) => k !== id))
+        return undefined
+      })
+    }
+    return tickets.length
+  }
+
   /* ------------------------------------------------------------- internals */
 
   private queued(): Ticket[] {

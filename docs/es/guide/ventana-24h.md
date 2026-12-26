@@ -233,7 +233,7 @@ provider solo atiende los eventos de su propio `phoneNumberId`, así que entrega
 cada petición a todos:
 
 ```ts
-const statuses = [sales, support].map((provider) => provider.ingest(rawBody, req.headers))
+const statuses = await Promise.all([sales, support].map((provider) => provider.ingest(rawBody, req.headers)))
 res.writeHead(Math.max(...statuses)).end()
 ```
 

@@ -33,6 +33,7 @@ import type {
   IStore,
   LoggerLike,
   MessageRef,
+  StoreListOptions,
   StoredChat,
   StoredContact,
   StoredMessage,
@@ -169,28 +170,28 @@ const URI_SHAPE = 'mysql://user:password@host:3306/database'
  * Validate a connection URI without ever echoing it (it usually holds the password): Node's
  * `Invalid URL` error carries the whole input, which a logger would print.
  */
-function checkUri(uri: string): void {
+function checkUri(uri: string, option: 'url' | 'uri'): void {
   let url: URL
   try {
     url = new URL(uri)
   } catch {
     throw new TypeError(
-      `MysqlStore: \`uri\` is not a valid URL (expected ${URI_SHAPE}). ` +
+      `MysqlStore: \`${option}\` is not a valid URL (expected ${URI_SHAPE}). ` +
         'Percent-encode reserved characters in the user name and password (# → %23, @ → %40, / → %2F, : → %3A).',
     )
   }
   if (url.protocol !== 'mysql:' && url.protocol !== 'mariadb:') {
-    throw new TypeError(`MysqlStore: \`uri\` must start with mysql:// (got the scheme ${JSON.stringify(url.protocol)}; expected ${URI_SHAPE})`)
+    throw new TypeError(`MysqlStore: \`${option}\` must start with mysql:// (got the scheme ${JSON.stringify(url.protocol)}; expected ${URI_SHAPE})`)
   }
   if (url.hash !== '') {
-    throw new TypeError('MysqlStore: `uri` contains "#", which ends the URL there. Percent-encode it (# → %23) in the user name or password.')
+    throw new TypeError(`MysqlStore: \`${option}\` contains "#", which ends the URL there. Percent-encode it (# → %23) in the user name or password.`)
   }
   // The authority ends at the first '/' or '?': an unencoded one in the password still parses,
   // with the user name as the host, the start of the password as the port and the rest
   // (including the real '@host') as the database path or the query, which errors would print.
   if (url.pathname.includes('@') || url.search.includes('@')) {
     throw new TypeError(
-      'MysqlStore: `uri` has an "@" after the host, so the user name or password holds an unencoded "/" or "?" ' +
+      `MysqlStore: \`${option}\` has an "@" after the host, so the user name or password holds an unencoded "/" or "?" ` +
         `(expected ${URI_SHAPE}). Percent-encode reserved characters in the user name and password ` +
         '(/ → %2F, ? → %3F, @ → %40, # → %23, : → %3A).',
     )
@@ -216,6 +217,8 @@ export interface MysqlStoreOptions {
    * the matching parts of the URI (`{ uri, password }` keeps the URI's host and database).
    * A malformed URI throws a `TypeError` from the constructor that never repeats the URI.
    */
+  url?: string
+  /** Same as `url`, under mysql2's name for it. */
   uri?: string
   /** Hostname: with or without `uri` (then the discrete options are the whole config). */
   host?: string
@@ -291,6 +294,12 @@ function sortKey(timestamp: number): number {
   return Math.min(Number.MAX_SAFE_INTEGER, Math.max(-Number.MAX_SAFE_INTEGER, n))
 }
 
+/** ` WHERE` clause and values of a listing by key prefix. The key columns are VARBINARY, so it compares bytes. */
+function byPrefix(column: string, { prefix = '' }: StoreListOptions = {}): [where: string, values: unknown[]] {
+  if (prefix === '') return ['', []]
+  return [` WHERE ${column} >= ? AND LEFT(${column}, ?) = ?`, [prefix, new TextEncoder().encode(prefix).length, prefix]]
+}
+
 function fromKey(value: unknown): string {
   return value instanceof Uint8Array ? new TextDecoder().decode(value) : String(value)
 }
@@ -326,7 +335,11 @@ export class MysqlStore implements IStore {
     this.pool = (opts.pool ?? null) as MysqlPoolLike | null
     this.ownsPool = !opts.pool
     this.maxMessagesPerChat = opts.maxMessagesPerChat
-    if (opts.uri !== undefined && !opts.pool) checkUri(opts.uri)
+    if (opts.url !== undefined && opts.uri !== undefined && opts.url !== opts.uri) {
+      throw new TypeError('MysqlStore: `url` and `uri` are the same option; set only `url`')
+    }
+    const uri = opts.url ?? opts.uri
+    if (uri !== undefined && !opts.pool) checkUri(uri, opts.url !== undefined ? 'url' : 'uri')
     // Discrete options override the matching parts of `uri` (mysql2 merges `{ uri, ...rest }`),
     // so `{ uri: process.env.MYSQL_URL, password: secret }` keeps the URI's host and database.
     const discrete: Exclude<MysqlPoolConfig, string> = {}
@@ -334,8 +347,8 @@ export class MysqlStore implements IStore {
       if (opts[key] != null) Object.assign(discrete, { [key]: opts[key] })
     }
     this.connection = Object.keys(discrete).length === 0
-      ? (opts.uri ?? 'mysql://localhost:3306/botwa')
-      : opts.uri !== undefined ? { uri: opts.uri, ...discrete } : discrete
+      ? (uri ?? 'mysql://localhost:3306/botwa')
+      : uri !== undefined ? { uri, ...discrete } : discrete
     this.logger = opts.logger
     const p = opts.tablePrefix ?? ''
     if (!/^[A-Za-z0-9_]*$/.test(p)) {
@@ -540,6 +553,15 @@ export class MysqlStore implements IStore {
       .reverse() // oldest -> newest
   }
 
+  /** Reads the whole message table: meant for data-subject requests, not for a handler. */
+  async getMessagesBySender(senderId: UserId): Promise<StoredMessage[]> {
+    const [rows] = await this.query(
+      `SELECT msg FROM \`${this.t.messages}\` WHERE JSON_UNQUOTE(JSON_EXTRACT(msg, '$.senderId')) = ?`,
+      [senderId],
+    )
+    return rows.map((r) => fromJson<StoredMessage>(r.msg)).filter((m): m is StoredMessage => m != null)
+  }
+
   async deleteMessage(ref: MessageRef): Promise<void> {
     await this.deleteMessageRows(ref.chatId, messageKey(ref), legacyMessageKey(ref), ref)
   }
@@ -555,8 +577,9 @@ export class MysqlStore implements IStore {
     const [rows] = await this.query(`SELECT data FROM \`${this.t.chats}\` WHERE id = ?`, [chatId])
     return fromJson<StoredChat>(rows[0]?.data)
   }
-  async listChats(): Promise<StoredChat[]> {
-    const [rows] = await this.query(`SELECT data FROM \`${this.t.chats}\``)
+  async listChats(options?: StoreListOptions): Promise<StoredChat[]> {
+    const [where, values] = byPrefix('id', options)
+    const [rows] = await this.query(`SELECT data FROM \`${this.t.chats}\`${where}`, values)
     return rows.map((r) => fromJson<StoredChat>(r.data)).filter((c): c is StoredChat => c != null)
   }
   /**
@@ -610,8 +633,9 @@ export class MysqlStore implements IStore {
     const [rows] = await this.query(`SELECT data FROM \`${this.t.contacts}\` WHERE id = ?`, [userId])
     return fromJson<StoredContact>(rows[0]?.data)
   }
-  async listContacts(): Promise<StoredContact[]> {
-    const [rows] = await this.query(`SELECT data FROM \`${this.t.contacts}\``)
+  async listContacts(options?: StoreListOptions): Promise<StoredContact[]> {
+    const [where, values] = byPrefix('id', options)
+    const [rows] = await this.query(`SELECT data FROM \`${this.t.contacts}\`${where}`, values)
     return rows.map((r) => fromJson<StoredContact>(r.data)).filter((c): c is StoredContact => c != null)
   }
 
@@ -692,8 +716,9 @@ export class MysqlStore implements IStore {
     const [rows] = await this.query(`SELECT cp FROM \`${t}\` WHERE \`key\` = ?`, [key])
     return rows.length === 0 // absent counts as cleared
   }
-  async listCheckpoints(): Promise<Array<[string, FlowCheckpoint]>> {
-    const [rows] = await this.query(`SELECT \`key\`, cp FROM \`${this.t.checkpoints}\``)
+  async listCheckpoints(options?: StoreListOptions): Promise<Array<[string, FlowCheckpoint]>> {
+    const [where, values] = byPrefix('`key`', options)
+    const [rows] = await this.query(`SELECT \`key\`, cp FROM \`${this.t.checkpoints}\`${where}`, values)
     return rows
       .map((r) => [fromKey(r.key), fromJson<FlowCheckpoint>(r.cp)] as [string, FlowCheckpoint | undefined])
       .filter((e): e is [string, FlowCheckpoint] => e[1] != null)
@@ -714,6 +739,11 @@ export class MysqlStore implements IStore {
   }
   async clearConversation(key: string): Promise<void> {
     await this.query(`DELETE FROM \`${this.t.conversations}\` WHERE \`key\` = ?`, [key])
+  }
+  async listConversations(options?: StoreListOptions): Promise<string[]> {
+    const [where, values] = byPrefix('`key`', options)
+    const [rows] = await this.query(`SELECT \`key\` FROM \`${this.t.conversations}\`${where}`, values)
+    return rows.map((r) => fromKey(r.key))
   }
 
   /* User data (ctx.user) — table {prefix}user_data, lazy expiry + purge ---- */

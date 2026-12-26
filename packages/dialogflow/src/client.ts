@@ -41,6 +41,8 @@ export interface DialogflowClientConfig {
   /** ES only: published environment id. Default the draft agent. */
   environment?: string
   /** Override the API base URL (default derived from the location). */
+  baseUrl?: string
+  /** Same as `baseUrl` (its name before it was shared by every package). */
   apiBaseUrl?: string
   /** HTTP knobs for `secureFetch` (tests inject `fetch` and `resolver`). */
   http?: HttpOptions
@@ -193,6 +195,9 @@ export class DialogflowClient {
     if (config.cx && (!config.cx.agentId || !config.cx.location)) {
       throw new DialogflowError('cx.agentId and cx.location are required for Dialogflow CX', undefined, 'INVALID_CONFIG')
     }
+    if (config.baseUrl !== undefined && config.apiBaseUrl !== undefined && config.baseUrl !== config.apiBaseUrl) {
+      throw new TypeError('DialogflowClient: `baseUrl` and `apiBaseUrl` are the same option; set only `baseUrl`')
+    }
     checkLocation(config.cx?.location, 'cx.location')
     checkLocation(config.location, 'location')
     this.projectId = projectId
@@ -207,13 +212,13 @@ export class DialogflowClient {
     const cx = this.config.cx
     if (cx) {
       const loc = encodeURIComponent(cx.location)
-      const base = this.config.apiBaseUrl ?? (cx.location === 'global' ? 'https://dialogflow.googleapis.com' : `https://${loc}-dialogflow.googleapis.com`)
+      const base = this.config.baseUrl ?? this.config.apiBaseUrl ?? (cx.location === 'global' ? 'https://dialogflow.googleapis.com' : `https://${loc}-dialogflow.googleapis.com`)
       const env = cx.environment ? `/environments/${encodeURIComponent(cx.environment)}` : ''
       return `${base}/v3/projects/${p}/locations/${loc}/agents/${encodeURIComponent(cx.agentId)}${env}/sessions/${s}:detectIntent`
     }
     const location = this.config.location
     const regional = location && location !== 'global'
-    const base = this.config.apiBaseUrl ?? (regional ? `https://${encodeURIComponent(location)}-dialogflow.googleapis.com` : 'https://dialogflow.googleapis.com')
+    const base = this.config.baseUrl ?? this.config.apiBaseUrl ?? (regional ? `https://${encodeURIComponent(location)}-dialogflow.googleapis.com` : 'https://dialogflow.googleapis.com')
     const parent = regional ? `projects/${p}/locations/${encodeURIComponent(location)}` : `projects/${p}`
     const env = this.config.environment ? `/environments/${encodeURIComponent(this.config.environment)}/users/-` : ''
     return `${base}/v2/${parent}/agent${env}/sessions/${s}:detectIntent`

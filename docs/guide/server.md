@@ -169,6 +169,15 @@ arrived.
 `ingest()` receives the raw body as a `Buffer` (default) or as a UTF-8
 string with `body: 'text'`. `TelegramProvider` takes either.
 
+### What the status means
+
+`ingest()` answers `200` once the bot **accepted** the message: recorded in the
+[journal](./durability) or, without durability, stored and queued. If the bot is
+stopped or stopping, or its store or journal is down, it answers `503`. Meta,
+Telegram, Twilio and most platforms then deliver the webhook again, and the
+[dedupe](./concepts#inbound-dedupe) drops what was already processed. So a route of
+your own must `await provider.ingest(...)` and send the status it returns.
+
 ### Per-route size limit
 
 Raise `maxBodyBytes` on the routes that need it, for example raw MIME for
@@ -253,9 +262,15 @@ still matches). Providers that authenticate a token in the URL read it from ther
 | `TelegramProvider` (`polling: false`) | Default (`buffer`) or `body: 'text'` |
 | `EvolutionProvider`, `GoHighLevelProvider`, `TikTokProvider` | Default (`buffer`) |
 | `TwilioProvider` | Default. Configure `webhookUrl` (the exact public URL Twilio signs), or `webhookPath` behind a proxy you control (the ingress passes the request's query string, which Twilio signs too) |
-| `WPPConnectProvider` | Default. The webhook token arrives in the query string (`?token=…`) or a header (`x-webhook-token` or `Authorization: Bearer`) |
+| `WPPConnectProvider` | Default, with `webhook.autoDownload: false` (or a larger `maxBodyBytes`). The webhook token arrives in the query string (`?token=…`) or a header (`x-webhook-token` or `Authorization: Bearer`) |
 | `GupshupProvider` | Default. The token arrives in the query string of the callback URL (`?token=…`, `webhookTokenParam`) or the `x-webhook-token` header |
 | `EmailProvider` | Default, with a larger `maxBodyBytes` |
+
+When the gateway embeds media in the webhook as base64 (`webhook.autoDownload` in
+wppconnect-server, on by default; `webhookBase64` in Evolution), a file over about
+700 KB exceeds the default 1 MiB: the ingress answers `413`, logs an error and that
+message is lost. Turn the embedding off, since the provider downloads media on demand,
+or raise `maxBodyBytes` on that route to about 1.4 times the largest file you accept.
 
 Without the ingress, mount a route in your framework and pass the URL
 yourself: `provider.ingest(body, headers, req.originalUrl)` (WPPConnect,

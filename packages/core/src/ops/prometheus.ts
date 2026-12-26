@@ -88,6 +88,8 @@ export function toPrometheus(snapshot: BotMetricsSnapshot, options: PrometheusOp
     [{ reason: 'blocked' }, snapshot.dropped.blocked],
     [{ reason: 'handoff' }, snapshot.dropped.handoff],
     ...(snapshot.dropped.echo !== undefined ? [[{ reason: 'echo' }, snapshot.dropped.echo] as [Record<string, string>, number]] : []),
+    ...(snapshot.dropped.stopped !== undefined ? [[{ reason: 'stopped' }, snapshot.dropped.stopped] as [Record<string, string>, number]] : []),
+    ...(snapshot.dropped.failed !== undefined ? [[{ reason: 'failed' }, snapshot.dropped.failed] as [Record<string, string>, number]] : []),
   ])
   family('presence_skipped_total', 'counter', 'Presence hints (typing, read receipts) skipped while the transport was disconnected, by kind.', [
     [{ kind: 'typing' }, snapshot.presenceSkipped?.typing ?? 0],

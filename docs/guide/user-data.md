@@ -133,7 +133,8 @@ result.userData // number of entries deleted
 ```
 
 Deletion waits for that user's in-flight writes, so a queued write cannot
-bring the data back.
+bring the data back. Both calls cover much more than the profile: see
+[Personal data and erasure](./privacy).
 
 ## Errors
 

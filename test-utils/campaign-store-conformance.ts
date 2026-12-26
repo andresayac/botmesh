@@ -126,6 +126,36 @@ export function runCampaignStoreConformance(name: string, harness: CampaignStore
       expect(await store.sentCount('a', 'sale', 'r1')).toBe(1)
     })
 
+    it('exports and erases a recipient in every campaign of its tenant only', async () => {
+      const sale = harness.deliveryId('a', 'sale', 'r1')
+      await reserve({ deliveryId: sale })
+      await store.settle(sale, { state: 'sent' })
+      await reserve({ campaignId: 'news' })
+      await reserve({ recipientId: 'r2' })
+      await reserve({ tenantId: 'b' })
+      expect((await store.campaigns('a')).sort()).toEqual(['news', 'sale'])
+      const exported = (await store.exportRecipient('a', 'r1')).sort((x, y) => (x.campaignId < y.campaignId ? -1 : 1))
+      expect(exported).toMatchObject([
+        { campaignId: 'news', sent: 0, deliveries: [{ state: 'queued' }] },
+        { campaignId: 'sale', sent: 1, deliveries: [{ state: 'sent' }] },
+      ])
+      expect(await store.eraseRecipient('a', 'r1')).toBe(2)
+      expect(await store.eraseRecipient('a', 'r1')).toBe(0)
+      expect(await store.exportRecipient('a', 'r1')).toEqual([])
+      expect(await store.exportRecipient('a', 'r2')).toHaveLength(1)
+      expect(await store.exportRecipient('b', 'r1')).toHaveLength(1)
+    })
+
+    it('deletes a finished campaign with its recipients', async () => {
+      await reserve()
+      await reserve({ recipientId: 'r2' })
+      await reserve({ campaignId: 'news' })
+      expect(await store.deleteCampaign('a', 'sale')).toBe(true)
+      expect(await store.deleteCampaign('a', 'sale')).toBe(false)
+      expect(await store.campaigns('a')).toEqual(['news'])
+      expect(await store.exportRecipient('a', 'r2')).toEqual([])
+    })
+
     it('rejects malformed inputs and unknown delivery ids', async () => {
       await expect(reserve({ maxPerRecipient: -1 })).rejects.toThrow(RangeError)
       await expect(reserve({ maxPerRecipient: 1.5 })).rejects.toThrow(RangeError)

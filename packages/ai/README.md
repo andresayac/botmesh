@@ -200,7 +200,8 @@ A misconfigured provider (SDK not installed, unknown provider, missing key)
 never crashes the process: the problem is logged at startup and each message
 gets the `errorMessage` reply. A configuration that can never work (a `NaN`
 timeout, a non-integer `maxTokens`, a tool without `handler`) throws from
-`aiPlugin()`. `bot.stop()` aborts every model call in flight, and a call over
+`aiPlugin()`. `bot.stop({ drain: true })` waits for the answers in progress; what is
+still running at its timeout (or at once, without `drain`) is aborted, and a call over
 `timeoutMs` (60 s by default) rejects with `AITimeoutError`. Troubleshooting
 table: <https://botmesh.afaya.com.co/guide/ai#errors-and-troubleshooting>.
 

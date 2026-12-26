@@ -55,8 +55,8 @@ pm2 stop my-bot
 ```
 
 `pm2 restart` and `pm2 stop` only shut the bot down cleanly if it handles the
-signal: add the handler from [Graceful shutdown](#graceful-shutdown) (neither
-the core nor the generated `bot.js` installs one). PM2 kills the process
+signal, which the generated `bot.js` does with
+[`stopOnSignals()`](#graceful-shutdown). PM2 kills the process
 `kill_timeout` ms after `SIGINT` (1600 ms by default), so keep `--kill-timeout`
 longer than the drain timeout.
 
@@ -198,37 +198,52 @@ cannot be opened by an older release.
 
 ## Graceful shutdown
 
-`bot.stop()` disconnects the provider and ends active conversations. With
-`{ drain: true }` it first **waits for sends in flight**, so a deploy does not
-cut a reply in half:
+`bot.stop({ drain: true })` stops accepting messages, **finishes the ones it already
+accepted** (handlers, their sends, the messages queued for each chat and the AI's
+answers), and then disconnects. `stopOnSignals()` calls it when the platform asks
+the process to end:
 
 ```ts
-async function shutdown(signal: string) {
-  bot.logger.info({ signal }, 'shutting down')
-  await bot.stop({ drain: true, timeout: '15s' }) // a duration or ms
-  process.exit(0)
-}
-process.once('SIGINT', () => void shutdown('SIGINT'))
-process.once('SIGTERM', () => void shutdown('SIGTERM'))
+import { stopOnSignals } from '@botmesh/core'
+
+stopOnSignals(bot, {
+  timeout: '15s',                        // longest wait for the work in progress
+  cleanup: () => { server.close() },     // optional: runs after the bot stopped
+})
+await bot.start()
 ```
+
+It handles `SIGINT` and `SIGTERM` and exits with code 0, or 1 if something failed.
+A second signal, or a stop that takes 10 s more than `timeout`, exits at once. Give
+the platform more time than that (`stop_grace_period: 30s` in Compose,
+`terminationGracePeriodSeconds` in Kubernetes). The projects made by
+`create-botmesh` already call it. To handle the signals yourself, call
+`await bot.stop({ drain: true, timeout: '15s' })` and then `process.exit()`.
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `drain` | `boolean` | `false` | Wait for sends in flight before stopping |
+| `drain` | `boolean` | `false` | Finish the accepted messages and their sends before stopping |
 | `timeout` | `string \| number` | `10000` | Longest wait for the drain (a duration such as `'15s'`, or ms) |
 
 Replies still being sent when `stop()` begins, and those the provider already
 accepted, are recorded in the message log (after-send hooks and the store
 write, up to 5 s) before the store is closed, with or without `drain`.
 
-After the drain nothing keeps running: messages still queued for a chat are
-dropped, no new conversation starts until `start()`, paced replies still
+A message that arrives while the bot stops is not accepted: the webhook answers
+`503` so the platform sends it again, and Telegram polling and IMAP keep it for the
+next start. A socket channel (Baileys, Discord) cannot ask for it again. These
+messages count in `metrics().dropped.stopped`. A conversation waiting for a reply
+does not hold the drain.
+
+After the drain (or its timeout) nothing keeps running: messages still queued for a
+chat are dropped, no new conversation starts until `start()`, paced replies still
 waiting resolve with `{ skipped: true }` and running `ctx.stream()`s are
 cancelled without touching the transport again (they resolve with
 `cancelled: true`). No timer of the bot keeps the process alive afterwards.
 
-With [durability](./durability), a message dropped this way is still in the
-journal and is processed on the next start.
+With [durability](./durability), nothing accepted is lost: what was dropped, what
+arrived while stopping and an AI answer that was cut short are in the journal and are
+processed on the next start.
 
 ## Health checks
 

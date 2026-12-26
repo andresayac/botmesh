@@ -22,6 +22,7 @@ await ctx.delete()       // provider.deleteMessage(ref)
 bot.on('group', ...)     // group participant changes (add/remove/promote/demote)
 bot.on('presence', ...)  // contact presence updates
 bot.on('status', ...)    // delivery/read receipts
+bot.on('message-deleted', ...)  // a message deleted for everyone
 ```
 
 Every provider publishes `provider.capabilities` (`groups`, `presence`,

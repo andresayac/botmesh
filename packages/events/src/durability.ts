@@ -289,6 +289,26 @@ class EventsInbox implements InboxJournal {
     return filter.limit !== undefined ? out.slice(0, filter.limit) : out
   }
 
+  /**
+   * The events journal only purges finished records, so an open one is claimed and failed for
+   * good first. A record another worker is processing right now is taken over: its
+   * completion then finds nothing.
+   */
+  async discard(id: string): Promise<void> {
+    const eventId = this.eventId(id)
+    const record = await this.journal.get(eventId)
+    if (!record || record.channel !== this.channel) return
+    if (record.state !== 'done' && record.state !== 'dead') {
+      const now = Math.max(Date.now(), record.nextAttemptAt, (record.leaseUntil ?? 0) + 1)
+      const claimed = await this.journal.claimOne(eventId, { now, leaseMs: 1_000, owner: 'discard' })
+      if (claimed) await this.journal.fail(eventId, 'discarded', { now, fencingToken: claimed.fencingToken ?? 0, dead: true, retryAt: now })
+    }
+    await this.journal.purge({
+      doneBefore: Number.MAX_SAFE_INTEGER, includeDead: true, channel: this.channel, filter: (r) => r.envelope.eventId === eventId,
+    })
+    if (await this.journal.get(eventId)) throw new Error('this record is being processed and could not be discarded')
+  }
+
   purge(o: { doneBefore: number; includeDead?: boolean }): Promise<number> {
     return this.journal.purge({ doneBefore: o.doneBefore, includeDead: o.includeDead === true, channel: this.channel, filter: this.mine })
   }

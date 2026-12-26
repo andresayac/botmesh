@@ -22,7 +22,7 @@ const provider = new EvolutionProvider({
   instance: 'my-instance',
   webhookSecret: process.env.EVOLUTION_WEBHOOK_SECRET!, // or webhookJwtKey
 })
-// POST /webhook/evolution → res.sendStatus(provider.ingest(body, headers))
+// POST /webhook/evolution → res.sendStatus(await provider.ingest(body, headers))
 ```
 
 - `start()` checks the instance; when it is not paired, the QR or pairing

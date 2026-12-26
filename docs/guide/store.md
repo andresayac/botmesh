@@ -354,6 +354,12 @@ Optional methods:
 - **Conditional checkpoints** (`setCheckpointIf`/`clearCheckpointIf`): needed
   for a safe hand-over between [replicas](./replicas). Without them the bot logs
   a warning when coordination is on.
+- **Data-subject lookups** (`getMessagesBySender`, `listConversations`): without them
+  [`deleteSubject()`](./privacy) reads every message of every chat.
+
+`listChats`, `listContacts` and `listCheckpoints` receive `{ prefix }`. Returning only the
+keys that start with it is optional, but without it a database shared by several bots sends
+everybody's rows to each one.
 
 ## Docker
 

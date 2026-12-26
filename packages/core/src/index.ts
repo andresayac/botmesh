@@ -37,8 +37,12 @@ export type {
   MessageHandler,
   CommandHandler,
   SubjectDataExport,
+  SubjectDataFailure,
+  SubjectDataHandler,
+  SubjectDataOptions,
   SubjectDeletionResult,
   StopOptions,
+  BotStoppingEvent,
   ConversationTarget,
 } from './core/Bot.js'
 
@@ -69,6 +73,8 @@ export type {
   DefaultTools,
   InboundEvent,
   InboundLocation,
+  InboundContact,
+  MessageDeletion,
   InboundMessage,
   InboundInteraction,
   DeliveryStatus,
@@ -125,6 +131,7 @@ export {
 } from './core/types.js'
 export { MediaUnavailableError } from './core/mediaRefs.js'
 export type { SerializedMediaRef, MediaUnavailableReason } from './core/mediaRefs.js'
+export type { SubjectRef } from './core/provider.js'
 export type { ContextI18n, InboundListener, StreamingMode, TextFormat, DraftOptions } from './core/provider.js'
 
 // Flows DSL
@@ -195,7 +202,7 @@ export type { SlashCommandsConfig } from './plugins/slashCommands.js'
 
 // Store: the IStore contract an app passes as `BotConfig.store` (store authors: '@botmesh/core/spi')
 export { MemoryStore } from './store/MemoryStore.js'
-export type { IStore, AIMessage, StoredMessage, StoredChat, StoredContact, FlowCheckpoint } from './store/IStore.js'
+export type { IStore, StoreListOptions, AIMessage, StoredMessage, StoredChat, StoredContact, FlowCheckpoint } from './store/IStore.js'
 export type { MemoryStoreOptions, MemoryStoreLogger } from './store/MemoryStore.js'
 export { NamespacedStore } from './store/NamespacedStore.js'
 export type { StoreNamespace } from './store/NamespacedStore.js'
@@ -311,6 +318,8 @@ export type { JsonValue } from './core/json.js'
 export type { BroadcastOptions, BroadcastFailure, BroadcastProgress } from './ops/broadcast.js'
 export type { TriggerOptions, TriggerResult, TriggerSkipReason, TriggerRaw } from './ops/trigger.js'
 export type { BotMetricsSnapshot, ConversationCounters, ConversationStartedEvent, ConversationEndedEvent } from './ops/metrics.js'
+export { stopOnSignals } from './ops/signals.js'
+export type { StopOnSignalsOptions } from './ops/signals.js'
 export { toPrometheus, PROMETHEUS_CONTENT_TYPE } from './ops/prometheus.js'
 export type { PrometheusOptions } from './ops/prometheus.js'
 

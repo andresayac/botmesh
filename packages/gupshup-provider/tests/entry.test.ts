@@ -10,7 +10,7 @@ import * as main from '../src/index.js'
 import * as internal from '../src/internal.js'
 
 /** Runtime exports of the main entry covered by semver. */
-const MAIN_VALUES = ['GupshupProvider', 'GupshupApiError', 'toGupshupError', 'DEFAULT_LIST_BUTTON_TEXT'] as const
+const MAIN_VALUES = ['GupshupProvider', 'GupshupApiError', 'toGupshupError', 'DEFAULT_LIST_BUTTON_TEXT', 'isBsuid'] as const
 
 /** Deprecated aliases kept on the main entry until v3. */
 const MAIN_DEPRECATED_VALUES = [] as const
