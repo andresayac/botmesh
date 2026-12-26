@@ -427,6 +427,15 @@ postgres-store 11, mysql-store 9, mongo-store 12.
 The four Baileys items below have a program that guides them and ticks off the results:
 `node packages/baileys-provider/examples/live-test.mjs --guia` (after `pnpm build`).
 
+Run of 2026-12-26 with a test number (24 checks passed, none failed). **Passed:** `7.0.0-rc14` →
+`7.3.1` → `7.0.0-rc14` on the same folder without a QR; restart; direct and group messages from a
+LID contact; an edit, a deletion, a photo, a voice note and poll votes; receipts; taps on native
+buttons, list and carousel in a group; group info, invite link, close and open; `importSession` to
+SQLite and a restart from it. **Not tested, by the maintainer's decision:** a second process taking
+the session over, unlinking from the phone, the pairing code, `encryptSessionStore`, a network cut,
+messages sent while the bot was off, 24 hours of use, how the interactive messages look on each
+device, and the rest of the group administration. The items stay open for those parts.
+
 - [ ] Live test of Baileys `7.3.1` before publishing it, with a test number and a **copy** of a
   session folder made with `7.0.0-rc14`: start without a QR; go back to rc14 with the copy; pair
   by QR and by code; direct and group messages from a LID contact, a plain edit, a poll with
