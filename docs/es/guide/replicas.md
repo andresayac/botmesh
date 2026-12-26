@@ -340,6 +340,10 @@ Con Baileys, todas las réplicas deben llegar a los mismos archivos de sesión
 (un volumen compartido): solo la líder los abre, pero cualquiera puede pasar
 a ser la líder.
 
+Sin volumen compartido, guarda la sesión en una base de datos con
+[`sessionStore`](./baileys#sesion-en-una-base-de-datos). Así una líder anterior que tarda en
+parar no puede sobrescribir las claves de la nueva.
+
 ## Tests
 
 `MemoryCoordinator` (de `@botmesh/core/testing`) es la implementación de referencia en un solo proceso.

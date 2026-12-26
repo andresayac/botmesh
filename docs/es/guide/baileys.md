@@ -2,7 +2,7 @@
 
 WhatsApp Web a través de [Baileys](https://github.com/WhiskeySockets/Baileys).
 Se vincula con un código QR (o un código de emparejamiento, `pairingPhoneNumber`) y guarda la sesión en
-`sessionsDir` (`./sessions/<session>`): los arranques siguientes reconectan sin
+`sessionsDir` (`./sessions/<session>`) o [en una base de datos](#sesion-en-una-base-de-datos): los arranques siguientes reconectan sin
 QR. Depende de la versión exacta `7.3.1` de `@whiskeysockets/baileys`; el README explica esa fijación y la
 política de actualización.
 
@@ -57,6 +57,66 @@ const provider = new BaileysProvider({ session: 'my-bot' })
 - `ctx.voice()` y `ctx.sticker()` aceptan URLs y streams (descargados con los
   mismos controles anti-SSRF que el resto de la media); `ctx.poll()` necesita
   de 2 a 12 opciones distintas.
+
+## Sesión en una base de datos
+
+`sessionStore` guarda la sesión de WhatsApp en PostgreSQL, MySQL, SQLite o Redis en
+lugar de una carpeta. Úsalo cuando el contenedor no tiene disco persistente o cuando
+varias réplicas necesitarían un volumen compartido.
+
+```ts
+import { Bot } from '@botmesh/core'
+import { BaileysProvider } from '@botmesh/baileys'
+import { PostgresStore } from '@botmesh/postgres-store'
+
+const store = new PostgresStore({ url: process.env.DATABASE_URL })
+const provider = new BaileysProvider({ session: 'my-bot', sessionStore: store.sessions() })
+const bot = new Bot({ provider, store })
+```
+
+- **Un proceso por sesión.** El último que arranca se queda con la sesión. El anterior
+  ya no puede escribir en ella: se cierra y emite `closed` con el motivo
+  `sessionTakenOver`. Esto no sustituye a la
+  [coordinación](./replicas), que decide qué réplica se conecta.
+- **El store debe arrancar antes que el provider.** El bot se encarga si es su propio
+  `store`; si no, llama antes a `await store.start()`.
+- **En Redis, activa la persistencia** (`appendonly yes`) y usa
+  `maxmemory-policy noeviction`. Si Redis pierde la sesión, hay que volver a vincular
+  el teléfono.
+- `@botmesh/mongo-store` no tiene store de sesiones.
+
+### Mover una carpeta existente
+
+`importSession` copia la carpeta, así no escaneas otro QR. **Detén antes el bot**:
+
+```ts
+import { importSession } from '@botmesh/baileys'
+
+await store.start()
+await importSession({ session: 'my-bot', sessionsDir: './sessions', sessionStore: store.sessions() })
+await store.stop()
+```
+
+La carpeta solo se lee. Cuando el bot ya se haya conectado desde la base de datos, no
+vuelvas a conectar con la carpeta: sus claves están desfasadas y romperían el cifrado de
+tus chats. Bórrala cuando compruebes que el bot funciona.
+
+### Cifrarla
+
+Quien lee la sesión puede usar la cuenta. `encryptSessionStore` cifra cada valor
+(AES-256-GCM) antes de que llegue a la base de datos:
+
+```ts
+import { encryptSessionStore } from '@botmesh/baileys'
+
+const sessionStore = encryptSessionStore(store.sessions(), process.env.SESSION_KEY!)
+```
+
+- Crea la clave con `openssl rand -base64 32` y guárdala fuera de la base de datos.
+- Si pierdes o cambias la clave, hay que volver a vincular el teléfono.
+- **Los nombres de los registros no se cifran**, y contienen números de teléfono e ids de
+  WhatsApp de tus contactos.
+- Actívalo antes de vincular o importar: una sesión guardada sin cifrar se rechaza.
 
 ## Siguientes pasos
 

@@ -235,15 +235,15 @@ const tablesOf = (file: string): string[] => {
   } finally { db.close() }
 }
 
-const DURABLE_OBJECTS = ['durable', 'durable_done_idx', 'durable_due_idx', 'schedule_fences', 'schedules']
+const DURABLE_OBJECTS = ['durable', 'durable_done_idx', 'durable_due_idx', 'schedule_fences', 'schedules', 'session_owners', 'session_records']
 
-describe('SQLiteStore schema versioning: schedules and durable tables (version 2)', () => {
+describe('SQLiteStore schema versioning: schedules and durable tables (version 2) and session tables (version 3)', () => {
   it('creates the schedules and durable tables when the database is opened, inside the schema version', async () => {
     const file = tmpFile()
     const store = new SQLiteStore({ file })
     await store.stop()
-    expect(SQLITE_SCHEMA_VERSION).toBe(2)
-    expect(userVersion(file)).toBe(2)
+    expect(SQLITE_SCHEMA_VERSION).toBe(3)
+    expect(userVersion(file)).toBe(3)
     expect(tablesOf(file)).toEqual(expect.arrayContaining(DURABLE_OBJECTS))
   })
 
@@ -253,7 +253,7 @@ describe('SQLiteStore schema versioning: schedules and durable tables (version 2
     expect(tablesOf(file)).not.toContain('schedules')
     const store = new SQLiteStore({ file })
     await store.stop()
-    expect(userVersion(file)).toBe(2)
+    expect(userVersion(file)).toBe(3)
     expect(tablesOf(file)).toEqual(expect.arrayContaining(DURABLE_OBJECTS))
   })
 
@@ -262,7 +262,7 @@ describe('SQLiteStore schema versioning: schedules and durable tables (version 2
     writeV1Db(file, { adHocTables: true })
     const store = new SQLiteStore({ file })
     await store.start()
-    expect(userVersion(file)).toBe(2)
+    expect(userVersion(file)).toBe(3)
     expect((await store.schedules().get('daily'))?.fencingToken).toBe(4)
     // The fence of a deleted id survives: re-registering it never reuses a token.
     const rec = await store.schedules().register({ id: 'gone', kind: 'interval', spec: '60000', nextRunAt: 5 }, 1)
@@ -276,7 +276,7 @@ describe('SQLiteStore schema versioning: schedules and durable tables (version 2
     writeReleasedDb(file)
     const store = new SQLiteStore({ file })
     await store.stop()
-    expect(userVersion(file)).toBe(2)
+    expect(userVersion(file)).toBe(3)
     expect(tablesOf(file)).toEqual(expect.arrayContaining(DURABLE_OBJECTS))
   })
 })

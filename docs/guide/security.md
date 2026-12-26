@@ -13,6 +13,8 @@ What is left to you. The rest of this page explains each point.
   webhook secrets come from the environment or a secret manager. The
   `sessions/` folder (WhatsApp keys), `.env`, the store files and `*.qr.png`
   are never committed or baked into an image.
+  A session kept in a database can be
+  [encrypted](./baileys#encrypt-it).
 - **Webhooks verify their sender.** Configure the channel's secret
   (`appSecret` and `verifyToken` for the Cloud API, `webhookSecret` for
   Telegram, the auth token for Twilio…). Every provider refuses to start

@@ -62,6 +62,7 @@ import {
 } from './client.js'
 import { RedisCoordinator, type RedisCoordinatorOptions } from './RedisCoordinator.js'
 import { RedisScheduleStore } from './schedules.js'
+import { RedisSessionStore } from './sessions.js'
 import { RedisLeaseProvider } from './lease.js'
 
 /**
@@ -880,6 +881,17 @@ export class RedisStore implements IStore {
    */
   schedules(): RedisScheduleStore {
     return (this.scheduleStore ??= new RedisScheduleStore({ client: this.client, prefix: this.prefix, layout: this.layout }))
+  }
+
+  private sessionStore?: RedisSessionStore
+
+  /**
+   * Where a transport keeps its login, on this client and prefix (`{prefix}:session:<name>`,
+   * without expiry): `new BaileysProvider({ sessionStore: store.sessions() })`. Always the
+   * same instance. The server needs persistence and `noeviction` (see {@link RedisSessionStore}).
+   */
+  sessions(): RedisSessionStore {
+    return (this.sessionStore ??= new RedisSessionStore({ client: this.client, prefix: this.prefix, layout: this.layout }))
   }
 
   /**

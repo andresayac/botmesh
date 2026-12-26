@@ -52,6 +52,7 @@ import type {
 import { legacyMessageKey, messageKey } from '@botmesh/core/spi'
 import { PostgresUserData } from './userData.js'
 import { PostgresScheduleStore } from './schedules.js'
+import { PostgresSessionStore } from './sessions.js'
 import { jsonbSafeString, toJsonb } from './jsonb.js'
 import { connectionUrl, createPgPool } from './driver.js'
 import { assertTablePrefix } from './prefix.js'
@@ -578,6 +579,23 @@ export class PostgresStore implements IStore {
    */
   schedules(): PostgresScheduleStore {
     return (this.scheduleStore ??= new PostgresScheduleStore({
+      pool: { query: (text: string, values?: unknown[]) => this.query(text, values) as Promise<PostgresQueryResult> },
+      tablePrefix: this.prefix || undefined,
+    }))
+  }
+
+  /* Transport sessions ------------------------------------------------------------ */
+
+  private sessionStore?: PostgresSessionStore
+
+  /**
+   * Where a transport keeps its login, on this store's pool and `tablePrefix` (tables
+   * `{prefix}session_owners` and `{prefix}session_records`, created when the transport
+   * starts): `new BaileysProvider({ sessionStore: store.sessions() })`. Always the same
+   * instance. This store must be started first; the bot does it when it is the bot's store.
+   */
+  sessions(): PostgresSessionStore {
+    return (this.sessionStore ??= new PostgresSessionStore({
       pool: { query: (text: string, values?: unknown[]) => this.query(text, values) as Promise<PostgresQueryResult> },
       tablePrefix: this.prefix || undefined,
     }))

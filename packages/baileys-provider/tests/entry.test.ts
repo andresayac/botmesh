@@ -15,7 +15,7 @@ import * as main from '../src/index.js'
 import * as internal from '../src/internal.js'
 
 /** Runtime exports of the main entry covered by semver. */
-const MAIN_VALUES = ['BaileysProvider', 'GroupRequestError', 'RateLimiter', 'RateLimiterTimeout', 'isEditedMessage', 'toJid'] as const
+const MAIN_VALUES = ['BaileysProvider', 'GroupRequestError', 'RateLimiter', 'RateLimiterTimeout', 'encryptSessionStore', 'importSession', 'isEditedMessage', 'toJid'] as const
 
 /** Deprecated re-exports kept on the main entry until v3 (their home is `/internal`). */
 const MAIN_DEPRECATED_VALUES = [

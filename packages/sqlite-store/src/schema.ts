@@ -17,6 +17,8 @@
  * durability table (`durable` and its two partial indexes). Up to version 1 they were
  * created ad hoc by `schedules()` / `durability()` on first use, outside the version, so
  * the step is `IF NOT EXISTS` too: a file that already has them keeps its rows.
+ *
+ * Version 3 adds the transport's login (`session_owners`, `session_records`; `sessions()`).
  */
 /**
  * The part of a better-sqlite3 `Database` the migrations use. Structural so the
@@ -29,6 +31,7 @@ export interface SchemaDatabase {
 }
 import { DURABLE_SCHEMA } from './durability.js'
 import { SCHEDULES_SCHEMA } from './schedules.js'
+import { SESSIONS_SCHEMA } from './sessions.js'
 import { USER_DATA_SCHEMA } from './userData.js'
 
 /** The tables of the store itself (messages, chats, contacts, checkpoints, conversations, cursors). */
@@ -67,6 +70,11 @@ export const MIGRATIONS: readonly SchemaMigration[] = [
     version: 2,
     description: 'schedules, schedule_fences and durable tables',
     up: (db) => { db.exec(SCHEDULES_SCHEMA); db.exec(DURABLE_SCHEMA) },
+  },
+  {
+    version: 3,
+    description: 'transport sessions (session_owners, session_records)',
+    up: (db) => { db.exec(SESSIONS_SCHEMA) },
   },
 ]
 

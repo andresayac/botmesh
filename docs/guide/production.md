@@ -31,7 +31,8 @@ leave running. Each item links to the page with the details. Work through
   ([why](./store#sqlitestore)).
 - **Volumes and backups**: the WhatsApp session folder (`sessions/`) and the
   data folder (`data/`) are mounted on persistent disk and backed up together
-  ([Backups](./deploy#backups)).
+  ([Backups](./deploy#backups)), or the session is kept
+  [in a database](./baileys#session-in-a-database).
 
 ### Secrets
 

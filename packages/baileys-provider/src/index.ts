@@ -30,6 +30,12 @@ export type { PollStore, StoredPoll, PollOption } from './types.js'
 export type { InboundMediaConfig, RemoteMediaConfig } from './MediaProcessor.js'
 export type { ReconnectPolicy } from './reconnect.js'
 
+// Session in a database (`sessionStore`)
+export { encryptSessionStore } from './encryptSession.js'
+export { importSession } from './importSession.js'
+export type { ImportSessionOptions } from './importSession.js'
+export type { SessionStore } from '@botmesh/core/spi'
+
 // Phone number → WhatsApp id, and edit detection
 export { toJid } from './jid.js'
 export type { JID, JidInput } from './jid.js'

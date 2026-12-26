@@ -60,6 +60,7 @@ canal un mapa de identidad persistente (`identityPersistence` en Evolution y WPP
 | Hilos de email (dirección, asunto) | `threadStore` | Hasta que se borre | Sí |
 | Listas de acceso (`blacklist`, `whitelist`) | Memoria y tu código | Hasta que lo quites | **No** |
 | Pares de LID y teléfono | Memoria, o tu mapa de identidad | Hasta que salga de la caché o lo borres | **No** |
+| Sesión de WhatsApp en Baileys (claves cuyos nombres llevan números e ids de contactos) | `sessionsDir`, o tu [`sessionStore`](./baileys#sesion-en-una-base-de-datos) | Hasta que se desvincule el dispositivo | **No** |
 
 Un mensaje que su autor elimina para todos pierde su contenido por sí solo: mira
 [Mensajes borrados](./mensajes#mensajes-borrados).

@@ -5,6 +5,7 @@ Shared, persistent storage for [`@botmesh/core`](https://github.com/andresayac/b
 It also carries the PostgreSQL pieces for **several replicas of one bot**:
 
 - **Durable scheduled tasks** (`store.schedules()`, a `PostgresScheduleStore`): every occurrence is claimed by exactly one replica.
+- **WhatsApp session** (`store.sessions()`, a `PostgresSessionStore`): `@botmesh/baileys` keeps its linked session here instead of in a folder ([guide](https://botmesh.afaya.com.co/guide/baileys#session-in-a-database)).
 - **Durable inbox/outbox** (`PostgresDurability`, for `BotConfig.durability`): journaled inbound messages, idempotent sends and replay after a crash.
 - Compare-and-set checkpoints (`setCheckpointIf`), used by `BotConfig.coordination`.
 
@@ -110,6 +111,8 @@ bot.schedule('0 9 * * 1-5', { id: 'daily-report', timeZone: 'America/Bogota' }, 
 | `user_data` | user id + namespace + key | `ctx.user` entries (exact JSON text, optional expiry, indexed) |
 | `schedules` | task id | durable scheduler tasks (`store.schedules()`) |
 | `durable` | table + id | durability journals (`PostgresDurability`) and other `DurableKv` documents |
+| `session_owners` | session | fencing token of the process that owns each session |
+| `session_records` | session + record name | `store.sessions()`: WhatsApp credentials and keys. **Whoever reads them can use the account** |
 
 Every name gets the `tablePrefix`. Schema creation is idempotent (`CREATE TABLE IF NOT EXISTS`), and replicas booting at the same moment retry a lost catalog race (`23505`, `42P07`, `42710`) instead of failing. All statements are parameterized.
 

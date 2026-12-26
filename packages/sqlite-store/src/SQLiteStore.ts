@@ -35,6 +35,7 @@ import { legacyMessageKey, messageKey } from '@botmesh/core/spi'
 import { SqliteUserData } from './userData.js'
 import { SQLiteScheduleStore, rebindScheduleStore } from './schedules.js'
 import { SQLiteDurability, rebindDurableKv } from './durability.js'
+import { SQLiteSessionStore, rebindSessionStore } from './sessions.js'
 import { openError } from './openError.js'
 import { MIGRATIONS, SQLiteSchemaVersionError, assertSupportedVersion, runMigrations } from './schema.js'
 
@@ -500,6 +501,18 @@ export class SQLiteStore implements IStore {
     return (this.scheduleStore ??= new SQLiteScheduleStore(this.db))
   }
 
+  private sessionStore?: SQLiteSessionStore
+
+  /**
+   * Where a transport keeps its login, on this database (tables `session_owners` and
+   * `session_records`), sharing this store's connection:
+   * `new BaileysProvider({ sessionStore: store.sessions() })`. Always the same instance.
+   */
+  sessions(): SQLiteSessionStore {
+    this.ensureOpen()
+    return (this.sessionStore ??= new SQLiteSessionStore(this.db))
+  }
+
   private durabilityBackend?: SQLiteDurability
 
   /**
@@ -516,7 +529,7 @@ export class SQLiteStore implements IStore {
   /**
    * Reopens the database when a previous `stop()` closed it (the Bot calls `stop()`
    * on `bot.stop()` and when a start fails, then `start()` on the next `bot.start()`),
-   * re-pointing the `schedules()` and `durability()` backends at the new connection.
+   * re-pointing the `schedules()`, `durability()` and `sessions()` backends at the new connection.
    * A no-op while open.
    */
   async start(): Promise<void> {
@@ -525,7 +538,7 @@ export class SQLiteStore implements IStore {
 
   /**
    * Reopen a database closed by `stop()` and re-point the backends handed out
-   * (`schedules()`, `durability()`) at the new connection. Also run when one of those
+   * (`schedules()`, `durability()`, `sessions()`) at the new connection. Also run when one of those
    * accessors is called on a stopped store, so it never binds to a closed connection.
    */
   private ensureOpen(): void {
@@ -533,6 +546,7 @@ export class SQLiteStore implements IStore {
     this.open()
     if (this.scheduleStore) rebindScheduleStore(this.scheduleStore, this.db)
     if (this.durabilityBackend) rebindDurableKv(this.durabilityBackend.kv, this.db)
+    if (this.sessionStore) rebindSessionStore(this.sessionStore, this.db)
   }
 
   /**

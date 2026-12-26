@@ -62,6 +62,7 @@ The session is stored in `./sessions/my-bot`; later starts reconnect without a Q
 interface BaileysProviderConfig {
   session?: string            // session id, 'default' by default
   sessionsDir?: string        // root folder for sessions, './sessions' by default
+  sessionStore?: SessionStore // keep the session in a database instead of sessionsDir (see Session in a database)
   pairingPhoneNumber?: string // the bot's phone in international format: pair with a code instead of a QR
   interactive?: 'text' | 'native' // buttons, lists and cards: numbered text (default) or native (see Buttons and lists)
   qr?: QrConfig               // how to show the QR (terminal, small size by default)
@@ -88,6 +89,29 @@ Deprecated options, kept until v3: `pairingCode` (use `pairingPhoneNumber`) and 
 ### Session
 
 Each session lives in `<sessionsDir>/<session>` and holds the linked device's credentials. For several numbers, use a different `session` per number. The validation rules are in [Session security](#session-security).
+
+### Session in a database
+
+`sessionStore` keeps the session in PostgreSQL, MySQL, SQLite or Redis instead of a folder. It cannot be combined with `sessionsDir`.
+
+```ts
+import { Bot } from '@botmesh/core'
+import { BaileysProvider, encryptSessionStore, importSession } from '@botmesh/baileys'
+import { PostgresStore } from '@botmesh/postgres-store'
+
+const store = new PostgresStore({ url: process.env.DATABASE_URL })
+// Optional: encrypt the values. Key: openssl rand -base64 32
+const sessionStore = encryptSessionStore(store.sessions(), process.env.SESSION_KEY!)
+
+const bot = new Bot({ provider: new BaileysProvider({ session: 'my-bot', sessionStore }), store })
+await bot.start() // starts the store first, then the provider
+```
+
+- **Only one process can use a session.** The last one to start takes it over; the previous one can no longer write to it, closes and emits `closed` with the reason `sessionTakenOver`.
+- **A store that is not the bot's own `store`** must be started before the provider (`await store.start()`).
+- **Moving a folder:** stop the bot and call `await importSession({ session, sessionsDir, sessionStore })` once. It only reads the folder and refuses to overwrite a session the store already has. After the bot has connected from the database, never connect with the folder again: its keys are out of date.
+- **Encryption** (AES-256-GCM) covers the values, not the record names, which contain phone numbers and WhatsApp ids of contacts. Losing or changing the key means linking the phone again, and a session stored without encryption is refused.
+- **Redis** needs `appendonly yes` and `maxmemory-policy noeviction`: a lost session has to be linked again. `@botmesh/mongo-store` has no session store.
 
 ### QR or pairing code
 
@@ -295,11 +319,11 @@ new BaileysProvider({ session: 'my-bot', pollStore })
 
 ## Session security
 
-The session folder (`creds.json` and the Signal keys) **is** the account: whoever copies it can read and send messages as your number.
+The session folder (`creds.json` and the Signal keys) **is** the account: whoever copies it can read and send messages as your number. The same goes for a session kept [in a database](#session-in-a-database): restrict who can read it, and its backups.
 
 - **Path containment.** `session` is an opaque id: 1 to 128 characters among letters, digits, `.`, `_` and `-`, starting with a letter or digit. It admits no separators and no `..`. It is validated in the constructor, before touching the disk. `sessionsDir` cannot be the filesystem root. Before reading, writing or deleting, the provider rejects a session folder that is a symbolic link and checks with the real path that it stays inside `sessionsDir`.
-- **`stop()` vs `logoutAndDeleteSession()`.** `stop()` closes the socket and **keeps** the session: the next `start()` reconnects without a QR. `logoutAndDeleteSession()` unlinks the device in WhatsApp and deletes **only** that session's folder, so the next start asks for a new QR. Use it only when you really want to unlink.
-- **Automatic deletion.** On 401/411 (invalid session) the provider deletes the session folder on its own so it can pair again. A 500 never deletes it: if it repeats until `reconnect exhausted` and the files really are corrupt, call `logoutAndDeleteSession()` and pair again.
+- **`stop()` vs `logoutAndDeleteSession()`.** `stop()` closes the socket and **keeps** the session: the next `start()` reconnects without a QR. `logoutAndDeleteSession()` unlinks the device in WhatsApp and deletes **only** that session (its folder, or its records in `sessionStore`), so the next start asks for a new QR. Use it only when you really want to unlink.
+- **Automatic deletion.** On 401/411 (invalid session) the provider deletes the session on its own so it can pair again. A 500 never deletes it: if it repeats until `reconnect exhausted` and the files really are corrupt, call `logoutAndDeleteSession()` and pair again.
 - Add `sessions/` to `.gitignore`, restrict the folder permissions (e.g. `chmod 700`) and do not run two instances with the same session: WhatsApp would close one with `440 conflict`.
 - The provider logs no QR, codes or message bodies. With a `debug`-level logger Baileys' log is very verbose; do not leave it on in production.
 
@@ -419,7 +443,7 @@ The names that moved to `/internal` are still exported by the main entry as `@de
 | `ERR_PNPM_IGNORED_BUILDS` on install (pnpm 11) | Deny the build scripts of `@whiskeysockets/baileys` and `protobufjs` in `pnpm-workspace.yaml` (see [Installation](#installation)). |
 | `the session file … is damaged` | A session file is unreadable (full disk, a copy made while the bot was running). Restore the session folder from a backup, or delete it and pair again. |
 | `closed` with reason `sessionTakenOver` (440) | Another process, or WhatsApp Web elsewhere, uses the same session. The provider does not fight it: stop the other instance, then start again. |
-| A new QR on every start | The session folder is not kept between runs (a container without a volume, a different `sessionsDir` or working directory), or the device was unlinked (401: the provider deleted the session). Mount `sessionsDir` on persistent storage. |
+| A new QR on every start | The session folder is not kept between runs (a container without a volume, a different `sessionsDir` or working directory), or the device was unlinked (401: the provider deleted the session). Mount `sessionsDir` on persistent storage, or use a `sessionStore`. |
 | `reconnect exhausted` | Ten transient drops in a row (no network, WhatsApp down). Restart the process or raise `reconnect.maxAttempts`. |
 | A voice note or sticker rejects with `UnsupportedContentError` | `ffmpeg` (voice notes) or `sharp` (stickers) is not installed; the error message says how to install it. |
 | An `ask()` never receives the answer | The contact moved from LID to phone number mid-conversation (see [Contacts with a username](#contacts-with-a-username-2026)). Set a `.timeout()` on flows that wait. |

@@ -26,10 +26,10 @@ const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
   publishConfig?: { access?: string }
 }
 
-const MAIN_VALUES = ['PostgresDurability', 'PostgresDurableKv', 'PostgresScheduleStore', 'PostgresStore'] as const
+const MAIN_VALUES = ['PostgresDurability', 'PostgresDurableKv', 'PostgresScheduleStore', 'PostgresSessionStore', 'PostgresStore'] as const
 
 describe('@botmesh/postgres-store entry layout', () => {
-  it('the main entry exports exactly the store, the durability backend and the schedule store', () => {
+  it('the main entry exports exactly the store, the durability backend and the schedule and session stores', () => {
     expect(Object.keys(main).sort()).toEqual([...MAIN_VALUES])
   })
 

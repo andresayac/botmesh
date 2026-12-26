@@ -9,6 +9,8 @@
  *   policy and the errors a backend throws.
  * - **Schedule stores** (`ScheduleStore`): the record types, the reference
  *   `MemoryScheduleStore` and the claim/complete rules every backend must follow.
+ * - **Session stores** (`SessionStore`): where a transport keeps the credentials of its login
+ *   (`@botmesh/baileys`), with one owner at a time. Reference: `MemorySessionStore` in `/testing`.
  * - **Leases and coordinators** (`LeaseProvider`, `Coordinator`): the reference
  *   `MemoryLeaseProvider` and the turn/leadership types.
  * - **Transports** (`IProvider`): `toInboundLocation()`, the native-form helpers and the
@@ -37,6 +39,7 @@ export type { IProvider, ProviderCapabilities, InboundEvent, LoggerLike } from '
 export type { DurableKv } from './durability/kv.js'
 export type { DurabilityBackend } from './durability/types.js'
 export type { ScheduleStore } from './scheduler/ScheduleStore.js'
+export type { SessionStore } from './store/SessionStore.js'
 export type { LeaseProvider, SchedulerLease } from './coordination/lease.js'
 export type { Coordinator, CoordinatorEvents, Fence, LeaseLossReason } from './coordination/types.js'
 export type { BotTracer } from './telemetry/types.js'

@@ -135,6 +135,7 @@ An invalid number (negative, fractional) throws a `RangeError` from the construc
 | `user_data` | [`ctx.user`](./user-data) entries |
 | `schedules`, `schedule_fences` | [Durable scheduler](./scheduler#durable-tasks-survive-restarts-one-replica-per-run) tasks (`store.schedules()`) |
 | `durable` | [Durability](./durability) journals (`store.durability()`) |
+| `session_owners`, `session_records` | [WhatsApp sessions](./baileys#session-in-a-database) (`store.sessions()`) |
 
 ### Schema versions and upgrades
 
@@ -231,6 +232,10 @@ prefix: `store.coordinator()` for [replicas](./replicas), `store.schedules()` an
 `store.leases()` for the [durable scheduler](./scheduler#backends). The
 durability backend is `new RedisDurability({ client, prefix })` (see
 [Durable message processing](./durability#backends)).
+
+`store.sessions()` on PostgreSQL, MySQL, SQLite and Redis keeps the
+[WhatsApp session](./baileys#session-in-a-database) of `@botmesh/baileys`. On Redis it
+needs `appendonly yes` and `maxmemory-policy noeviction`.
 
 An injected client without an `'error'` listener crashes the process on the
 first dropped connection (node-redis rethrows the event), so always attach one.

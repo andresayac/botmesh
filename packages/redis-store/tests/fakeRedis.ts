@@ -26,6 +26,10 @@ import {
 } from '../src/scripts.js'
 import { FakeCoordState, evalCoordScript } from './fakeCoordScripts.js'
 import { DURABLE_WRITE_SCRIPT } from '../src/durabilityScripts.js'
+import {
+  SESSION_CLAIM_SCRIPT, SESSION_CLEAR_SCRIPT, SESSION_DUMP_SCRIPT, SESSION_KEYS_SCRIPT, SESSION_READ_SCRIPT, SESSION_RESTORE_SCRIPT,
+  SESSION_WRITE_SCRIPT,
+} from '../src/sessionScripts.js'
 
 interface ZEntry {
   score: number
@@ -233,6 +237,8 @@ function matchFrom(p: Buffer, pi: number, s: Buffer, si: number, skipLonger: { v
 export class FakeRedisClient implements RedisLikeClient {
   readonly strings = new Map<string, string>()
   readonly zsets = new Map<string, Map<string, number>>()
+  /** Hashes, only touched by the RedisSessionStore scripts. */
+  readonly hashes = new Map<string, Map<string, string>>()
   /** key -> epoch ms at which the key becomes expired. Rewrite to simulate expiry. */
   readonly expires = new Map<string, number>()
   isOpen = false
@@ -308,7 +314,7 @@ export class FakeRedisClient implements RedisLikeClient {
     let removed = 0
     for (const k of keys) {
       if (!this.live(k)) continue
-      if (this.strings.delete(k) || this.zsets.delete(k)) removed++
+      if (this.strings.delete(k) || this.zsets.delete(k) || this.hashes.delete(k)) removed++
       this.expires.delete(k)
     }
     return removed
@@ -325,7 +331,7 @@ export class FakeRedisClient implements RedisLikeClient {
   /** Live keys matching a glob, in insertion order (the KEYS reply). */
   protected matching(pattern: string): string[] {
     const out: string[] = []
-    for (const k of new Set([...this.strings.keys(), ...this.zsets.keys()])) {
+    for (const k of new Set([...this.strings.keys(), ...this.zsets.keys(), ...this.hashes.keys()])) {
       if (this.live(k) && stringMatch(pattern, k)) out.push(k)
     }
     return out
@@ -472,6 +478,48 @@ export class FakeRedisClient implements RedisLikeClient {
     return tx
   }
 
+  /** The RedisSessionStore scripts; `undefined` for any other one. */
+  private evalSession(script: string, key: string | undefined, args: string[]): unknown {
+    if (![SESSION_CLAIM_SCRIPT, SESSION_READ_SCRIPT, SESSION_KEYS_SCRIPT, SESSION_WRITE_SCRIPT, SESSION_CLEAR_SCRIPT, SESSION_DUMP_SCRIPT, SESSION_RESTORE_SCRIPT].includes(script)) return undefined
+    if (key === undefined) throw new Error('ERR session scripts need one key')
+    if (this.strings.has(key) || this.zsets.has(key)) throw new Error(WRONGTYPE)
+    const hash = this.hashes.get(key)
+    const token = hash?.get('token')
+    const hset = (field: string, value: string) => {
+      if (!this.hashes.has(key)) this.hashes.set(key, new Map())
+      this.hashes.get(key)!.set(field, value)
+    }
+    switch (script) {
+      case SESSION_CLAIM_SCRIPT:
+        hset('token', String(Number(token ?? 0) + 1))
+        return Number(token ?? 0) + 1
+      case SESSION_READ_SCRIPT:
+        return args.map((k) => hash?.get(`r:${k}`) ?? null)
+      case SESSION_KEYS_SCRIPT:
+        return [...(hash?.keys() ?? [])].filter((f) => f.startsWith(`r:${args[0]}`)).map((f) => f.slice(2))
+      case SESSION_WRITE_SCRIPT: {
+        if (token !== args[0]) return 0
+        const first = 2 + Number(args[1])
+        for (const k of args.slice(2, first)) hash!.delete(`r:${k}`)
+        for (let i = first; i < args.length; i += 2) hset(`r:${args[i]}`, args[i + 1]!)
+        return 1
+      }
+      case SESSION_CLEAR_SCRIPT:
+        if (token !== args[0]) return 0
+        this.hashes.set(key, new Map([['token', token!]]))
+        return 1
+      case SESSION_DUMP_SCRIPT:
+        return [...(hash ?? [])].flat()
+      default: {
+        if (args[0] !== '1' && hash) return 0
+        this.hashes.set(key, new Map())
+        for (let i = 1; i < args.length; i += 2) hset(args[i]!, args[i + 1]!)
+        if (Number(token ?? 0) > Number(this.hashes.get(key)!.get('token') ?? 0)) hset('token', token!)
+        return 1
+      }
+    }
+  }
+
   /** Runs exactly the scripts RedisStore sends (atomically); any other script is rejected. */
   /** State of the RedisCoordinator scripts (modelled separately, see fakeCoordScripts.ts). */
   readonly coord = new FakeCoordState()
@@ -581,6 +629,8 @@ export class FakeRedisClient implements RedisLikeClient {
       }
       return 1
     }
+    const session = this.evalSession(script, keys[0], args)
+    if (session !== undefined) return session
     throw new Error('NOSCRIPT FakeRedisClient: unknown script (only the scripts RedisStore sends are modelled)')
   }
 }

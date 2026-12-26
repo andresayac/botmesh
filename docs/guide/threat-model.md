@@ -10,7 +10,7 @@ to stay current; the per-surface findings, the fixes made and the residual risks
 
 | Asset | Why it matters | Where it lives |
 | --- | --- | --- |
-| Session credentials | A WhatsApp/Telegram/IMAP session is the account: leaking it hands over the identity | `sessions/`, `*_sessions/`, provider config, `baileys_store.json` |
+| Session credentials | A WhatsApp/Telegram/IMAP session is the account: leaking it hands over the identity | `sessions/`, `*_sessions/`, provider config, `baileys_store.json`, the `session_records` table or the `<prefix>:session:*` keys |
 | Bot secrets | Provider tokens, API keys, webhook secrets, app secrets | Environment/`.env`, provider config, `BotConfig` |
 | Message content and media | Personal data of the end users (bodies, captions, attachments, locations) | Store, checkpoints, journal, logs, traces |
 | Operational data | Multi-tenant configs, campaign recipients, inbox notes, gate runs | `manager`, `deployments`, `inbox`, `crm`, `campaigns`, `hub` |

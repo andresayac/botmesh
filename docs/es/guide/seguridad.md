@@ -14,6 +14,8 @@ Lo que queda en tus manos. El resto de la página explica cada punto.
   API, los app secrets y los secretos de webhook salen del entorno o de un
   gestor de secretos. La carpeta `sessions/` (claves de WhatsApp), `.env`, los
   archivos del store y `*.qr.png` nunca se commitean ni se meten en una imagen.
+  Una sesión guardada en una base de datos se puede
+  [cifrar](./baileys#cifrarla).
 - **Los webhooks verifican al remitente.** Configura el secreto del canal
   (`appSecret` y `verifyToken` para la Cloud API, `webhookSecret` para
   Telegram, el auth token para Twilio…). Todos los providers se niegan a

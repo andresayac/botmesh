@@ -120,6 +120,8 @@ export type { CrashableBackend, JournalOp } from './crash.js'
 // MemoryCoordinationHub coordinate like replicas sharing Redis (`crash()` simulates a dead replica).
 export { MemoryCoordinator, MemoryCoordinationHub } from '../coordination/MemoryCoordinator.js'
 export type { MemoryCoordinatorOptions } from '../coordination/MemoryCoordinator.js'
+// Session stores (`sessionStore` of `@botmesh/baileys`): the reference implementation.
+export { MemorySessionStore } from './MemorySessionStore.js'
 // Tracing (BotConfig.telemetry): an in-memory tracer to assert on the spans a bot produced.
 export { createRecordingTracer } from './recordingTracer.js'
 export type { RecordingTracer, RecordingTracerOptions, RecordedSpan } from './recordingTracer.js'

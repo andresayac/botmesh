@@ -177,9 +177,9 @@ export class LayoutFakeRedisClient extends FakeRedisClient {
   }
 
   /** The type of a live key ('none' when absent). */
-  typeOf(key: string): 'string' | 'zset' | 'none' {
+  typeOf(key: string): 'string' | 'zset' | 'hash' | 'none' {
     if (!this.x.live(key)) return 'none'
-    return this.strings.has(key) ? 'string' : this.zsets.has(key) ? 'zset' : 'none'
+    return this.strings.has(key) ? 'string' : this.zsets.has(key) ? 'zset' : this.hashes.has(key) ? 'hash' : 'none'
   }
 
   /** Live keys matching a glob (test helper, no KEYS accounting). */

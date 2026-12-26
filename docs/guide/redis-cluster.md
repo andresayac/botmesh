@@ -75,7 +75,7 @@ Rules:
   hash tags).
 - `layout: 'cluster'` also works on a **single node**. That is how an existing
   keyspace is migrated in place, and how you can test the layout locally.
-- `store.coordinator()`, `store.schedules()` and `store.leases()` inherit the
+- `store.coordinator()`, `store.schedules()`, `store.leases()` and `store.sessions()` inherit the
   store's layout. Use the same layout and prefix on every replica.
 - **Switch every replica at once.** Replicas on different layouts of one prefix
   see different keyspaces, and their turns and locks stop excluding each other.
@@ -95,7 +95,7 @@ glob character survives), so a chat id can never break a hash tag.
 | Locks | `p:{lk:<key>}:l` and the fence `p:{lk:<key>}:f` | lock |
 | Coordinator turns | `p:co:{t:<chat key>}:seq\|tix\|serving\|owner\|last` | chat |
 | Leaderships | `p:co:{ld:<name>}` and `…:term` | name |
-| Unchanged | `p:conv:*`, `p:cursor:*`, `p:lease:*`, `p:co:rep:*`, `p:{durable:<table>}:*` | (one key, or already tagged) |
+| Unchanged | `p:conv:*`, `p:cursor:*`, `p:lease:*`, `p:session:*`, `p:co:rep:*`, `p:{durable:<table>}:*` | (one key, or already tagged) |
 | Layout marker | `p:{meta}:layout` = `cluster:v1` | |
 
 The bucket of a record is FNV-1a of its id modulo 32 (part of the `cluster:v1`

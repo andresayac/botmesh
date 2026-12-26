@@ -22,6 +22,7 @@
  *   p:{lk:<enc key>}:l     + p:{lk:<enc key>}:f   lock + its fence counter
  *   p:co:{t:<enc key>}:seq|tix|serving|owner|last  coordinator chat turn
  *   p:co:{ld:<enc name>}   + …:term       coordinator leadership
+ *   p:session:<enc name>                  HASH, a transport's login (same name in both layouts)
  *   p:conv:*, p:cursor:*, p:lease:*, p:co:rep:*, p:{durable:<table>}:*   unchanged (single key / already tagged)
  *   p:{meta}:layout                       layout marker ("cluster:v1")
  */
@@ -188,6 +189,17 @@ export function scheduleKeys(prefix: string, layout: RedisKeyLayout): ScheduleKe
     index: (id) => indexedRecord(prefix, 'sched', id).index,
     all: () => bucketIndexes(prefix, 'sched'),
   }
+}
+
+/** Key names of {@link RedisSessionStore}. */
+export interface SessionKeys {
+  /** The hash that holds a whole session: a single key, so both layouts name it the same. */
+  session(name: string): string
+}
+
+export function sessionKeys(prefix: string, layout: RedisKeyLayout): SessionKeys {
+  assertLayoutPrefix(prefix, layout, 'RedisSessionStore')
+  return { session: (name) => `${prefix}:session:${encodeSegment(name)}` }
 }
 
 /** Key names of `ctx.user` entries. */

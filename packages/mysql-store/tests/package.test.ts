@@ -26,10 +26,10 @@ const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
   publishConfig?: { access?: string }
 }
 
-const MAIN_VALUES = ['MysqlScheduleStore', 'MysqlStore'] as const
+const MAIN_VALUES = ['MysqlScheduleStore', 'MysqlSessionStore', 'MysqlStore'] as const
 
 describe('@botmesh/mysql-store entry layout', () => {
-  it('the main entry exports exactly the store and the schedule store', () => {
+  it('the main entry exports exactly the store and the schedule and session stores', () => {
     expect(Object.keys(main).sort()).toEqual([...MAIN_VALUES])
   })
 

@@ -2,7 +2,7 @@
 
 WhatsApp Web through [Baileys](https://github.com/WhiskeySockets/Baileys).
 Links with a QR code (or a pairing code, `pairingPhoneNumber`) and keeps the session in
-`sessionsDir` (`./sessions/<session>`): later starts reconnect without a QR. It
+`sessionsDir` (`./sessions/<session>`), or [in a database](#session-in-a-database): later starts reconnect without a QR. It
 depends on the exact `@whiskeysockets/baileys` `7.3.1`; the README explains the pin and the upgrade policy.
 
 ## Install
@@ -52,6 +52,66 @@ const provider = new BaileysProvider({ session: 'my-bot' })
 - `ctx.voice()` and `ctx.sticker()` accept URLs and streams (downloaded with
   the same SSRF checks as other media); `ctx.poll()` needs 2 to 12 unique
   options.
+
+## Session in a database
+
+`sessionStore` keeps the WhatsApp session in PostgreSQL, MySQL, SQLite or Redis
+instead of a folder. Use it when the container has no persistent disk, or when
+several replicas would need a shared volume.
+
+```ts
+import { Bot } from '@botmesh/core'
+import { BaileysProvider } from '@botmesh/baileys'
+import { PostgresStore } from '@botmesh/postgres-store'
+
+const store = new PostgresStore({ url: process.env.DATABASE_URL })
+const provider = new BaileysProvider({ session: 'my-bot', sessionStore: store.sessions() })
+const bot = new Bot({ provider, store })
+```
+
+- **One process per session.** The last one to start takes the session over. The
+  previous one can no longer write to it: it closes and emits `closed` with the reason
+  `sessionTakenOver`. This does not replace
+  [coordination](./replicas), which decides which replica connects.
+- **The store must be started before the provider.** The bot does it when it is the
+  bot's own `store`; otherwise call `await store.start()` first.
+- **On Redis, turn persistence on** (`appendonly yes`) and use
+  `maxmemory-policy noeviction`. If Redis loses the session, you have to link the
+  phone again.
+- `@botmesh/mongo-store` has no session store.
+
+### Move an existing folder
+
+`importSession` copies the folder, so you don't scan a new QR. **Stop the bot first**:
+
+```ts
+import { importSession } from '@botmesh/baileys'
+
+await store.start()
+await importSession({ session: 'my-bot', sessionsDir: './sessions', sessionStore: store.sessions() })
+await store.stop()
+```
+
+The folder is only read. Once the bot has connected from the database, never connect
+with the folder again: its keys are out of date and would break the encryption of your
+chats. Delete it when you are sure the bot works.
+
+### Encrypt it
+
+Whoever reads the session can use the account. `encryptSessionStore` encrypts each value
+(AES-256-GCM) before it reaches the database:
+
+```ts
+import { encryptSessionStore } from '@botmesh/baileys'
+
+const sessionStore = encryptSessionStore(store.sessions(), process.env.SESSION_KEY!)
+```
+
+- Create the key with `openssl rand -base64 32` and keep it outside the database.
+- If you lose or change the key, you have to link the phone again.
+- **Record names are not encrypted**, and they contain phone numbers and WhatsApp ids of
+  your contacts.
+- Turn it on before linking or importing: a session stored without encryption is refused.
 
 ## Next steps
 

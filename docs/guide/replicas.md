@@ -322,6 +322,10 @@ services:
 With Baileys, every replica must reach the same session files (a shared
 volume): only the leader opens them, but any replica can become the leader.
 
+Without a shared volume, keep the session in a database with
+[`sessionStore`](./baileys#session-in-a-database). A former leader that is slow to stop
+then cannot overwrite the keys of the new one.
+
 ## Testing
 
 `MemoryCoordinator` (from `@botmesh/core/testing`) is the in-process reference implementation. Bots that

@@ -136,6 +136,7 @@ Un número inválido (negativo, decimal) lanza un `RangeError` en el constructor
 | `user_data` | Entradas de [`ctx.user`](./datos-usuario) |
 | `schedules`, `schedule_fences` | Tareas del [scheduler durable](./scheduler#tareas-durables-sobreviven-a-reinicios-una-replica-por-ejecucion) (`store.schedules()`) |
 | `durable` | Journals de [durabilidad](./durabilidad) (`store.durability()`) |
+| `session_owners`, `session_records` | [Sesiones de WhatsApp](./baileys#sesion-en-una-base-de-datos) (`store.sessions()`) |
 
 ### Versiones del esquema y actualizaciones
 
@@ -235,6 +236,10 @@ cliente y su prefijo: `store.coordinator()` para [réplicas](./replicas),
 [scheduler durable](./scheduler#backends). El backend de durabilidad es
 `new RedisDurability({ client, prefix })` (ver
 [Procesamiento durable](./durabilidad#backends)).
+
+`store.sessions()` en PostgreSQL, MySQL, SQLite y Redis guarda la
+[sesión de WhatsApp](./baileys#sesion-en-una-base-de-datos) de `@botmesh/baileys`. En
+Redis necesita `appendonly yes` y `maxmemory-policy noeviction`.
 
 Un cliente inyectado sin listener de `'error'` tumba el proceso en la primera
 caída de conexión (node-redis relanza el evento), así que ponle siempre uno. El
