@@ -18,7 +18,7 @@ qué cambia; la guía paso a paso con ejemplos de antes y después es
 | `{ image: { url }, caption }` | `{ kind: 'image', media: { url }, caption }`: una única unión de contenido neutral |
 | `ctx.key` / `ctx.rawMessage` | `ctx.ref` (`{ id, chatId, native? }`) / `ctx.raw` |
 | `usePairingCode` + evento `pairing_code` | `pairingPhoneNumber` en `BaileysProvider`; el código llega en el evento `qr` |
-| `sendButtons` | Usa menús `choose()` o `ctx.poll()` en Baileys; la Cloud API sí tiene botones nativos |
+| `sendButtons` | `ctx.buttons()`; en Baileys necesita `interactive: 'native'`, si no es texto numerado |
 | `bot.groups`, `bot.profile`, `bot.privacy`… | Eliminados del core: ver [Sub-APIs](./sub-apis) |
 
 ## Comportamiento que cambia

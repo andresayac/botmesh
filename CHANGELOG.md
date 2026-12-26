@@ -11,6 +11,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/). Versionado po
 - Un archivo de sesión dañado detiene el bot con un error que lo nombra, sin borrar nada.
 - `ws` 8.23 y `protobufjs` 7.6.6 en el lockfile, por sus avisos de seguridad.
 
+### Botones y listas nativos en Baileys (2026-12)
+- `@botmesh/baileys`: opción `interactive: 'native'` para enviar botones, listas y tarjetas reales; por defecto siguen siendo texto numerado. Un toque llega como interacción con el `id`, igual que en la Cloud API. Falta probarlo en teléfonos reales.
+- `ctx.sendNative('baileys', { interactive })`: carruseles, botones de llamar, copiar y enlace, y ofertas.
+- `ctx.edit()` edita los textos del bot, y `SendOptions.mentions` ya menciona a personas.
+- El texto numerado conserva los enlaces de los botones y los títulos y descripciones de las listas, y una tarjeta envía su imagen.
+
 ### Tercera fase de la auditoría: mensajes que no se pierden, parada ordenada y datos personales (2026-12)
 - `@botmesh/core` y los canales: un mensaje que el bot no puede aceptar (parado, parándose, o con el store o el journal caídos) ya no se pierde. Los webhooks responden 503, Telegram en polling conserva su offset e IMAP su cursor, y la plataforma lo entrega de nuevo. En rutas propias hay que usar `await provider.ingest(...)`. `metrics().dropped` añade `stopped` y `failed`.
 - `@botmesh/baileys`: se procesan al reconectar los mensajes recibidos durante una desconexión de menos de 24 horas (`offlineMessages`); `bot.on('status')` informa de entregas, lecturas y envíos rechazados (`receipts`).

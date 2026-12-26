@@ -18,7 +18,7 @@ what changes; the step-by-step guide with before/after examples is
 | `{ image: { url }, caption }` | `{ kind: 'image', media: { url }, caption }`: one transport-neutral content union |
 | `ctx.key` / `ctx.rawMessage` | `ctx.ref` (`{ id, chatId, native? }`) / `ctx.raw` |
 | `usePairingCode` + `pairing_code` event | `pairingPhoneNumber` on `BaileysProvider`; the code arrives in the `qr` event |
-| `sendButtons` | Use `choose()` menus or `ctx.poll()` on Baileys; the Cloud API has native buttons |
+| `sendButtons` | `ctx.buttons()`; on Baileys it needs `interactive: 'native'`, otherwise it is numbered text |
 | `bot.groups`, `bot.profile`, `bot.privacy`… | Removed from the core: see [Sub-APIs](./sub-apis) |
 
 ## Behaviour that changes

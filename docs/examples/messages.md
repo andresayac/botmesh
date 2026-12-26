@@ -111,7 +111,8 @@ bot › 🤔 I did not recognize that. Try: hi, quote, who, info.
 - **`ctx.senderInfo.displayName`** is the sender's profile name when the
   transport reports one; `ctx.sender` is their stable id, the same in a DM and
   in a group.
-- Baileys has no native buttons: for a quick choice use a
+- Baileys sends buttons as numbered text unless you set
+  [`interactive: 'native'`](/guide/baileys): for a quick choice use a
   [poll](./poll-bot) or a numbered [menu](./menu-bot).
 
 ## Run it on WhatsApp or Telegram

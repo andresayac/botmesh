@@ -200,7 +200,9 @@ typed-answer hint (`ai.tools.confirmButtons`: `About to: {tool}{args}\nDo you co
   their own message. Neither notice is sent where the buttons are edited away
   or where the confirmation is a numbered text menu (Baileys, Evolution,
   WPPConnect, Twilio, email, GoHighLevel): there a later answer is just text.
-- Channels without native buttons (WhatsApp via Baileys, Evolution, WPPConnect,
+- WhatsApp via Baileys with `interactive: 'native'` shows the buttons and leaves them on
+  screen; a press on an old confirmation is ignored without a notice.
+- Channels without native buttons (WhatsApp via Baileys by default, Evolution, WPPConnect,
   Twilio, SMS, email, GoHighLevel…) keep the typed question with the `(yes/no)`
   hint; a later answer there is plain text, with no expired-confirmation notice.
 - `toolConfirm.buttons: false` always asks for a typed answer. A tool's
