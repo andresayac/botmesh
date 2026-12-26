@@ -432,6 +432,10 @@ postgres-store 11, mysql-store 9, mongo-store 12.
 - [ ] Live test of `interactive: 'native'` on Baileys with the example bot (`botones`, `enlaces`,
   `lista`, `copiar`, `carrusel`, `editar`), on Android, iPhone and WhatsApp Web, in a 1:1 chat and
   in a group: they show, and a tap answers with its id. Only then consider making it the default.
+- [ ] Live test of `provider.groups` with the example bot, in a test group where it is an admin and
+  then where it is not: `grupo`, `enlace grupo`, `cerrar grupo`, `abrir grupo`, `solicitudes` (with
+  approval on), and `ascender`, `degradar` and `expulsar` with a mention; also an add of a person
+  whose privacy settings refuse it (code 403).
 - [ ] Check the Baileys advisories (`pnpm audit` misses most of them) before every release.
 - [ ] Accept only fixes and those decisions in the public packages.
 
