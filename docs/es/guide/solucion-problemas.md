@@ -28,6 +28,12 @@ Usas Node.js 24.19 o posterior con `better-sqlite3` 11 o 12. Una regresión de N
 pnpm add better-sqlite3@^13
 ```
 
+Con npm y `@botmesh/baileys`, añade también esto a tu `package.json`; sin ello npm no instala la 13 (`ERESOLVE`) o baja a la 12 sin avisar:
+
+```json
+"overrides": { "@whiskeysockets/baileys": { "better-sqlite3": "$better-sqlite3" } }
+```
+
 ### "built for another Node.js version" / `NODE_MODULE_VERSION`
 
 Un módulo nativo (casi siempre `better-sqlite3`) se compiló para el Node.js que tenías antes de actualizar. Recompílalo con el Node.js que ejecuta el bot:
@@ -50,7 +56,7 @@ Justo después de una publicación, una instalación sin tag puede seguir obteni
 
 WhatsApp cierra con `428 Connection Terminated` las conexiones que usan un handshake antiguo. Revisa dos cosas:
 
-1. Que `@whiskeysockets/baileys` resuelva a `7.0.0-rc14` o posterior en tu lockfile (`pnpm why @whiskeysockets/baileys`). `@botmesh/baileys` fija una versión que funciona; un override o un lockfile viejo pueden traer otra anterior.
+1. Que `@whiskeysockets/baileys` resuelva a `7.3.1` en tu lockfile (`pnpm why @whiskeysockets/baileys`). `@botmesh/baileys` fija una versión que funciona; un override o un lockfile viejo pueden traer otra anterior.
 2. Que no pases una tupla `browser` propia. Deja `browser` sin definir (o usa un preset como `'macOS'`): las identidades no estándar pueden recibir `428`.
 
 El provider también necesita llegar a `wss://web.whatsapp.com` y, al arrancar, a `raw.githubusercontent.com` (para leer la versión actual de WhatsApp Web).

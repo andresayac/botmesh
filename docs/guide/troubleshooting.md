@@ -28,6 +28,12 @@ You are on Node.js 24.19 or later with `better-sqlite3` 11 or 12. A Node.js regr
 pnpm add better-sqlite3@^13
 ```
 
+With npm and `@botmesh/baileys`, also add this to your `package.json`; without it npm refuses version 13 (`ERESOLVE`) or silently installs 12:
+
+```json
+"overrides": { "@whiskeysockets/baileys": { "better-sqlite3": "$better-sqlite3" } }
+```
+
 ### "built for another Node.js version" / `NODE_MODULE_VERSION`
 
 A native module (usually `better-sqlite3`) was compiled for the Node.js you had before an upgrade. Rebuild it with the Node.js that runs the bot:
@@ -50,7 +56,7 @@ Right after a publish, a plain install can still get the previous beta until `la
 
 WhatsApp closes connections that use an outdated handshake with `428 Connection Terminated`. Check two things:
 
-1. `@whiskeysockets/baileys` resolves to `7.0.0-rc14` or newer in your lockfile (`pnpm why @whiskeysockets/baileys`). `@botmesh/baileys` pins a working version; an override or an old lockfile can bring back an older one.
+1. `@whiskeysockets/baileys` resolves to `7.3.1` in your lockfile (`pnpm why @whiskeysockets/baileys`). `@botmesh/baileys` pins a working version; an override or an old lockfile can bring back an older one.
 2. You do not pass a custom `browser` tuple. Leave `browser` undefined (or use a preset such as `'macOS'`): non-standard identities can be refused with `428`.
 
 The provider also needs to reach `wss://web.whatsapp.com` and, at startup, `raw.githubusercontent.com` (to read the current WhatsApp Web version).

@@ -3,8 +3,7 @@
 WhatsApp Web through [Baileys](https://github.com/WhiskeySockets/Baileys).
 Links with a QR code (or a pairing code, `pairingPhoneNumber`) and keeps the session in
 `sessionsDir` (`./sessions/<session>`): later starts reconnect without a QR. It
-depends on the exact `@whiskeysockets/baileys` `7.0.0-rc14` (there is no stable
-Baileys 7 yet); the README explains the pin and the upgrade policy.
+depends on the exact `@whiskeysockets/baileys` `7.3.1`; the README explains the pin and the upgrade policy.
 
 ## Install
 

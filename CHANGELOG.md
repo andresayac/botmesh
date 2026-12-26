@@ -4,6 +4,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/). Versionado po
 
 ## [Unreleased]
 
+### Baileys 7.3.1 (2026-12)
+- `@botmesh/baileys` pasa de Baileys `7.0.0-rc14` a `7.3.1`, que cierra once avisos de seguridad. Las carpetas de sesión siguen sirviendo. Con npm y `better-sqlite3` hace falta un `overrides` (ver el README); la plantilla `ai-full` ya lo lleva.
+- Una petición de reenvío solo puede obtener mensajes del propio bot, y el número que declara quien llama ya no se usa como identidad (`call.from` es el LID si WhatsApp no confirmó el número).
+- Se entregan las ediciones cifradas y las encuestas con fecha de cierre o votantes ocultos. Los estados de grupo ya no llegan como mensajes del grupo.
+- Un archivo de sesión dañado detiene el bot con un error que lo nombra, sin borrar nada.
+- `ws` 8.23 y `protobufjs` 7.6.6 en el lockfile, por sus avisos de seguridad.
+
 ### Tercera fase de la auditoría: mensajes que no se pierden, parada ordenada y datos personales (2026-12)
 - `@botmesh/core` y los canales: un mensaje que el bot no puede aceptar (parado, parándose, o con el store o el journal caídos) ya no se pierde. Los webhooks responden 503, Telegram en polling conserva su offset e IMAP su cursor, y la plataforma lo entrega de nuevo. En rutas propias hay que usar `await provider.ingest(...)`. `metrics().dropped` añade `stopped` y `failed`.
 - `@botmesh/baileys`: se procesan al reconectar los mensajes recibidos durante una desconexión de menos de 24 horas (`offlineMessages`); `bot.on('status')` informa de entregas, lecturas y envíos rechazados (`receipts`).
