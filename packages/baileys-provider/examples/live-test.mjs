@@ -107,7 +107,7 @@ Ctrl+C detiene el bot. En cada chat, lo primero es enviar: prueba (basta una vez
    ${RUN} --store sqlite --importar
    Envía "prueba". Sin detenerlo, abre otra terminal y ejecuta:
    ${RUN} --store sqlite
-   El primero debe quedar cerrado. Espera un minuto y detén el primero.
+   El primero debe quedar cerrado. Espera su ✅ (20 segundos) y detenlo.
 
 5. Desvincular (base de datos)
    Con el segundo en marcha, desvincula el dispositivo desde el teléfono.
@@ -219,7 +219,7 @@ const GROUP_HELP = [
  * Register the handlers. `core` and `baileys` are the modules of the version under test.
  * `where` is `carpeta`, `sqlite` or `cifrada`; `old` limits the bot to what the published version has.
  */
-export function wireLiveTest({ bot, provider, core, baileys, results, where, session = 'live', old = false, imported = false, pairing = 'qr', activeFile, stillClosedMs = 60_000 }) {
+export function wireLiveTest({ bot, provider, core, baileys, results, where, session = 'live', old = false, imported = false, pairing = 'qr', activeFile, stillClosedMs = 20_000 }) {
   const startedAt = Date.now()
   const key = `${where}:${session}`
   // Chat ids, so the file lives with the sessions and not with the results.
@@ -283,6 +283,7 @@ export function wireLiveTest({ bot, provider, core, baileys, results, where, ses
     if (update.reason === 'sessionInvalid') unlinked = true
     if (update.reason === 'sessionTakenOver') {
       const closedAt = droppedAt
+      console.log(`⏳ Otro bot tomó la sesión. No detengas este: compruebo ${Math.round(stillClosedMs / 1000)} segundos que no vuelva a conectarse.`)
       setTimeout(() => {
         const stayed = droppedAt === closedAt
         if (!old) results.mark('toma', stayed, stayed ? undefined : 'volvió a conectarse')
