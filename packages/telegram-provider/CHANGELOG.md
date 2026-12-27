@@ -1,5 +1,16 @@
 # @botmesh/telegram
 
+## 1.0.0-beta.4
+
+### Patch Changes
+
+- cc97123: - `ConnectionUpdate.terminal`: `true` on a `'closed'` the provider will not recover from by itself (Baileys out of reconnection attempts, session taken over or unreadable; a token Discord or Telegram rejects; another Telegram poller). The deployment guides use it to end the process when a restart helps. Before, a bot out of attempts looked like one that was still retrying, and its health check kept passing.
+- Updated dependencies [dc74996]
+- Updated dependencies [a15c932]
+- Updated dependencies [c725b42]
+- Updated dependencies [cc97123]
+  - @botmesh/core@2.0.0-beta.7
+
 ## 1.0.0-beta.3
 
 ### Minor Changes

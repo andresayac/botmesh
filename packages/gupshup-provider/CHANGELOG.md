@@ -1,5 +1,19 @@
 # @botmesh/gupshup
 
+## 1.0.0-beta.2
+
+### Minor Changes
+
+- 4172253: - Authentication without an API key, which Gupshup stops accepting on 31 March 2027: `appId` + `customerSecret` (the provider generates the 24-hour app token and renews it) or `token` (a string or a function, for a Universal Token). `apiKey` is now optional and deprecated: it works until that date and logs a warning.
+
+### Patch Changes
+
+- Updated dependencies [dc74996]
+- Updated dependencies [a15c932]
+- Updated dependencies [c725b42]
+- Updated dependencies [cc97123]
+  - @botmesh/core@2.0.0-beta.7
+
 ## 1.0.0-beta.1
 
 ### Minor Changes

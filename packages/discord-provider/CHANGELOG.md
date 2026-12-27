@@ -1,5 +1,17 @@
 # @botmesh/discord
 
+## 1.0.0-beta.2
+
+### Patch Changes
+
+- c725b42: - Discord: the first message sent after deferring a slash command or a modal takes the place of the "thinking…" reply. It used to stay on screen until Discord showed it as failed. The core sets `SendOptions.interactionId` on that message; buttons and menus do not change.
+- cc97123: - `ConnectionUpdate.terminal`: `true` on a `'closed'` the provider will not recover from by itself (Baileys out of reconnection attempts, session taken over or unreadable; a token Discord or Telegram rejects; another Telegram poller). The deployment guides use it to end the process when a restart helps. Before, a bot out of attempts looked like one that was still retrying, and its health check kept passing.
+- Updated dependencies [dc74996]
+- Updated dependencies [a15c932]
+- Updated dependencies [c725b42]
+- Updated dependencies [cc97123]
+  - @botmesh/core@2.0.0-beta.7
+
 ## 1.0.0-beta.1
 
 ### Minor Changes

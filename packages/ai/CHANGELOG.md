@@ -1,5 +1,17 @@
 # @botmesh/ai
 
+## 1.0.0-beta.3
+
+### Patch Changes
+
+- 2f93e8e: - A `confirm` or `dedupe` tool that exceeds its timeout is not started again with the same arguments while it is still running, nor repeated by the model in the same turn. The model is told that the outcome is unknown, and a result that arrives late is remembered as a normal run. Before, a slow payment could be charged twice.
+- 37181d4: - OpenAI tools work again with the models that reason by default (GPT-5.5, GPT-5.6, `gpt-6-luna`): requests with tools send `reasoning_effort: 'none'`, which Chat Completions requires from GPT-5.4 on. `extraBody` overrides it. The GPT-6 Astra, Sol and Terra models still cannot use tools here, because they need the Responses API.
+- Updated dependencies [dc74996]
+- Updated dependencies [a15c932]
+- Updated dependencies [c725b42]
+- Updated dependencies [cc97123]
+  - @botmesh/core@2.0.0-beta.7
+
 ## 1.0.0-beta.2
 
 ### Minor Changes
