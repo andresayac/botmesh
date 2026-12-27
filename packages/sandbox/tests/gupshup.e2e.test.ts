@@ -95,3 +95,18 @@ describe('Gupshup callbacks with the token in the query string (the documented c
     }
   })
 })
+
+it('Gupshup with a customer secret: generates its token, and a new one when it is refused', async () => {
+  const h = await startHarness(new GupshupSimulator(), (sim) => {
+    const { apiKey: _key, ...config } = sim.providerConfig()
+    return new GupshupProvider({ ...config, appId: sim.appId, customerSecret: sim.customerSecret, logger: silent })
+  }, (bot) => { standardHandlers(bot) }, { bot: { logger: silent } })
+  try {
+    await h.sim.sendText('hola')
+    expect(await h.sim.waitForOutbound()).toMatchObject({ text: '¡Hola!' })
+    h.sim.reset()
+    h.sim.revokeTokens()
+    await h.sim.sendText('hola')
+    expect(await h.sim.waitForOutbound()).toMatchObject({ text: '¡Hola!' })
+  } finally { await h.stop() }
+})

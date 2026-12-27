@@ -8,8 +8,25 @@ import type { LoggerLike } from '@botmesh/core'
 import type { GupshupIdentityMap } from './identity.js'
 
 export interface GupshupProviderConfig {
-  /** Account API key (`apikey` header). */
-  apiKey: string
+  /** App id of the Gupshup console; required with `customerSecret`. */
+  appId?: string
+  /**
+   * Customer secret of the app (Gupshup console; valid for up to 90 days). The provider
+   * generates the 24 h Customer App Token from it and renews it.
+   */
+  customerSecret?: string
+  /**
+   * Token sent as `Authorization: Bearer`, or a function asked for it before every call: for
+   * apps linked to a partner (Universal Token), or when you generate the token yourself.
+   */
+  token?: string | (() => string | Promise<string>)
+  /**
+   * Account or app API key (`apikey` header).
+   *
+   * @deprecated Gupshup stops accepting API keys on 2027-03-31: use `appId` + `customerSecret`,
+   * or `token`.
+   */
+  apiKey?: string
   /** Gupshup app name (`src.name`). */
   appName: string
   /** The app's WhatsApp business number, digits with country code (e.g. `'917834811114'`). */

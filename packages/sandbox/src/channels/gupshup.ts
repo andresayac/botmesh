@@ -30,6 +30,9 @@ import { validate } from '../sim/validate.js'
 
 export interface GupshupSimulatorOptions extends BaseSimulatorOptions {
   apiKey?: string
+  /** App id and customer secret that issue Customer App Tokens. */
+  appId?: string
+  customerSecret?: string
   appName?: string
   /** Business number (digits). */
   source?: string
@@ -94,6 +97,10 @@ export class GupshupSimulator extends PlatformSimulator {
   readonly channel = 'gupshup' as const
   readonly title = 'Gupshup (WhatsApp)'
   readonly apiKey: string
+  readonly appId: string
+  readonly customerSecret: string
+  private readonly tokens = new Set<string>()
+  private issued = 0
   readonly appName: string
   readonly source: string
   readonly webhookToken: string
@@ -102,6 +109,8 @@ export class GupshupSimulator extends PlatformSimulator {
   constructor(options: GupshupSimulatorOptions = {}) {
     super(options, { id: '573001112233', name: 'Sandbox User' })
     this.apiKey = options.apiKey ?? 'sandbox-gupshup-api-key'
+    this.appId = options.appId ?? 'sandbox-app-id'
+    this.customerSecret = options.customerSecret ?? 'sandbox-gupshup-customer-secret'
     this.appName = options.appName ?? 'SandboxApp'
     this.source = options.source ?? '917834811114'
     this.webhookToken = options.webhookToken ?? 'sandbox-gupshup-callback-token'
@@ -112,13 +121,23 @@ export class GupshupSimulator extends PlatformSimulator {
     return { apiKey: this.apiKey, appName: this.appName, source: this.source, baseUrl: this.url, webhookToken: this.webhookToken, http: { allowHttp: true, allowPrivateHosts: true } }
   }
 
-  private readonly auth = (req: SimRequest): boolean => req.header('apikey') === this.apiKey
+  /** Expire every Customer App Token: the next send with one answers 401. */
+  revokeTokens(): void { this.tokens.clear() }
+
+  private readonly auth = (req: SimRequest): boolean =>
+    req.header('apikey') === this.apiKey || this.tokens.has((req.header('authorization') ?? '').replace(/^Bearer /, ''))
 
   protected routes(): void {
     this.api('GET', '/gupshup/files/:id', (req) => {
       const item = this.media.get(req.params['id']!)
       if (!item) return { status: 404, body: { status: 'error', message: 'File not found or link expired' } }
       return { status: 200, headers: { 'content-type': item.mimetype }, body: item.data }
+    })
+    this.api('POST', '/wa/app/:appId/auth/app-token', (req) => {
+      if (req.params['appId'] !== this.appId || req.header('x-customer-secret') !== this.customerSecret) return { status: 401, body: { status: 'error', message: 'Authentication Failed' } }
+      const token = `sandbox-cat-${++this.issued}`
+      this.tokens.add(token)
+      return { status: 200, body: { token, expiresAt: new Date(Date.now() + 86_400_000).toISOString() } }
     })
     this.api('POST', '/wa/api/v1/msg', (req) => this.onSend(req, false), { send: true, auth: this.auth, check: (req) => this.checkForm(req, false) })
     this.api('POST', '/wa/api/v1/template/msg', (req) => this.onSend(req, true), { send: true, auth: this.auth, check: (req) => this.checkForm(req, true) })

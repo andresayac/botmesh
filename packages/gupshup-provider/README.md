@@ -12,7 +12,7 @@ pnpm add @botmesh/core @botmesh/gupshup
 
 ## Requirements
 
-1. A WhatsApp app in Gupshup: **API key**, **app name** (`src.name`) and the app **number**.
+1. A WhatsApp app in Gupshup: **app id**, **customer secret** (see [Authentication](#authentication)), **app name** (`src.name`) and the app **number**.
 2. A callback URL configured in the console with **v2 payload**, including a secret token in the query: `https://bot.example.com/gupshup?token=<secret>`.
 
 Gupshup does **not sign** its callbacks: the provider authenticates them with that token (constant-time comparison). Generate it URL-safe, e.g. `openssl rand -hex 32`. A base64 secret pasted raw also works (a literal `+` in the query is matched as `+`, not as a space), and so does the percent-encoded form (`encodeURIComponent(secret)`). Gupshup also recommends restricting by IP; do both in production.
@@ -25,7 +25,8 @@ import { Bot } from '@botmesh/core'
 import { GupshupProvider } from '@botmesh/gupshup'
 
 const provider = new GupshupProvider({
-  apiKey: process.env.GUPSHUP_API_KEY!,
+  appId: process.env.GUPSHUP_APP_ID!,
+  customerSecret: process.env.GUPSHUP_CUSTOMER_SECRET!,
   appName: 'MyBotApp',
   source: '917834811114',
   webhookToken: process.env.GUPSHUP_WEBHOOK_TOKEN!,
@@ -75,6 +76,16 @@ Labels longer than WhatsApp allows are cut on a character (grapheme) boundary in
 
 Inbound: text, media (`ctx.media`, expiring URL `urlExpiry`), location, contact, quotes (`quoted`), `quick_reply`/`button_reply`/`list_reply` and template buttons → interactions (the `postbackText` arrives as `ctx.body`), reactions → `reaction` event, `message-event` → `status` (`enqueued`/`deleted` are discarded; `failed` carries `code` and `reason`).
 
+## Authentication
+
+Gupshup [stops accepting API keys on 31 March 2027](https://docs.gupshup.io/docs/cats). Set exactly one of:
+
+- **`appId` + `customerSecret`**: the provider asks Gupshup for the 24-hour Customer App Token, keeps it in memory, renews it before it expires and once more if a send answers `401`. The customer secret is shown once in the Gupshup dashboard and lasts at most 90 days: rotate it before that, or sends reject with `GupshupApiError` naming it.
+- **`token`**: a token you manage, sent as `Authorization: Bearer`; a function is asked before every send. Use it for the Universal Token of an app linked to a partner.
+- **`apiKey`**: works until that date and logs a warning.
+
+The token flow follows Gupshup's documentation and is tested against a simulator, not yet against a live account.
+
 ## Errors
 
 `429` → `RateLimitedError` · "not opted in / inactive / invalid destination" → `RecipientUnreachableError` · "24 hours" → `OutsideSessionWindowError` · size → `PayloadTooLargeError` · the rest → `GupshupApiError` (`status`; a `401`/`403` says which settings to check). A network failure rejects `ProviderError` naming the code (`fetch failed (ECONNREFUSED)`). A `200` response with `status: 'error'` also rejects.
@@ -83,7 +94,9 @@ Inbound: text, media (`ctx.media`, expiring URL `urlExpiry`), location, contact,
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `apiKey` | required | Account API key (`apikey` header). |
+| `appId` + `customerSecret` | one of the three is required | Generate and renew the Customer App Token. |
+| `token` | — | Bearer token, or a function that returns it (Universal Token). |
+| `apiKey` | — | **Deprecated**: `apikey` header; Gupshup stops accepting it on 31 March 2027. |
 | `appName` | required | Gupshup app name (`src.name`). |
 | `source` | required | The app's WhatsApp number, digits with country code. |
 | `webhookToken` | required (unless `allowUnsignedWebhooks`) | Shared secret that authenticates callbacks (constant-time comparison). |

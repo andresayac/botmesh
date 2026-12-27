@@ -497,6 +497,10 @@ const res = await bot.broadcast(chatIds, '🎉 ¡Nueva promo!', {
 // → { total, sent, failed, skipped, errors: [{ chatId, error }], messages, cancelled, pending }
 ```
 
+`sendOptions` vale para todos los envíos, o puede ser una función `(chatId) =>
+opciones` con las de cada chat (p. ej. su `idempotencyKey`); si lanza, ese chat no
+recibe nada y cuenta como fallido.
+
 - Un `RateLimitedError` pausa a **todos** los workers durante su `retryAfterMs` y reintenta ese chat.
 - Los demás errores se anotan en `errors` y la difusión sigue; nunca rechaza por el fallo de un chat.
 - Abortar `signal` o llamar a `bot.stop()` impide nuevos envíos; los chats sin intentar vuelven en `pending` (`cancelled: true`).

@@ -11,7 +11,8 @@
  * @example
  * ```ts
  * const provider = new GupshupProvider({
- *   apiKey: process.env.GUPSHUP_API_KEY!,
+ *   appId: process.env.GUPSHUP_APP_ID!,
+ *   customerSecret: process.env.GUPSHUP_CUSTOMER_SECRET!,
  *   appName: 'MyBotApp',
  *   source: '917834811114',
  *   webhookToken: process.env.GUPSHUP_WEBHOOK_TOKEN!,   // callback: https://bot.example.com/gupshup?token=…
@@ -42,6 +43,7 @@ import { fetchTyped, header, rawText, request, retryAfterMs, safeEqual, type Hea
 import { parseInbound } from './parseInbound.js'
 import { GupshupIdentity, isBsuid } from './identity.js'
 import { toOutbound } from './toOutbound.js'
+import { createAuth, type GupshupAuth } from './auth.js'
 import { toGupshupError } from './errors.js'
 import type { GupshupCallback, GupshupProviderConfig, GupshupSendResponse } from './types.js'
 
@@ -80,10 +82,11 @@ export class GupshupProvider implements IProvider<GupshupCallback> {
   private readonly config: GupshupProviderConfig & { baseUrl: string; webhookTokenHeader: string; webhookTokenParam: string }
   private readonly logger: LoggerLike
   private readonly identity: GupshupIdentity
+  private readonly auth: GupshupAuth
   private readonly feed = new InboundFeed<GupshupCallback>({ error: (obj, msg) => this.logger.error(obj, msg) })
 
   constructor(config: GupshupProviderConfig) {
-    if (!config.apiKey) throw new Error('GupshupProvider requires `apiKey`.')
+    const auth = createAuth(config, config.baseUrl ?? 'https://api.gupshup.io')
     if (!config.appName) throw new Error('GupshupProvider requires `appName` (src.name).')
     if (!config.source) throw new Error('GupshupProvider requires `source` (the business WhatsApp number).')
     if (!config.webhookToken && !config.allowUnsignedWebhooks) {
@@ -102,8 +105,12 @@ export class GupshupProvider implements IProvider<GupshupCallback> {
       webhookTokenHeader: config.webhookTokenHeader ?? 'x-webhook-token',
       webhookTokenParam: config.webhookTokenParam ?? 'token',
     }
+    this.auth = auth
     this.identity = new GupshupIdentity(config.identityMap)
     this.logger = config.logger ?? pino({ level: config.debug ? 'debug' : 'error' })
+    if (config.apiKey) {
+      this.logger.warn('Gupshup stops accepting API keys on 2027-03-31: configure `appId` + `customerSecret`, or `token`, instead of `apiKey`.')
+    }
     if (!config.webhookToken) {
       this.logger.warn('GupshupProvider unsigned webhook mode explicitly enabled; never expose this endpoint publicly.')
     }
@@ -239,11 +246,15 @@ export class GupshupProvider implements IProvider<GupshupCallback> {
       if (value !== undefined && value !== null) form.set(key, typeof value === 'object' ? JSON.stringify(value) : String(value))
     }
 
-    const res = await request(`${this.config.baseUrl.replace(/\/$/, '')}${path}`, {
+    const post = (credentials: Record<string, string>) => request(`${this.config.baseUrl.replace(/\/$/, '')}${path}`, {
       method: 'POST',
-      headers: { apikey: this.config.apiKey, 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+      headers: { ...credentials, 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
       body: form.toString(),
     }, this.config.http)
+    const credentials = await this.auth.headers()
+    let res = await post(credentials)
+    // A refused token means nothing was sent: once, with a new one.
+    if (res.status === 401 && (await this.auth.renew(credentials))) res = await post(await this.auth.headers())
     const sent = res.json as GupshupSendResponse
     if (!res.ok || sent.status === 'error' || !sent.messageId) {
       const detail = typeof sent.message === 'string' ? sent.message : res.body.toString('utf8').slice(0, 200) || undefined
