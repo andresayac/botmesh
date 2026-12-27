@@ -151,21 +151,21 @@ What each provider does today; the platform behind it may offer more.
 
 ### What the bot can send
 
-| Provider | Buttons | Lists | Polls | Reactions | Edit | Delete | Templates | Forms |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Baileys | with `interactive: 'native'` | with `interactive: 'native'` | yes | yes | yes (text) | yes | no | field by field |
-| Cloud API (`meta`) | yes (3) | yes | no | yes | no | no | yes | native (WhatsApp Flows) |
-| Evolution | no | no | yes | yes | yes (text) | yes | no | field by field |
-| WPPConnect | no | no | yes | yes | yes (text) | yes | no | field by field |
-| Twilio | no | no | no | no | no | no | yes | field by field |
-| Gupshup | yes (3) | yes | no | no | no | no | yes | field by field |
-| HighLevel | no | no | no | no | no | no | yes | field by field |
-| Messenger | yes (3) | yes | no | no | no | no | no | field by field |
-| Instagram | yes (13 quick replies) | no | no | no | no | no | no | field by field |
-| Telegram | yes | no (inline keyboard) | yes | yes | yes | yes | no | field by field |
-| Discord | yes (25) | yes | yes | yes | yes | yes | no | field by field |
-| Email | no | no | no | no | no | no | no | field by field |
-| TikTok | yes (3, in DMs) | yes (3 rows, in DMs) | no | no | no | no | no | field by field |
+| Provider | Buttons | Lists | Polls | Reactions | Edit | Delete | Templates |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Baileys | with `interactive: 'native'` | with `interactive: 'native'` | yes | yes | yes (text) | yes | no |
+| Cloud API (`meta`) | yes (3) | yes | no | yes | no | no | yes |
+| Evolution | no | no | yes | yes | yes (text) | yes | no |
+| WPPConnect | no | no | yes | yes | yes (text) | yes | no |
+| Twilio | no | no | no | no | no | no | yes |
+| Gupshup | yes (3) | yes | no | no | no | no | yes |
+| HighLevel | no | no | no | no | no | no | yes |
+| Messenger | yes (3) | yes | no | no | no | no | no |
+| Instagram | yes (13 quick replies) | no | no | no | no | no | no |
+| Telegram | yes | no (inline keyboard) | yes | yes | yes | yes | no |
+| Discord | yes (25) | yes | yes | yes | yes | yes | no |
+| Email | no | no | no | no | no | no | no |
+| TikTok | yes (3, in DMs) | yes (3 rows, in DMs) | no | no | no | no | no |
 
 A "no" does not break your flow, except in polls and templates:
 

@@ -152,21 +152,21 @@ Lo que hace hoy cada provider; la plataforma que hay detrás puede ofrecer más.
 
 ### Lo que el bot puede enviar
 
-| Provider | Botones | Listas | Encuestas | Reacciones | Editar | Borrar | Plantillas | Formularios |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Baileys | con `interactive: 'native'` | con `interactive: 'native'` | sí | sí | sí (texto) | sí | no | campo a campo |
-| Cloud API (`meta`) | sí (3) | sí | no | sí | no | no | sí | nativo (WhatsApp Flows) |
-| Evolution | no | no | sí | sí | sí (texto) | sí | no | campo a campo |
-| WPPConnect | no | no | sí | sí | sí (texto) | sí | no | campo a campo |
-| Twilio | no | no | no | no | no | no | sí | campo a campo |
-| Gupshup | sí (3) | sí | no | no | no | no | sí | campo a campo |
-| HighLevel | no | no | no | no | no | no | sí | campo a campo |
-| Messenger | sí (3) | sí | no | no | no | no | no | campo a campo |
-| Instagram | sí (13 quick replies) | no | no | no | no | no | no | campo a campo |
-| Telegram | sí | no (teclado inline) | sí | sí | sí | sí | no | campo a campo |
-| Discord | sí (25) | sí | sí | sí | sí | sí | no | campo a campo |
-| Email | no | no | no | no | no | no | no | campo a campo |
-| TikTok | sí (3, en DMs) | sí (3 filas, en DMs) | no | no | no | no | no | campo a campo |
+| Provider | Botones | Listas | Encuestas | Reacciones | Editar | Borrar | Plantillas |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Baileys | con `interactive: 'native'` | con `interactive: 'native'` | sí | sí | sí (texto) | sí | no |
+| Cloud API (`meta`) | sí (3) | sí | no | sí | no | no | sí |
+| Evolution | no | no | sí | sí | sí (texto) | sí | no |
+| WPPConnect | no | no | sí | sí | sí (texto) | sí | no |
+| Twilio | no | no | no | no | no | no | sí |
+| Gupshup | sí (3) | sí | no | no | no | no | sí |
+| HighLevel | no | no | no | no | no | no | sí |
+| Messenger | sí (3) | sí | no | no | no | no | no |
+| Instagram | sí (13 quick replies) | no | no | no | no | no | no |
+| Telegram | sí | no (teclado inline) | sí | sí | sí | sí | no |
+| Discord | sí (25) | sí | sí | sí | sí | sí | no |
+| Email | no | no | no | no | no | no | no |
+| TikTok | sí (3, en DMs) | sí (3 filas, en DMs) | no | no | no | no | no |
 
 Un «no» no rompe tu flujo, salvo en las encuestas y las plantillas:
 

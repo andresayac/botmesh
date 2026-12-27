@@ -30,7 +30,7 @@ const STREAM = { chunks: 'none', fragmentos: 'none', draft: 'draft', borrador: '
 const accepts = (kind) => (p) => p.capabilities.contentKinds.includes(kind)
 /** Columns by position: what "yes" (any cell that is not "no…") must mean in the provider. */
 const TABLES = [
-  { columns: [null, null, (p) => p.capabilities.polls, (p) => p.capabilities.reactions, (p) => p.capabilities.edit, (p) => typeof p.deleteMessage === 'function', (p) => p.capabilities.templates, null] },
+  { columns: [null, null, (p) => p.capabilities.polls, (p) => p.capabilities.reactions, (p) => p.capabilities.edit, (p) => typeof p.deleteMessage === 'function', (p) => p.capabilities.templates] },
   { columns: [null, accepts('sticker'), accepts('location'), accepts('contact'), accepts('card'), null] },
   { columns: [(p) => p.capabilities.typing, (p) => p.capabilities.readReceipts, (p) => p.capabilities.groups, null] },
 ]
