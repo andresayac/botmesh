@@ -394,13 +394,25 @@ export class Dispatcher {
       // swallow the error before it reaches the bot's 'error' event (it used to vanish
       // into the per-chat queue's catch — e.g. a RateLimitedError from ctx.reply()).
       try { await hooks.runError('message', ctx, error) } catch { /* no error hook: surfaced below */ }
-      emit('error', { error, ctx })
+      this.report(error, ctx)
     }
   }
 
   private async finish(ctx: DispatchContext): Promise<void> {
     await this.deps.hooks.runAfter('message', ctx)
-    this.deps.emit('message', ctx)
+    // The message was handled: a listener that throws is an error to report, never a reason
+    // to take the message for unprocessed (dedupe and the durable inbox would run it again).
+    try { this.deps.emit('message', ctx) } catch (error) {
+      this.deps.logger?.error?.({ err: error }, "a 'message' listener threw")
+      this.report(error, ctx)
+    }
+  }
+
+  /** Emit `'error'`; an `'error'` listener that throws is logged and goes no further. */
+  private report(error: unknown, ctx: DispatchContext): void {
+    try { this.deps.emit('error', { error, ctx }) } catch (thrown) {
+      this.deps.logger?.error?.({ err: thrown }, "an 'error' listener threw")
+    }
   }
 
   /* -------------------------------------------------------------------------
@@ -463,7 +475,7 @@ export class Dispatcher {
     } catch (error) {
       this.deps.logger?.error?.({ err: error }, 'event dispatch error')
       try { await this.deps.hooks.runError(ctx.type, ctx, error) } catch { /* no error hook registered */ }
-      this.deps.emit('error', { error, ctx })
+      this.report(error, ctx)
     }
   }
 }

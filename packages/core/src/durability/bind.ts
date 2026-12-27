@@ -27,6 +27,8 @@ export interface DurabilityHost {
   persistRaw: boolean
   /** Checked before every background (sweeper) send; throws to refuse it (multi-replica fence). */
   assertSend?: () => void
+  /** `false` while another replica holds the provider session. */
+  canSend?: () => boolean
   admits(ids: { chatId: ChatId; senderId: UserId }): boolean
   handleInbound(message: InboundMessage): Promise<boolean>
   handleInteraction(interaction: InboundInteraction): Promise<boolean>
@@ -57,6 +59,7 @@ export function createDurability(config: DurabilityConfig | undefined, host: Dur
       }
       return true
     },
+    ...(host.canSend ? { canSend: host.canSend } : {}),
     transportSend: async (chatId, content, options) => {
       host.assertSend?.()
       return host.provider.send(chatId, content, options)

@@ -287,6 +287,7 @@ export function composeBot(host: ComposeHost, inputConfig: BotConfig, fields: Co
       emit: (event, payload) => { k.events.emit(event, payload) },
       reportError: (error, ctx) => k.events.error({ error, ctx: ctx as unknown as MessageContext | undefined }),
       casCheckpoints,
+      onProviderLeader: () => { k.durable?.onCanSend() },
     })
   }
 
@@ -344,6 +345,7 @@ export function composeBot(host: ComposeHost, inputConfig: BotConfig, fields: Co
     provider,
     // Multi-replica: a background send needs this replica to hold the provider session.
     assertSend: k.coordination ? () => assertCoordinated(k) : undefined,
+    canSend: k.coordination ? () => k.coordination!.isProviderLeader() : undefined,
     persistRaw: config.persistRaw === true,
     admits: (ids) => inbound.admitsSender(ids),
     handleInbound: (m) => inbound.handleInbound(m),
