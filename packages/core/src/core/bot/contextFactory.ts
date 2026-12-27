@@ -12,18 +12,14 @@ import type { BotKernel } from './kernel.js'
 import type { OutboundPipeline } from './outbound.js'
 
 /**
- * `extra` adds the seams that only make sense for a real inbound message. `beforeSend`
- * runs before each new message the context sends (the interaction auto-ack).
+ * `extra` adds the seams that only make sense for a real inbound message. `wrapSend`
+ * wraps each new message the context sends (the interaction auto-ack).
  */
-export type ContextFactory = (inbound: InboundMessage, extra?: Partial<BuildContextDeps>, beforeSend?: () => Promise<void>) => MessageContext
+export type ContextFactory = (inbound: InboundMessage, extra?: Partial<BuildContextDeps>, wrapSend?: SendWrapper) => MessageContext
 
 type Sender = BuildContextDeps['send']
 
-/** `send` preceded by `beforeSend`; unchanged (no extra tick) without one. */
-function gated<T extends Sender | undefined>(send: T, beforeSend?: () => Promise<void>): T {
-  if (!send || !beforeSend) return send
-  return (async (chatId, content, opts) => { await beforeSend(); return send(chatId, content, opts) }) as T
-}
+export type SendWrapper = <T extends Sender | undefined>(send: T) => T
 
 export function createContextFactory(
   k: BotKernel,
@@ -31,12 +27,13 @@ export function createContextFactory(
   /** Late-bound `bot.handoff` (`ctx.handoff()`). */
   handoff: (chatId: ChatId, opts?: HandoffOptions) => Promise<boolean>,
 ): ContextFactory {
-  return (inbound, extra = {}, beforeSend) => {
+  return (inbound, extra = {}, wrapSend) => {
     const stream = out.streamDeps()
+    const send: Sender = (chatId, content, opts) => out.send(chatId, content, opts, chatId === inbound.from ? 'ctx' : 'api')
     return buildMessageContext({
       inbound,
       tools: k.tools,
-      send: gated<Sender>((chatId, content, opts) => out.send(chatId, content, opts, chatId === inbound.from ? 'ctx' : 'api'), beforeSend),
+      send: wrapSend ? wrapSend(send) : send,
       canRenderForm: k.provider.canRenderForm ? (d, o) => k.provider.canRenderForm!(d, o) : undefined,
       typing: (chatId, state, options) => out.typing(chatId, state, options),
       handoff: (chatId, opts) => handoff(chatId, opts),
@@ -44,7 +41,7 @@ export function createContextFactory(
       i18n: k.i18n,
       ...out.messagingDeps(),
       ...stream,
-      ...(beforeSend && stream.streamSend ? { streamSend: gated(stream.streamSend, beforeSend) } : {}),
+      ...(wrapSend && stream.streamSend ? { streamSend: wrapSend(stream.streamSend) } : {}),
       ...extra,
     })
   }

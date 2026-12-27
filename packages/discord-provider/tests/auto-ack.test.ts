@@ -5,15 +5,15 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import pino from 'pino'
-import { Bot } from '@botmesh/core'
+import { Bot, type MessageContext } from '@botmesh/core'
 import { DiscordProvider } from '../src/DiscordProvider.js'
 import { fakeSocketFactory, wait } from './_fakeSocket.js'
 
-interface Call { url: string; body: unknown }
+interface Call { url: string; body: unknown; method?: string }
 function stubRest(): Call[] {
   const calls: Call[] = []
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
-    calls.push({ url: String(url), body: typeof init.body === 'string' ? JSON.parse(init.body) : init.body })
+    calls.push({ url: String(url), method: init.method, body: typeof init.body === 'string' ? JSON.parse(init.body) : init.body })
     return new Response(JSON.stringify({ id: `OUT${calls.length}` }), { status: 200, headers: { 'content-type': 'application/json' } })
   }))
   return calls
@@ -45,7 +45,7 @@ describe('Discord interaction auto-acknowledgement', () => {
       sockets[0].serverSend(hello); sockets[0].serverSend(ready)
       sockets[0].serverSend(click('1234567890123456789'))
       await wait(80)
-      expect(callbacks(calls)).toEqual([{ url: 'https://discord.com/api/v10/interactions/1234567890123456789/tok-1234567890123456789/callback', body: { type: 6 } }])
+      expect(callbacks(calls)).toMatchObject([{ url: 'https://discord.com/api/v10/interactions/1234567890123456789/tok-1234567890123456789/callback', body: { type: 6 } }])
     } finally { await bot.stop() }
   })
 
@@ -127,6 +127,60 @@ describe('Discord interaction auto-acknowledgement', () => {
       // A plain acknowledge (no text) after the auto-defer is still a no-op.
       await expect(provider.acknowledgeInteraction(seen!)).resolves.toBeUndefined()
     } finally { await provider.stop() }
+  })
+
+  describe('the "thinking" reply of a deferred command', () => {
+    const sends = (calls: Call[]) => calls.filter((c) => !c.url.includes('/callback')).map((c) => [c.method, c.url.replace('https://discord.com/api/v10/', ''), (c.body as { content?: string }).content])
+    async function run(handler: (ctx: MessageContext) => Promise<unknown>, extra: Record<string, unknown> = {}, type = 2, before?: () => void) {
+      // A current id: its timestamp sets the deadline, and the core does not ack past it.
+      const id = String((BigInt(Date.now()) - 1_420_070_400_000n) << 22n)
+      const { calls, sockets, bot } = await setup(extra)
+      before?.()
+      bot.when(type === 3 ? 'confirm' : 'menu', async (ctx) => { await handler(ctx) })
+      await bot.start()
+      try {
+        sockets[0].serverSend(hello); sockets[0].serverSend(ready)
+        sockets[0].serverSend(click(id, type, type === 3 ? undefined : { name: 'menu' }))
+        await wait(120)
+        return sends(calls).map(([m, url, text]) => [m, url!.replace(`tok-${id}`, '<token>'), text])
+      } finally { await bot.stop() }
+    }
+
+    it('is replaced by the first message; the next ones go to the channel', async () => {
+      expect(await run(async (ctx) => { await ctx.reply('uno'); await ctx.say('dos') })).toEqual([
+        ['PATCH', 'webhooks/APP/<token>/messages/@original', 'uno'],
+        ['POST', 'channels/C1/messages', 'dos'],
+      ])
+    })
+
+    it('is replaced after the provider deferred on its own, also by a late acknowledge(text)', async () => {
+      expect(await run(async (ctx) => { await wait(50); await ctx.say('uno') }, { autoAcknowledgeMs: 20 })).toEqual([
+        ['PATCH', 'webhooks/APP/<token>/messages/@original', 'uno'],
+      ])
+      vi.unstubAllGlobals()
+      expect(await run(async (ctx) => { await wait(50); await ctx.acknowledge?.('listo') }, { autoAcknowledgeMs: 20 })).toEqual([
+        ['PATCH', 'webhooks/APP/<token>/messages/@original', 'listo'],
+      ])
+    })
+
+    it('does not exist for a component or an immediate text answer', async () => {
+      expect(await run((ctx) => ctx.say('uno'), {}, 3)).toEqual([['POST', 'channels/C1/messages', 'uno']])
+      vi.unstubAllGlobals()
+      expect(await run(async (ctx) => { await ctx.acknowledge?.('ya'); await ctx.say('uno') })).toEqual([['POST', 'channels/C1/messages', 'uno']])
+    })
+
+    it.each([[404, 'webhook'], [401, 'webhook'], [500, 'callback']])('a message still reaches the channel when Discord answers %i to the %s', async (status, what) => {
+      const failing = () => {
+        const real = globalThis.fetch
+        vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+          const res = await real(url, init)
+          return (what === 'callback' ? String(url).includes('/callback') : String(url).includes('@original')) ? new Response('{}', { status }) : res
+        })
+      }
+      const out = await run((ctx) => ctx.say('uno'), {}, 2, failing)
+      expect(out.at(-1)).toEqual(['POST', 'channels/C1/messages', 'uno'])
+      expect(out.filter((c) => c[0] === 'POST')).toHaveLength(1)
+    })
   })
 
   it('autoAcknowledgeMs: false turns it off; invalid values are rejected', async () => {

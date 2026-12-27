@@ -31,7 +31,8 @@ const provider = new DiscordProvider({ token: process.env.DISCORD_TOKEN! })
   ~3 s deadline, or when the handler ends, whichever comes first. Call
   `ctx.acknowledge('text')` before replying to answer with an immediate text
   instead; once the automatic ack went out, `ctx.acknowledge('text')` sends
-  `text` as a normal reply and `ctx.acknowledge()` does nothing.
+  `text` as a normal reply and `ctx.acknowledge()` does nothing. After a deferred
+  command or modal, the first message replaces Discord's "thinking…" reply.
 - `ctx.interaction.id` is the bare interaction id: its token stays inside the
   provider. As a backstop, the provider also defers any interaction still
   unanswered after `autoAcknowledgeMs` (default 2000 ms; `false` turns it off). A late `ctx.acknowledge('text')` after the ack goes

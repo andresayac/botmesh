@@ -98,6 +98,20 @@ async function readLocalMedia(path: string, kind: OutboundContent['kind']): Prom
 const INTERACTION_TOKEN_TTL_MS = 15 * 60_000
 /** Most interaction tokens remembered at once. */
 const MAX_INTERACTIONS = 1000
+/** What is kept of an incoming interaction while its token works. */
+interface RememberedInteraction {
+  token: string
+  /** Command or modal: its deferred ack shows "thinking…". */
+  command: boolean
+  acked: boolean
+  at: number
+  timer?: ReturnType<typeof setTimeout>
+  /** A "thinking…" reply waits for the first send; resolves whether Discord accepted the defer. */
+  thinking?: Promise<boolean>
+  /** The interaction takes no more answers: sends go to the channel. */
+  expired?: boolean
+}
+
 /** Messages whose last delivered `edited_timestamp` is remembered (see `isNewEdit`). */
 const MAX_TRACKED_EDITS = 1000
 
@@ -146,7 +160,7 @@ export class DiscordProvider implements IProvider<unknown> {
    * Interaction id → its token (valid 15 minutes) and ack state. The token never leaves
    * the provider: `interactionId` is the bare id. Bounded by TTL and size.
    */
-  private readonly interactions = new Map<string, { token: string; command: boolean; acked: boolean; at: number; timer?: ReturnType<typeof setTimeout> }>()
+  private readonly interactions = new Map<string, RememberedInteraction>()
   /** ms before an unanswered interaction is deferred by the provider (`false` = never). */
   private readonly autoAckMs: number | false
   /** Whether `MESSAGE_UPDATE` edits reach the bot (`editedMessages` config). */
@@ -339,7 +353,7 @@ export class DiscordProvider implements IProvider<unknown> {
     }
     // Commands (2) and modal submits (5) defer with a "thinking" reply (type 5); components
     // (3) with DEFERRED_UPDATE_MESSAGE (6). Autocomplete (4) is answered with choices, never deferred.
-    const entry: { token: string; command: boolean; acked: boolean; at: number; timer?: ReturnType<typeof setTimeout> } = {
+    const entry: RememberedInteraction = {
       token, command: type === 2 || type === 5, acked: false, at: now,
     }
     if (this.autoAckMs !== false && type !== 4) {
@@ -347,8 +361,11 @@ export class DiscordProvider implements IProvider<unknown> {
         entry.timer = undefined
         if (entry.acked) return
         entry.acked = true
-        this.rest.ackInteraction(id, token, { type: entry.command ? 5 : 6 })
-          .catch((err: unknown) => this.logger.warn({ err }, 'discord: automatic interaction acknowledgement failed'))
+        const acked = this.rest.ackInteraction(id, token, { type: entry.command ? 5 : 6 }).then(() => true, (err: unknown) => {
+          this.logger.warn({ err }, 'discord: automatic interaction acknowledgement failed')
+          return false
+        })
+        if (entry.command) entry.thinking = acked
       }, this.autoAckMs)
       entry.timer.unref?.()
     }
@@ -358,7 +375,7 @@ export class DiscordProvider implements IProvider<unknown> {
   /** The remembered token of an `interactionId` (undefined once expired, evicted or unknown). */
   private interactionToken(interactionId: string): { id: string; token: string } | undefined {
     const known = this.interactions.get(interactionId)
-    return known ? { id: interactionId, token: known.token } : undefined
+    return known && Date.now() - known.at <= INTERACTION_TOKEN_TTL_MS ? { id: interactionId, token: known.token } : undefined
   }
 
   /* Outbound ---------------------------------------------------------------- */
@@ -435,12 +452,39 @@ export class DiscordProvider implements IProvider<unknown> {
     // Reply INTO an interaction (Discord followup) when we can.
     const followup = options?.interactionId ? this.interactionToken(options.interactionId) : undefined
     if (followup && this.appId) {
+      const thinking = await this.replaceThinking(followup, this.appId, payload, files)
+      if (thinking) return { ref: { id: thinking.id ?? '', chatId }, raw: thinking }
+    }
+    if (followup && this.appId && !this.interactions.get(followup.id)?.expired) {
       const body = await this.rest.sendFollowup(this.appId, followup.token, payload, files)
       return { ref: { id: body.id ?? '', chatId }, raw: body }
     }
 
     const body = await this.rest.sendMessage(chatId, payload, files)
     return { ref: { id: body.id ?? '', chatId }, raw: body }
+  }
+
+  /**
+   * The first send into a deferred command or modal becomes its reply: any other message leaves
+   * "thinking…" on screen until Discord fails it. `undefined` when there is no such reply to fill
+   * (then the interaction is only followed up while its token works).
+   */
+  private async replaceThinking(target: { id: string; token: string }, appId: string, payload: Record<string, unknown>, files?: DiscordFile[]): Promise<{ id?: string } | undefined> {
+    const entry = this.interactions.get(target.id)
+    // Stickers cannot be set by an edit.
+    if (!entry?.thinking || payload.sticker_ids !== undefined) return undefined
+    const thinking = entry.thinking
+    entry.thinking = undefined // claimed: a concurrent send goes out as a followup
+    if (!(await thinking)) { entry.expired = true; return undefined }
+    const { message_reference: _reply, ...edit } = payload
+    try {
+      const body = await this.rest.editOriginal(appId, target.token, edit, files)
+      if (!body) entry.expired = true
+      return body
+    } catch (err) {
+      entry.thinking = thinking
+      throw err
+    }
   }
 
   /* Media ------------------------------------------------------------------- */
@@ -569,7 +613,9 @@ export class DiscordProvider implements IProvider<unknown> {
       if (!this.appId) {
         throw new ProviderError('acknowledgeInteraction: the interaction was already acknowledged (autoAcknowledgeMs) and its text can only go out as a followup, which needs `appId` (not configured and not received from Discord yet)')
       }
-      await this.rest.sendFollowup(this.appId, target.token, { content: text, allowed_mentions: structuredClone(this.allowedMentions) })
+      const payload = { content: text, allowed_mentions: structuredClone(this.allowedMentions) }
+      if (await this.replaceThinking(target, this.appId, payload)) return
+      await this.rest.sendFollowup(this.appId, target.token, payload)
       return
     }
     if (entry) {
@@ -581,6 +627,7 @@ export class DiscordProvider implements IProvider<unknown> {
       : { type: entry?.command ? 5 : 6 }
     try {
       await this.rest.ackInteraction(target.id, target.token, callback)
+      if (entry && callback.type === 5) entry.thinking = Promise.resolve(true)
     } catch (err) {
       if (entry) entry.acked = false
       throw err

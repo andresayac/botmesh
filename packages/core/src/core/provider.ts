@@ -537,7 +537,8 @@ export interface SendOptions {
   threadId?: string
   /**
    * Reply INTO a time-boxed interaction (Discord interaction token, Telegram
-   * callback). Providers that lack the concept ignore it.
+   * callback). Providers that lack the concept ignore it. After a deferred ack of a command
+   * or modal, `ctx` sets it on its first message, which replaces the "thinking" placeholder.
    */
   interactionId?: string
   /** Transport-native passthrough (WA ephemeralExpiration, Discord flags, ...). */

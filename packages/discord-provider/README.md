@@ -70,6 +70,11 @@ bot.when('confirm', async (ctx) => {
 })
 ```
 
+A deferred command or modal shows "thinking…" in the channel. The first message
+the handler sends to that chat takes its place (with its buttons and files, without
+the quote); the next ones are normal messages. If that reply is gone (deleted, or
+the 15 minutes passed), the message goes to the channel.
+
 Once the automatic ack went out, `ctx.acknowledge(text)` sends `text` as a
 normal message and `ctx.acknowledge()` is a no-op. Outside a handler,
 `provider.acknowledgeInteraction(interactionId, { text? })` acks directly.

@@ -28,8 +28,13 @@ import type { TracingImpl } from '../../telemetry/tracing.js'
 /** The interaction projection a message-shaped context carries (`ctx.interaction`). */
 export type InteractionInfo = { id: string; data: string; respondBy?: number }
 
+/** Interactions whose deferred ack shows a placeholder ("thinking…") that the reply must replace. */
+const placeholders = new WeakSet<InteractionInfo>()
+
 /** Project an interaction (button/slash/callback) into the inbound message its context is built from. */
 export function projectInteraction(it: InboundInteraction): { inbound: InboundMessage; interaction: InteractionInfo } {
+  const interaction: InteractionInfo = { id: it.interactionId, data: it.data, respondBy: it.respondBy }
+  if (it.kind === 'command' || it.kind === 'modal') placeholders.add(interaction)
   return {
     inbound: {
       ref: it.ref,
@@ -48,7 +53,7 @@ export function projectInteraction(it: InboundInteraction): { inbound: InboundMe
       mentions: [],
       raw: it.raw,
     },
-    interaction: { id: it.interactionId, data: it.data, respondBy: it.respondBy },
+    interaction,
   }
 }
 
@@ -310,7 +315,7 @@ export class InboundPipeline {
    * rebuild a conversation's recorded answer on the replica that takes the chat.
    */
   contextOf(inbound: InboundMessage, interaction?: InteractionInfo): MessageContext {
-    return this.contextWith(inbound, interaction, this.interactionAck(interaction))
+    return this.contextWith(inbound, interaction, this.interactionAck(inbound, interaction))
   }
 
   /**
@@ -318,14 +323,14 @@ export class InboundPipeline {
    * (Discord), or `undefined`: no such capability, no `acknowledgeInteraction`, or a
    * deadline that already passed (a replayed or rebuilt interaction cannot be acked).
    */
-  private interactionAck(interaction?: InteractionInfo): InteractionAck | undefined {
+  private interactionAck(inbound: InboundMessage, interaction?: InteractionInfo): InteractionAck | undefined {
     const { provider } = this.k
     if (!interaction || !provider.capabilities?.interactionsRequireAck || !provider.acknowledgeInteraction) return undefined
     if (interaction.respondBy !== undefined && interaction.respondBy <= Date.now()) return undefined
     return new InteractionAck(interaction.id, {
       ack: (id, opts) => provider.acknowledgeInteraction!(id, opts),
       onError: (err) => this.k.logger.warn({ err }, 'interaction auto-acknowledgement failed'),
-    }, interaction.respondBy)
+    }, interaction.respondBy, placeholders.has(interaction) ? { chatId: inbound.from } : undefined)
   }
 
   private contextWith(inbound: InboundMessage, interaction: InteractionInfo | undefined, ack: InteractionAck | undefined): MessageContext {
@@ -350,13 +355,13 @@ export class InboundPipeline {
           ? (id, text) => provider.acknowledgeInteraction!(id, { text })
           : undefined,
       interaction,
-    }, ack ? () => ack.ensure() : undefined)
+    }, ack ? (send) => ack.wrap(send) : undefined)
     return ctx
   }
 
   /** `false` only when the message was dropped unprocessed because the bot stopped. */
   private processMessage(inbound: InboundMessage, interaction?: InteractionInfo): Promise<boolean> {
-    const ack = this.interactionAck(interaction)
+    const ack = this.interactionAck(inbound, interaction)
     const ctx = this.contextWith(inbound, interaction, ack)
     return ack ? this.routeAcked(ctx, ack) : this.route(ctx)
   }
