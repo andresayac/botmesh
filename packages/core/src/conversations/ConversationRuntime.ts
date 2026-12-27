@@ -846,7 +846,12 @@ export class ConversationRuntime {
    * the caller last saw it (compare-and-set clears expect it; `undefined` = unconditional);
    * a function is read once `after` settled.
    */
-  private queueClear(
+  private queueClear(key: string, after?: Promise<unknown>, fenced = false, revision?: number): void {
+    this.trackClear(key, after, fenced, revision)?.catch(() => {})
+  }
+
+  /** {@link queueClear}, returning the clear for a caller that waits for it. It never rejects. */
+  private trackClear(
     key: string, after?: Promise<unknown>, fenced = false, revision?: number | (() => number),
   ): Promise<void> | undefined {
     const store = this.store
@@ -1152,7 +1157,7 @@ export class ConversationRuntime {
       // Queued now, not when it unwinds: a conversation that replaces it starts in this same
       // tick, and must find the key cleared before it writes its own checkpoint.
       if (entry.checkpoints) {
-        entry.clearing = this.queueClear(key, Promise.all([entry.parking, entry.saving]), true, () => entry.rev ?? 0)
+        entry.clearing = this.trackClear(key, Promise.all([entry.parking, entry.saving]), true, () => entry.rev ?? 0)
       }
     }
     this.active.delete(key)
