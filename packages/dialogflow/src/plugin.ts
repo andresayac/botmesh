@@ -36,7 +36,8 @@ export interface DialogflowPluginConfig extends DialogflowClientConfig, Dialogfl
   routes?: Record<string, IntentTarget>
   /**
    * Auto-reply with Dialogflow's own text responses: `'off'` (default),
-   * `'unrouted'` (matched intents without a route) or `'all'` (also the
+   * `'unrouted'` (matched intents without a route, and CX answers that carry no intent:
+   * form filling, playbooks, knowledge connectors, events) or `'all'` (also the
    * fallback / no-match responses — this swallows messages your `onMessage` would get).
    */
   fulfillment?: 'off' | 'unrouted' | 'all'
@@ -127,7 +128,9 @@ export function dialogflowPlugin(config: DialogflowPluginConfig): PluginSpec<Dia
           (c) => {
             const r = df.resultFor(c)
             if (!r || r.messages.length === 0) return false
-            if (r.intent === null || r.isFallback) return mode === 'all'
+            if (r.isFallback) return mode === 'all'
+            // CX answers without an intent while it fills a form or runs a playbook: nothing to route.
+            if (r.intent === null) return true
             return !df.isRouted(r.intent) && r.confidence >= df.minConfidence
           },
           async (mctx) => {

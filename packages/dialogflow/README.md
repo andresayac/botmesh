@@ -88,7 +88,7 @@ While an ES intent still has required parameters to fill, the result has `allReq
 | `sessionScope` | `'chat' \| 'participant'` | `'participant'` | Session granularity in groups. |
 | `sessionKey` | `(ctx) => string` | — | Custom session key. |
 | `routes` | `Record<string, handler \| flow>` | — | Routes registered on install. |
-| `fulfillment` | `'off' \| 'unrouted' \| 'all'` | `'off'` | Automatic reply with the agent texts (`'all'` also answers fallbacks, so `onMessage` never sees them). |
+| `fulfillment` | `'off' \| 'unrouted' \| 'all'` | `'off'` | Automatic reply with the agent texts. `'unrouted'` answers whatever has no route, including CX form filling, playbooks and knowledge answers (`'all'` also answers fallbacks, so `onMessage` never sees them). |
 | `commandPrefix` | `string \| false` | `'/'` | Commands are not sent to Dialogflow. |
 | `maxTextLength` | `number` | `256` | Longer texts are not sent to Dialogflow (the API rejects them). |
 | `skipActiveConversation` | `boolean` | `true` | Do not query inside a conversation. |
@@ -102,10 +102,11 @@ While an ES intent still has required parameters to fill, the result has `allReq
 
 ```ts
 interface DialogflowResult {
-  intent: string | null        // displayName; null for CX NO_MATCH
+  intent: string | null        // displayName; null when nothing matched or CX answered without an intent
   intentId?: string
   confidence: number
-  isFallback: boolean
+  isFallback: boolean          // ES fallback intent, or CX NO_MATCH / NO_INPUT
+  matchType?: string           // CX: 'INTENT', 'PARAMETER_FILLING', 'PLAYBOOK', 'NO_MATCH'…
   parameters: Record<string, unknown>   // without __proto__ / constructor / prototype keys
   allRequiredParamsPresent: boolean
   messages: string[]           // reply texts in order (ES: the default-platform ones when there are any)

@@ -168,6 +168,8 @@ interface Logger { warn(...a: unknown[]): void; debug(...a: unknown[]): void }
 
 const RESOLVED_REASON = 'chatwoot:resolved'
 const AGENT_REASON = 'chatwoot:agent'
+/** `content_attributes` key set on every message the plugin creates; Chatwoot returns it in the webhook. */
+const OWN_MARK = 'botmesh'
 const MAX_OWN_IDS = 2000
 const MAX_SEEN_AGENT_IDS = 5000
 /** Body of the 422 Chatwoot 4.7 returns for a message to a conversation whose contact was deleted. */
@@ -175,6 +177,14 @@ const NIL_CONTACT_422 = /undefined method .*for nil\b/i
 
 type Json = Record<string, unknown>
 const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {})
+/** Whether a webhook's `content_attributes` (an object, or JSON text) carry {@link OWN_MARK}. */
+const hasOwnMark = (attributes: unknown): boolean => {
+  let value = attributes
+  if (typeof value === 'string') {
+    try { value = JSON.parse(value) } catch { return false }
+  }
+  return obj(value)[OWN_MARK] === true
+}
 const num = (v: unknown): number | undefined => {
   const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v
   return typeof n === 'number' && Number.isFinite(n) ? n : undefined
@@ -347,7 +357,7 @@ export function chatwootPlugin(config: ChatwootPluginConfig): ChatwootPlugin {
     pendingEchoes.set(key, (pendingEchoes.get(key) ?? 0) + 1)
     let id: number | undefined
     try {
-      id = await client.createMessage(conversationId, { content, messageType: 'outgoing', private: isPrivate })
+      id = await client.createMessage(conversationId, { content, messageType: 'outgoing', private: isPrivate, contentAttributes: { [OWN_MARK]: true } })
     } catch (error) {
       decrementEcho(key)
       throw error
@@ -459,6 +469,9 @@ export function chatwootPlugin(config: ChatwootPluginConfig): ChatwootPlugin {
     const messageId = num(payload.id)
     const content = typeof payload.content === 'string' ? payload.content : ''
 
+    // Stored by Chatwoot with the message, so it also tells our own messages apart after a failed
+    // response, a restart, or when the webhook reaches another replica.
+    if (hasOwnMark(payload.content_attributes)) return
     if (messageId !== undefined && ownIds.has(messageId)) return
     if (messageId !== undefined && seenAgentIds.has(messageId)) return
     const echoKey = `${conversationId}\n${content}`
