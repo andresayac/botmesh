@@ -58,6 +58,14 @@ describe('retry message cache', () => {
     expect(await getMessage(h, { remoteJid: GROUP, id: 'KEEP' })).toEqual({ conversation: 'hi KEEP' })
   })
 
+  it('ignores a status or a broadcast list whose key also names the sender in remoteJidAlt', async () => {
+    const h = await connect(BaileysProvider)
+    await h.emit(upsert(['status@broadcast', '1700000000@broadcast'].flatMap((remoteJid, i) =>
+      ['573001111111@s.whatsapp.net', '1234@lid'].map((remoteJidAlt) =>
+        text({ remoteJid, id: `ALT-${i}-${remoteJidAlt}`, remoteJidAlt } as Parameters<typeof text>[0])))))
+    expect(cacheSize(h)).toBe(0)
+  })
+
   it('caches ignored-chat messages again once that chat kind is enabled', async () => {
     const h = await connect(BaileysProvider, { ignoreNewsletters: false })
     await h.emit(upsert([text({ remoteJid: '120363111111111111@newsletter', id: 'N1' })]))

@@ -832,6 +832,7 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
     if (e['presence.update']) await step('presence.update', () => this.onPresence(e['presence.update']!))
   }
 
+  /** `jid` is the chat itself (`remoteJid`), never `remoteJidAlt`: on a status or a broadcast list that one names the sender. */
   private acceptsChat(jid: string): boolean {
     if (jid === 'status@broadcast') return false
     if ((this.config.ignoreBroadcasts ?? true) && jid.endsWith('@broadcast')) return false
@@ -853,7 +854,7 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
   }
 
   private async onUpsertedMessage(message: WAMessage, type: BaileysEventMap['messages.upsert']['type']): Promise<void> {
-    const jid = message.key?.remoteJidAlt ?? message.key?.remoteJid ?? ''
+    const jid = message.key?.remoteJid ?? message.key?.remoteJidAlt ?? ''
     const accepted = this.acceptsChat(jid) && !isStatusPost(message)
     // Cache upserts, `append` included (Baileys emits the bot's own sends and
     // offline deliveries as `append`): getMessage() retries and poll vote
@@ -1069,7 +1070,7 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
       // `key` is the REACTED-TO message; `reaction.key` is the reactor's own key.
       const reactorKey = (reaction.key ?? undefined) as (IdentityKey & { id?: string | null }) | undefined
       // Same chat filter as messages: statuses, broadcast lists, channels.
-      const chat = reactorKey?.remoteJidAlt ?? reactorKey?.remoteJid ?? key.remoteJid ?? ''
+      const chat = reactorKey?.remoteJid ?? key.remoteJid ?? ''
       if (!this.acceptsChat(chat)) continue
       if (reactorKey) await this.seedIdentity(reactorKey)
       const { chatId, senderId } = canonicalKey(reactorKey ?? { remoteJid: key.remoteJid }, this.identity)
@@ -1089,7 +1090,7 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
   private async onMessagesUpdate(updates: BaileysEventMap['messages.update']): Promise<void> {
     for (const { key, update } of updates) {
       const id = key.id
-      if (!id || !this.acceptsChat((key as IdentityKey).remoteJidAlt ?? key.remoteJid ?? '')) continue
+      if (!id || !this.acceptsChat(key.remoteJid ?? '')) continue
       const editedContent = update.message?.editedMessage?.message
       if (isRevoke(update)) {
         await this.onRevoke(key, id)

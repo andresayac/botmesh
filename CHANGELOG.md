@@ -4,6 +4,20 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/). Versionado po
 
 ## [Unreleased]
 
+### Cuarta fase de la auditoría: fallos graves pendientes (2026-12)
+- `@botmesh/core`: un listener de `'message'` o `'error'` que lanza ya no repite el handler sin fin; un flow `.persistent()` que reemplaza a otro conserva su checkpoint; una réplica sin la sesión del transporte no reproduce mensajes ni gasta reintentos de envío; un bucle de `c.goto()` que nunca espera al usuario se corta a los 100 saltos en un minuto.
+- `@botmesh/core`, `@botmesh/baileys`, `@botmesh/discord` y `@botmesh/telegram`: `ConnectionUpdate.terminal` distingue un cierre definitivo de uno que se reintenta.
+- `@botmesh/core`: `sendOptions` de `bot.broadcast()` admite una función por chat.
+- `@botmesh/campaigns`: un envío interrumpido queda como `unknown` y no se repite a la misma persona.
+- `@botmesh/ai`: una herramienta con `confirm` o `dedupe` que agota su tiempo no se ejecuta otra vez. Las herramientas vuelven a funcionar con los modelos de OpenAI que razonan por defecto (GPT-5.5, GPT-5.6 y `gpt-6-luna`); GPT-6 Astra, Sol y Terra siguen sin ellas, porque exigen la Responses API.
+- `@botmesh/gupshup`: autenticación con `appId` + `customerSecret` o `token`. `apiKey` queda obsoleta: Gupshup deja de aceptarla el 31 de marzo de 2027. Falta probarlo con una cuenta real.
+- `@botmesh/messenger` e `@botmesh/instagram`: los avisos internos de Meta al negocio ya no llegan como mensajes del cliente.
+- `@botmesh/meta`: si Meta entrega a un `wa_id` distinto del número usado, las respuestas siguen en el mismo chat.
+- `@botmesh/discord`: el primer mensaje sustituye al «pensando…» de un comando diferido.
+- `@botmesh/dialogflow`: en CX, `isFallback` solo es `true` con `NO_MATCH` y `NO_INPUT`; `matchType` nuevo.
+- `@botmesh/chatwoot`: el plugin reconoce sus propios mensajes y no los toma por respuestas de un agente.
+- `@botmesh/baileys`: los estados y listas de difusión se filtran también cuando la clave nombra al remitente.
+
 ### Tareas durables a su hora (2026-12)
 - `@botmesh/core`: una tarea durable podía empezar hasta un segundo tarde (un `scheduler.tickMs`) si su temporizador saltaba un milisegundo antes de la hora.
 
