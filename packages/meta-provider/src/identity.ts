@@ -205,6 +205,17 @@ export class IdentityResolver {
     if (this.pins.get(B + chatId) === undefined) this.pins.set(B + chatId, { id: chatId })
   }
 
+  /**
+   * Meta may deliver to a `wa_id` other than the number the host used (`+57…` → `57…`, the
+   * extra 9 of Brazil, the 1 of Mexico). Receipts and replies carry the `wa_id`, so it joins
+   * the chat id the host used, unless this session already emitted an id for it.
+   */
+  noteDelivered(chatId: string, waId: string): void {
+    if (waId === chatId || this.pins.get(P + waId) !== undefined) return
+    const id = this.pins.get((isBsuid(chatId) ? B : P) + chatId)?.id ?? chatId
+    this.pins.set(P + waId, { id })
+  }
+
   /** Resolve a party to its canonical id (undefined when it carries no usable id). */
   resolve(party: Party): MaybePromise<ResolvedParty | undefined> {
     const { phone, bsuid, parentBsuid } = party

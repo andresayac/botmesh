@@ -41,6 +41,10 @@ export interface MessengerMessage {
   reply_to?: { mid?: string }
   sticker_id?: number
   is_echo?: boolean
+  /** Notice for the business that the Business Agent (or an admin) handed the thread over; not customer input. */
+  admin_text?: unknown
+  /** Why the thread was handed over (same notice as {@link MessengerMessage.admin_text}). */
+  handoff_reason?: unknown
   /** Legacy placement of a reaction; Meta sends it as the top-level {@link MessagingEvent.reaction}. */
   reaction?: { reaction?: string; emoji?: string; action?: string; mid?: string }
 }
@@ -225,6 +229,8 @@ function eventTime(v: unknown): number {
  * A `reaction` (top-level, as Meta sends `message_reactions`, or nested in
  * `message` as older payloads did) becomes a reaction event. Inside a
  * `message`: quick_reply → attachments (one message each) → text. A
+ * message without text, attachments or payload (a notice for the business, such as the
+ * Business Agent's `admin_text`) is dropped. A
  * `message_edit` is a text message with the original `mid` ({@link isEditedMessage}).
  * `postback`, `opt_in` and `referral` surface as `button` interactions (the payload the bot set on the
  * control, or the referral param). Delivery/read webhooks
@@ -255,6 +261,9 @@ export function parseInbound(body: PageWebhookBody, selfId?: string): InboundEve
       }
 
       if (message) {
+        // A Business Agent hand-over notice is addressed to the business: answering it would
+        // talk to the customer, or count as their reply in a conversation.
+        if (message.admin_text != null || message.handoff_reason != null) continue
         // Quick replies → button interactions.
         const quickReply = rec<{ payload?: unknown }>(message.quick_reply)
         if (typeof quickReply?.payload === 'string') {
@@ -265,7 +274,11 @@ export function parseInbound(body: PageWebhookBody, selfId?: string): InboundEve
           const r = rec<MessengerAttachment>(a)
           return r ? [r] : []
         })
-        if (!attachments.length) events.push({ kind: 'message', message: toMessage(ev, chatId, message, selfId, undefined) })
+        if (!attachments.length) {
+          // No text, attachment or payload: a notice this version does not know, not something the user said.
+          if (str(message.text)) events.push({ kind: 'message', message: toMessage(ev, chatId, message, selfId, undefined) })
+          continue
+        }
         attachments.forEach((a, i) => events.push({ kind: 'message', message: toMessage(ev, chatId, message, selfId, a, i) }))
         continue
       }
