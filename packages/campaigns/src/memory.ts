@@ -8,7 +8,7 @@
 import { randomUUID } from 'node:crypto'
 import { assertTenantId } from '@botmesh/tenant-kv'
 import type { CampaignStore } from './store.js'
-import { UnknownDeliveryError, type Delivery, type RecipientRecord, type ReserveInput, type ReservationOutcome, type SettleOutcome } from './types.js'
+import { UnknownDeliveryError, type Delivery, type RecipientRecord, type RenewInput, type ReserveInput, type ReservationOutcome, type SettleOutcome, type TrackedState } from './types.js'
 
 export const DEFAULT_RESERVATION_TTL_MS = 15 * 60 * 1000
 /** Settled deliveries tracked per recipient (the oldest are forgotten). */
@@ -27,12 +27,12 @@ export interface RecipientState {
   sent: number
   /** deliveryId → epoch ms after which the reservation no longer reserves its slot. */
   inflight: Record<string, number>
-  /** Recent deliveries: `queued`, `sent` or `failed`. */
+  /** Recent deliveries, and every `unknown` one. */
   deliveries: Record<string, TrackedDelivery>
 }
 
 export interface TrackedDelivery {
-  state: 'queued' | 'sent' | 'failed'
+  state: TrackedState
   /** Epoch ms of the last state change. */
   at: number
   error?: string
@@ -86,24 +86,27 @@ export function deliveryOf(state: RecipientState, deliveryId: string): Delivery 
     campaignId: state.campaignId,
     recipientId: state.recipientId,
     deliveryId,
-    state: tracked?.state ?? 'queued',
+    state: tracked?.state === 'sending' ? 'queued' : tracked?.state ?? 'queued',
     ...(tracked?.error !== undefined ? { error: tracked.error } : {}),
   }
 }
 
 /**
- * Drop expired reservations (they free their slot and are marked failed) and forget the
+ * Drop expired reservations: a queued one frees its slot and is marked failed; one that was
+ * `sending` becomes `unknown` and keeps it, since the message may have gone out. Then forget the
  * oldest settled deliveries beyond {@link MAX_TRACKED_DELIVERIES}. Mutates `state`.
  */
 export function pruneState(state: RecipientState, now: number): void {
   for (const [id, until] of Object.entries(state.inflight)) {
     if (until <= now) {
       delete state.inflight[id]
-      state.deliveries[id] = { state: 'failed', at: now, error: 'reservation expired' }
+      state.deliveries[id] = state.deliveries[id]?.state === 'sending'
+        ? { state: 'unknown', at: now, error: 'interrupted while sending' }
+        : { state: 'failed', at: now, error: 'reservation expired' }
     }
   }
   const settled = Object.entries(state.deliveries)
-    .filter(([, tracked]) => tracked.state !== 'queued')
+    .filter(([, tracked]) => tracked.state === 'sent' || tracked.state === 'failed')
     .sort((a, b) => a[1].at - b[1].at)
   for (let i = 0; i < settled.length - MAX_TRACKED_DELIVERIES; i++) delete state.deliveries[settled[i]![0]]
 }
@@ -112,16 +115,31 @@ export function pruneState(state: RecipientState, now: number): void {
 export function applyReserve(state: RecipientState, input: ReserveInput): ReservationOutcome | undefined {
   pruneState(state, input.now)
   if (input.maxPerRecipient === 0) return 'limit'
-  if (state.sent + Object.keys(state.inflight).length >= input.maxPerRecipient) return 'duplicate'
+  const unknown = unresolvedOf(state).length
+  if (state.sent + Object.keys(state.inflight).length + unknown >= input.maxPerRecipient) return unknown > 0 ? 'unknown' : 'duplicate'
   state.inflight[input.deliveryId] = input.now + input.ttlMs
   state.deliveries[input.deliveryId] = { state: 'queued', at: input.now }
   return 'reserved'
 }
 
+/** Deliveries whose outcome nobody knows; each one holds a slot. */
+export function unresolvedOf(state: RecipientState): string[] {
+  return Object.entries(state.deliveries).filter(([, tracked]) => tracked.state === 'unknown').map(([id]) => id)
+}
+
+/** Extend a live reservation and, with `sending`, record that its message is about to go out. */
+export function applyRenew(state: RecipientState, deliveryId: string, input: RenewInput): void {
+  pruneState(state, input.now)
+  const tracked = state.deliveries[deliveryId]
+  if (!tracked || state.inflight[deliveryId] === undefined || (input.sending && tracked.state !== 'queued')) throw new UnknownDeliveryError()
+  state.inflight[deliveryId] = input.now + input.ttlMs
+  if (input.sending) state.deliveries[deliveryId] = { state: 'sending', at: input.now }
+}
+
 /** Apply a settlement to `state`; throws when the delivery is unknown or already settled. */
 export function applySettle(state: RecipientState, deliveryId: string, outcome: SettleOutcome, now: number): Delivery {
   const tracked = state.deliveries[deliveryId]
-  if (!tracked || tracked.state !== 'queued') throw new UnknownDeliveryError()
+  if (!tracked || tracked.state === 'sent' || tracked.state === 'failed') throw new UnknownDeliveryError()
   delete state.inflight[deliveryId]
   if (outcome.state === 'sent') state.sent += 1
   state.deliveries[deliveryId] = {
@@ -167,6 +185,18 @@ export class MemoryCampaignStore implements CampaignStore {
     const state = this.states.get(stateKey(ids.tenantId, ids.campaignId, ids.recipientId))
     if (!state) throw new UnknownDeliveryError()
     return applySettle(state, deliveryId, outcome, options.now ?? this.clock())
+  }
+
+  async renew(deliveryId: string, input: RenewInput): Promise<void> {
+    const ids = parseDeliveryId(deliveryId)
+    const state = ids && this.states.get(stateKey(ids.tenantId, ids.campaignId, ids.recipientId))
+    if (!state) throw new UnknownDeliveryError()
+    applyRenew(state, deliveryId, input)
+  }
+
+  async unresolved(tenantId: string, campaignId: string, recipientId: string): Promise<string[]> {
+    const state = this.states.get(stateKey(tenantId, campaignId, recipientId))
+    return state ? unresolvedOf(state) : []
   }
 
   async sentCount(tenantId: string, campaignId: string, recipientId: string): Promise<number> {

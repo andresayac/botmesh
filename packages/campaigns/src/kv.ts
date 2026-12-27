@@ -15,17 +15,19 @@
 import type { DurableKv } from '@botmesh/core'
 import { TenantDocs, assertTenantId } from '@botmesh/tenant-kv'
 import {
+  applyRenew,
   applyReserve,
   applySettle,
   assertReserveInput,
   emptyState,
   parseDeliveryId,
   recordOf,
+  unresolvedOf,
   type RecipientState,
   type TrackedDelivery,
 } from './memory.js'
 import type { CampaignStore } from './store.js'
-import { UnknownDeliveryError, type Delivery, type RecipientRecord, type ReserveInput, type ReservationOutcome, type SettleOutcome } from './types.js'
+import { UnknownDeliveryError, type Delivery, type RecipientRecord, type RenewInput, type ReserveInput, type ReservationOutcome, type SettleOutcome } from './types.js'
 
 export interface KvCampaignStoreOptions {
   /** Time source (epoch ms). Default `Date.now`. */
@@ -36,7 +38,7 @@ export interface KvCampaignStoreOptions {
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const isString = (v: unknown): v is string => typeof v === 'string'
-const STATES = new Set(['queued', 'sent', 'failed'])
+const STATES = new Set(['queued', 'sending', 'sent', 'failed', 'unknown'])
 
 function parseTracked(value: unknown): TrackedDelivery {
   if (!isRecord(value) || !isString(value.state) || !STATES.has(value.state) || typeof value.at !== 'number' || !Number.isFinite(value.at)) {
@@ -123,20 +125,33 @@ export class KvCampaignStore implements CampaignStore {
   }
 
   async settle(deliveryId: string, outcome: SettleOutcome, options: { now?: number } = {}): Promise<Delivery> {
+    const now = options.now ?? this.clock()
+    return this.update(deliveryId, 'settling', (state) => applySettle(state, deliveryId, outcome, now))
+  }
+
+  async renew(deliveryId: string, input: RenewInput): Promise<void> {
+    await this.update(deliveryId, 'renewing', (state) => applyRenew(state, deliveryId, input))
+  }
+
+  async unresolved(tenantId: string, campaignId: string, recipientId: string): Promise<string[]> {
+    const current = await this.states.in(tenantId, campaignId).get(recipientId)
+    return current ? unresolvedOf(current.doc) : []
+  }
+
+  /** Apply `change` to the state that holds a delivery, as a compare-and-set loop. */
+  private async update<T>(deliveryId: string, what: string, change: (state: RecipientState) => T): Promise<T> {
     const ids = parseDeliveryId(deliveryId)
     if (!ids) throw new UnknownDeliveryError()
     assertTenantId(ids.tenantId)
     const table = this.states.in(ids.tenantId, ids.campaignId)
-    const now = options.now ?? this.clock()
     for (let attempt = 0; attempt < this.attempts; attempt++) {
       await backoff(attempt)
       const current = await table.get(ids.recipientId)
       if (!current) throw new UnknownDeliveryError()
-      const delivery = applySettle(current.doc, deliveryId, outcome, now)
-      const written = await table.replace(ids.recipientId, current.version, current.doc)
-      if (written) return delivery
+      const result = change(current.doc)
+      if (await table.replace(ids.recipientId, current.version, current.doc)) return result
     }
-    throw new Error(`too much contention settling ${JSON.stringify(deliveryId)} after ${this.attempts} attempts`)
+    throw new Error(`too much contention ${what} a delivery after ${this.attempts} attempts`)
   }
 
   async sentCount(tenantId: string, campaignId: string, recipientId: string): Promise<number> {

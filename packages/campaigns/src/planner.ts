@@ -28,7 +28,8 @@ function reservationMs(value: number | string | undefined): number {
 
 export class CampaignPlanner {
   private readonly clock: () => number
-  private readonly ttlMs: number
+  /** How long a reservation lasts without being renewed. */
+  readonly ttlMs: number
 
   constructor(readonly store: CampaignStore = new MemoryCampaignStore(), options: CampaignPlannerOptions = {}) {
     this.clock = options.clock ?? Date.now
@@ -39,7 +40,8 @@ export class CampaignPlanner {
    * Return one {@link Delivery} per input recipient, in input order. Checks run in this
    * order: tenant mismatch (`segment`), missing opt-in (`opt_out`), missing required tags
    * (`segment`), `maxPerRecipient` of `0` (`limit`), then a repeated id in this batch or
-   * the per-recipient cap used up by sent and in-flight deliveries (`duplicate`).
+   * the per-recipient cap used up by sent and in-flight deliveries (`duplicate`), or by one
+   * interrupted while it was being sent (`unknown`).
    *
    * @throws RangeError when `maxPerRecipient` is not a non-negative integer.
    */
@@ -88,11 +90,40 @@ export class CampaignPlanner {
         now,
         ttlMs: this.ttlMs,
       })
+      if (outcome === 'unknown') {
+        const [interrupted] = await this.store.unresolved(campaign.tenantId, campaign.id, recipient.id)
+        deliveries.push({ ...skipped(campaign, recipient, 'unknown'), ...(interrupted !== undefined ? { deliveryId: interrupted } : {}) })
+        continue
+      }
       deliveries.push(outcome === 'reserved'
         ? { campaignId: campaign.id, tenantId: campaign.tenantId, recipientId: recipient.id, state: 'queued', deliveryId }
         : skipped(campaign, recipient, outcome === 'limit' ? 'limit' : 'duplicate'))
     }
     return deliveries
+  }
+
+  /**
+   * Call it right before sending a queued delivery. From here on, a crash leaves the outcome
+   * `unknown` when the reservation expires: the recipient is not queued again until
+   * {@link markSent} or {@link markFailed} says what happened.
+   * @throws {UnknownDeliveryError} when the reservation expired (another run may have taken the
+   * recipient) or the delivery already began: do not send.
+   */
+  begin(deliveryId: string): Promise<void> {
+    return this.store.renew(deliveryId, { now: this.clock(), ttlMs: this.ttlMs, sending: true })
+  }
+
+  /**
+   * Keep the reservation of an unsettled delivery for another TTL.
+   * @throws {UnknownDeliveryError} when it expired or was settled.
+   */
+  renew(deliveryId: string): Promise<void> {
+    return this.store.renew(deliveryId, { now: this.clock(), ttlMs: this.ttlMs })
+  }
+
+  /** Record that nobody knows whether the message went out: the slot stays taken until it is settled again. */
+  markUnknown(deliveryId: string, error?: string): Promise<Delivery> {
+    return this.store.settle(deliveryId, { state: 'unknown', ...(error !== undefined ? { error } : {}) }, { now: this.clock() })
   }
 
   /**

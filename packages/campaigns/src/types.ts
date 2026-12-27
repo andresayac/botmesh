@@ -36,26 +36,32 @@ export interface Delivery {
   recipientId: string
   /**
    * `queued` until a worker settles it with {@link CampaignPlanner.markSent}
-   * (`sent`) or {@link CampaignPlanner.markFailed} (`failed`).
+   * (`sent`) or {@link CampaignPlanner.markFailed} (`failed`). `unknown`: the message was
+   * handed over but its outcome is not known (see {@link CampaignPlanner.begin}).
    */
-  state: 'queued' | 'sent' | 'failed' | 'skipped'
+  state: 'queued' | 'sent' | 'failed' | 'skipped' | 'unknown'
   /**
-   * Handle for settling the delivery; present on queued, sent and failed deliveries. It encodes
+   * Handle for settling the delivery; present unless it was skipped for a reason other than `unknown`. It encodes
    * the tenant, campaign and recipient ids (it is not anonymous): keep it out of logs.
    */
   deliveryId?: string
   /**
    * Why the recipient was skipped; only present when `state` is `'skipped'`.
    * `duplicate`: repeated in this batch, or the cap is used by sent/in-flight
-   * deliveries. `limit`: `maxPerRecipient` is `0`.
+   * deliveries. `limit`: `maxPerRecipient` is `0`. `unknown`: an earlier delivery was
+   * interrupted while sending, so the person may have received it; `deliveryId` is that
+   * delivery, to settle once somebody has checked.
    */
-  reason?: 'opt_out' | 'segment' | 'duplicate' | 'limit'
+  reason?: 'opt_out' | 'segment' | 'duplicate' | 'limit' | 'unknown'
   /** Failure description passed to {@link CampaignPlanner.markFailed}. */
   error?: string
 }
 
 /** What {@link CampaignStore.reserve} decides for one recipient. */
-export type ReservationOutcome = 'reserved' | 'duplicate' | 'limit'
+export type ReservationOutcome = 'reserved' | 'duplicate' | 'limit' | 'unknown'
+
+/** State of a stored delivery. `sending`: handed over to the bot, outcome pending. */
+export type TrackedState = 'queued' | 'sending' | 'sent' | 'failed' | 'unknown'
 
 /** Input of {@link CampaignStore.reserve}. */
 export interface ReserveInput {
@@ -71,18 +77,28 @@ export interface ReserveInput {
   ttlMs: number
 }
 
+/** Input of {@link CampaignStore.renew}. */
+export interface RenewInput {
+  /** The reservation lasts until `now + ttlMs`. */
+  now: number
+  ttlMs: number
+  /** Also record that the message is about to be sent (once per delivery). */
+  sending?: boolean
+}
+
 /** A recipient's record in one campaign, as {@link CampaignStore.exportRecipient} returns it. */
 export interface RecipientRecord {
   campaignId: string
   /** Confirmed sends. */
   sent: number
   /** Recent deliveries, oldest first. */
-  deliveries: Array<{ state: 'queued' | 'sent' | 'failed'; at: number; error?: string }>
+  deliveries: Array<{ state: TrackedState; at: number; error?: string }>
 }
 
 /** Outcome of {@link CampaignStore.settle}. */
 export interface SettleOutcome {
-  state: 'sent' | 'failed'
+  /** `unknown` keeps the slot until a later settlement says what happened. */
+  state: 'sent' | 'failed' | 'unknown'
   error?: string
 }
 

@@ -9,7 +9,7 @@
  * runner and the harness provides the delivery-id codec).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { ReserveInput } from '../packages/campaigns/src/types.js'
+import type { ReservationOutcome, ReserveInput } from '../packages/campaigns/src/types.js'
 import type { CampaignStore } from '../packages/campaigns/src/store.js'
 
 export interface CampaignStoreHarness {
@@ -33,7 +33,7 @@ export function runCampaignStoreConformance(name: string, harness: CampaignStore
     })
     afterEach(async () => { await teardown() })
 
-    const reserve = (overrides: Partial<ReserveInput> = {}): Promise<'reserved' | 'duplicate' | 'limit'> => {
+    const reserve = (overrides: Partial<ReserveInput> = {}): Promise<ReservationOutcome> => {
       const input = { tenantId: 'a', campaignId: 'sale', recipientId: 'r1', maxPerRecipient: 1, now, ttlMs: TTL, ...overrides }
       const deliveryId = overrides.deliveryId ?? harness.deliveryId(input.tenantId, input.campaignId, input.recipientId)
       return store.reserve({ ...input, deliveryId })
@@ -154,6 +154,40 @@ export function runCampaignStoreConformance(name: string, harness: CampaignStore
       expect(await store.deleteCampaign('a', 'sale')).toBe(false)
       expect(await store.campaigns('a')).toEqual(['news'])
       expect(await store.exportRecipient('a', 'r2')).toEqual([])
+    })
+
+    it('renew keeps a reservation alive; an expired or settled one cannot be renewed', async () => {
+      const id = harness.deliveryId('a', 'sale', 'r1')
+      await reserve({ deliveryId: id })
+      now = T0 + TTL - 1
+      await store.renew(id, { now, ttlMs: TTL })
+      now = T0 + TTL + 1
+      expect(await reserve()).toBe('duplicate')
+      now = T0 + 3 * TTL
+      await expect(store.renew(id, { now, ttlMs: TTL })).rejects.toMatchObject({ name: 'UnknownDeliveryError' })
+      expect(await reserve()).toBe('reserved')
+    })
+
+    it('a delivery interrupted while sending keeps its slot until somebody settles it', async () => {
+      const id = harness.deliveryId('a', 'sale', 'r1')
+      await reserve({ deliveryId: id })
+      await store.renew(id, { now, ttlMs: TTL, sending: true })
+      await expect(store.renew(id, { now, ttlMs: TTL, sending: true })).rejects.toMatchObject({ name: 'UnknownDeliveryError' })
+      expect(await reserve()).toBe('duplicate')
+      expect(await store.unresolved('a', 'sale', 'r1')).toEqual([])
+      now = T0 + 100 * TTL
+      expect(await reserve()).toBe('unknown')
+      expect(await reserve()).toBe('unknown')
+      expect(await store.unresolved('a', 'sale', 'r1')).toEqual([id])
+      expect(await store.sentCount('a', 'sale', 'r1')).toBe(0)
+      expect(await store.settle(id, { state: 'failed', error: 'checked' }, { now })).toMatchObject({ state: 'failed' })
+      const second = harness.deliveryId('a', 'sale', 'r1')
+      expect(await reserve({ deliveryId: second })).toBe('reserved')
+      expect(await store.settle(second, { state: 'unknown' }, { now })).toMatchObject({ state: 'unknown' })
+      expect(await reserve()).toBe('unknown')
+      await store.settle(second, { state: 'sent' }, { now })
+      expect(await store.sentCount('a', 'sale', 'r1')).toBe(1)
+      expect(await reserve()).toBe('duplicate')
     })
 
     it('rejects malformed inputs and unknown delivery ids', async () => {

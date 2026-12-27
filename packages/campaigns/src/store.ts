@@ -6,17 +6,25 @@
  * The per-(tenant, campaign, recipient) state document is the atomic unit: a
  * reservation, its settlement and the `sent` counter live together, so two workers can
  * never exceed `maxPerRecipient` and a settled delivery is never counted twice. A
- * reservation that is not settled before its TTL stops reserving the slot.
+ * reservation that is not settled before its TTL stops reserving the slot, unless its message
+ * was already being sent: then its outcome is `unknown` and the slot waits for a settlement.
  */
 
-import type { Delivery, RecipientRecord, ReserveInput, ReservationOutcome, SettleOutcome } from './types.js'
+import type { Delivery, RecipientRecord, RenewInput, ReserveInput, ReservationOutcome, SettleOutcome } from './types.js'
 
 export interface CampaignStore {
   /** Reserve one send slot for a recipient, or explain why it cannot be reserved. */
   reserve(input: ReserveInput): Promise<ReservationOutcome>
   /**
-   * Settle a queued delivery (from its encoded id) as `sent` (counts) or `failed`
-   * (releases the slot).
+   * Extend a live reservation; with `sending`, also record that its message is about to go out.
+   * @throws {UnknownDeliveryError} when it expired, was settled or (with `sending`) already began.
+   */
+  renew(deliveryId: string, input: RenewInput): Promise<void>
+  /** Ids of the recipient's deliveries in state `unknown`. */
+  unresolved(tenantId: string, campaignId: string, recipientId: string): Promise<string[]>
+  /**
+   * Settle a delivery not settled yet (from its encoded id) as `sent` (counts), `failed`
+   * (releases the slot) or `unknown` (keeps it until another settlement).
    * @throws {UnknownDeliveryError} when the id is unknown or was already settled.
    */
   settle(deliveryId: string, outcome: SettleOutcome, options?: { now?: number }): Promise<Delivery>
