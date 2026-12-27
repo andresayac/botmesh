@@ -61,7 +61,7 @@ Reports are welcome for:
 - Cross-tenant or cross-bot isolation failures.
 - Vulnerabilities caused by official plugin or provider contracts.
 
-Third-party services, unofficial community plugins, unsupported package versions and social engineering are outside the direct maintenance scope, although integration weaknesses may still be reported when BotWA contributes to the impact.
+Third-party services, unofficial community plugins, unsupported package versions and social engineering are outside the direct maintenance scope, although integration weaknesses may still be reported when BotMesh contributes to the impact.
 
 ## Security work
 

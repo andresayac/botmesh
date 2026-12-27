@@ -31,6 +31,7 @@ const provider = new GoHighLevelProvider({
   webhooks reciben `401`, actualiza el paquete o pasa en `publicKey` la clave
   nueva de la guía de webhooks de HighLevel (un PEM o un array).
 - Media solo desde URLs públicas; `template` se traduce a `templateId`.
+- `ctx.markRead()` pone a cero los no leídos en el CRM; el contacto no ve nada.
 - El cuerpo HTML de un Email llega como texto plano en `ctx.body`;
   `ctx.raw.body` conserva el HTML y `ctx.chat.platformData.subject` el asunto.
 

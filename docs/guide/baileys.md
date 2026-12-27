@@ -5,6 +5,12 @@ Links with a QR code (or a pairing code, `pairingPhoneNumber`) and keeps the ses
 `sessionsDir` (`./sessions/<session>`), or [in a database](#session-in-a-database): later starts reconnect without a QR. It
 depends on the exact `@whiskeysockets/baileys` `7.3.1`; the README explains the pin and the upgrade policy.
 
+::: warning Unofficial: the number can be banned
+Automating WhatsApp Web can break WhatsApp's terms. Use a number you can afford to lose and
+avoid bulk sends. Sends are paced by default ([rate limiting](/guide/rate-limiting)). The official route is the
+[WhatsApp Cloud API](/guide/whatsapp-cloud-api).
+:::
+
 ## Install
 
 ```bash

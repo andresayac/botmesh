@@ -170,6 +170,15 @@ function attachmentMessage(type: 'image' | 'video' | 'audio' | 'file', url: stri
 }
 
 /**
+ * The caption of an image, video or document, as the text messages that follow it: a Send API
+ * attachment carries none.
+ */
+export function captionMessages(content: OutboundContent): Array<Record<string, unknown>> {
+  if (content.kind !== 'image' && content.kind !== 'video' && content.kind !== 'document') return []
+  return content.caption?.trim() ? textMessages(content.caption) : []
+}
+
+/**
  * Map content to the ordered list of Send API `message` payloads that carry it.
  * Most kinds are a single message. Several messages, so no text is cut: a `list`
  * (its text, then the generic template), `buttons` whose text exceeds the 640-char

@@ -117,13 +117,16 @@ await ctx.contact('573001234567', 'Bot de soporte')
 `ctx.buttons(text, buttons)` envía contenido de botones normalizado. Cómo
 aterriza depende del provider:
 
-- **`@botmesh/baileys`** — los botones/listas interactivos nativos están
-  muertos en el protocolo actual de WhatsApp Web, así que se degradan a un
-  **menú de texto numerado**. Un menú numerado (`.choose()` en un flow, o
-  `c.choose()` en una conversación — ver [Flujos](./flujos)) o una encuesta
-  real suele leerse mejor.
-- **`@botmesh/meta`** (Cloud API) — botones/listas/templates nativos.
-- **`@botmesh/telegram`** — teclados inline nativos.
+- **Nativos** en la Cloud API, Gupshup, Messenger, Instagram (quick replies),
+  Telegram, Discord y los DMs de TikTok.
+- **Baileys**: un **menú de texto numerado** por defecto. `interactive: 'native'` envía
+  botones y listas reales ([detalles](./baileys)); pruébalos antes en teléfonos reales.
+- **Texto numerado** en Evolution, WPPConnect, Twilio, HighLevel y email. El enlace de un
+  botón con `url` se conserva en el texto.
+
+En una conversación, `.choose()` (flujos) y `c.choose()` aceptan tanto la pulsación como el
+número o el título escritos: ver [Flujos](./flujos). Los límites de cada canal están en la
+[matriz de capacidades](./canales#matriz-de-capacidades).
 
 ```ts
 await ctx.buttons('Elige una', [
@@ -131,8 +134,9 @@ await ctx.buttons('Elige una', [
   { id: 'b', title: 'Opción B' },
 ])
 
-// Las encuestas son nativas en Baileys y Telegram. La Cloud API no tiene
-// encuestas: ahí ctx.poll() rechaza con UnsupportedContentError — usa botones.
+// Las encuestas son nativas en Baileys, Evolution, WPPConnect, Telegram y Discord.
+// En el resto ctx.poll() rechaza con UnsupportedContentError: usa botones.
+// Los votos solo le llegan al bot en Baileys y Telegram.
 await ctx.poll('¿Qué prefieres?', ['Opción A', 'Opción B'])
 
 // Selección múltiple
@@ -213,12 +217,11 @@ En providers que no pueden enviar reacciones, `ctx.react` resuelve
 
 | Transporte | typing | delay | edit | react |
 | --- | --- | --- | --- | --- |
-| WhatsApp (Baileys) | nativo | nativo | degradado (mensaje nuevo) | nativo |
+| Baileys, Evolution, WPPConnect | nativo | nativo | nativo (texto) | nativo |
+| Telegram, Discord | nativo | nativo | nativo | nativo |
 | WhatsApp Cloud API | no soportado | nativo | degradado (mensaje nuevo) | nativo |
-| Messenger | nativo | nativo | degradado (mensaje nuevo) | no soportado (skipped) |
-| Instagram | nativo | nativo | degradado (mensaje nuevo) | no soportado (skipped) |
-| Telegram | nativo | nativo | nativo | nativo |
-| Discord | nativo | nativo | nativo | nativo |
+| Messenger, Instagram, Twilio, TikTok | nativo | nativo | degradado (mensaje nuevo) | no soportado (skipped) |
+| Gupshup, HighLevel, Email | no soportado | nativo | degradado (mensaje nuevo) | no soportado (skipped) |
 
 ## Otras acciones
 

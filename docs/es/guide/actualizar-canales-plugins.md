@@ -5,6 +5,53 @@ Estos son los cambios desde la primera alpha (`@botmesh/core@2.0.0-alpha.2` y el
 canales, stores y plugins. Cada uno dice qué cambió y qué hacer. La mayoría de los bots no
 necesitan ningún cambio.
 
+## Todos los canales
+
+Lo que cambió para un bot que corría sobre una de las primeras alphas de 2.0, sea cual sea su canal:
+
+- **`ctx.timestamp` es milisegundos epoch en todas partes.** Baileys, la Cloud API y
+  `MockProvider` informaban segundos epoch. Quita cualquier `* 1000`
+  (`new Date(ctx.timestamp)` ya es correcto). Lo mismo vale para los timestamps de
+  `InboundMessage`, `InboundInteraction` y `DeliveryStatus` en hooks propios. Un provider
+  de terceros que aún emite segundos sigue funcionando: el core convierte un valor menor
+  que `1e12` para `ctx.timestamp` y el log de mensajes, pero actualízalo para emitir ms
+  (`assertInboundContract` lo detecta).
+- **Las pulsaciones de botones en Telegram** llevan la hora de recepción, no la fecha del
+  mensaje que tiene el teclado.
+- **Se quitaron métodos que no hacían nada**: `CloudAPIProvider#typing()` y
+  `#deleteMessage()`, `TelegramProvider#markRead()` y `DiscordProvider#markRead()`. Usa
+  `ctx.typing()`/`ctx.delete()`/`ctx.markRead()` (que ahí no hacen nada) o
+  `provider.typing?.(…)`.
+- **El texto largo se divide** en varios mensajes en vez de rechazar con
+  `PayloadTooLargeError`. `new Bot({ splitLongText: false })` recupera el comportamiento
+  anterior. Los hooks `before('send')` siguen corriendo una vez por mensaje (sobre el texto
+  completo, antes de dividirlo); los `after('send')`, una vez por parte.
+- **Demasiadas opciones rechazan** en Discord (más de 25 botones u opciones de menú, más
+  de 10 respuestas de encuesta), Messenger (más de 3 botones, más de 10 filas de lista) e
+  Instagram (más de 13 quick replies) con `UnsupportedContentError`; antes descartaban
+  las opciones sobrantes en silencio.
+- **Discord difiere las interacciones sin responder** tras 2 s.
+  `autoAcknowledgeMs: false` recupera el comportamiento anterior. Un
+  `ctx.acknowledge('texto')` tardío sale entonces como followup; sin `appId` ni id de
+  aplicación recibido de Discord, rechaza.
+- **`MockProvider`** informa `capabilities.typing` y `readReceipts` como `false` salvo que
+  exista un método `typing()`/`markRead()` (antes tampoco tenían efecto), y emite
+  timestamps en ms epoch.
+- **`RateLimitedError.retryAfterMs`** tiene un tope de 24 h.
+- **Las encuestas de Telegram se envían no anónimas** para que sus votos lleguen al bot
+  como eventos `'poll'`. `new TelegramProvider({ anonymousPolls: true })` mantiene las
+  encuestas anónimas.
+- **Las ediciones de Discord se entregan** como mensajes con el `ref.id` original; un
+  handler que no deba verlas comprueba `isEditedMessage(ctx)` o usa
+  `editedMessages: 'ignore'`.
+- **Helpers renombrados** (los nombres antiguos son alias deprecados hasta v3):
+  `pollTimeout` de Telegram (segundos) → `pollTimeoutMs`; `toProviderError` →
+  `toTelegramError`, `toTikTokError`; `toEmailProviderError` → `toEmailError`; el
+  `toProviderError` de `@botmesh/meta` → `toGraphError` de `@botmesh/graph-core`.
+  Discord, Messenger e Instagram quitaron su `toProviderError` de las alphas antes de su
+  primera publicación en npm: usa `toDiscordError`, `toMessengerError` y
+  `toInstagramError`.
+
 ## Paquetes públicos
 
 ### Canales con webhook

@@ -9,7 +9,7 @@
  * send, location or contact cards — those degrade or throw per capability.
  */
 
-import { UnsupportedContentError, splitMessage, type MediaSource, type OutboundContent } from '@botmesh/core'
+import { UnsupportedContentError, splitMessage, type Button, type MediaSource, type OutboundContent } from '@botmesh/core'
 
 const URL_RE = /^https?:\/\//i
 
@@ -92,6 +92,19 @@ function quickReplies(kind: 'buttons' | 'card', buttons: ReadonlyArray<{ id: str
   })
 }
 
+/**
+ * A quick reply cannot open a link, so a button with `url` goes into the text (`Pay: https://…`)
+ * and the others stay as chips.
+ */
+function withLinks(text: string, buttons: ReadonlyArray<Button>): { text: string; chips: Button[] } {
+  const links = buttons.filter((b) => b.url)
+  if (links.length === 0) return { text, chips: [...buttons] }
+  return {
+    text: [text, links.map((b) => `${b.title}: ${b.url}`).join('\n')].filter((s) => s.trim()).join('\n\n'),
+    chips: buttons.filter((b) => !b.url),
+  }
+}
+
 function attachment(type: string, url: string): Record<string, unknown> {
   return { attachment: { type, payload: { url, is_reusable: true } } }
 }
@@ -102,7 +115,7 @@ function listAsText(content: Extract<OutboundContent, { kind: 'list' }>): string
   let n = 1
   for (const section of content.sections) {
     if (section.title) lines.push(section.title)
-    for (const row of section.rows) lines.push(`${n++}. ${row.title}`)
+    for (const row of section.rows) lines.push(`${n++}. ${row.title}${row.description ? ` — ${row.description}` : ''}`)
   }
   return [content.text, lines.join('\n'), content.footer].filter(Boolean).join('\n\n')
 }
@@ -128,8 +141,9 @@ export function toOutbound(content: OutboundContent): Record<string, unknown> {
 
     case 'buttons': {
       // IG supports quick replies (tappable chips), NOT structured buttons.
-      if (content.buttons.length === 0) return { text: content.text }
-      return { text: quickReplyText('buttons', content.text), quick_replies: quickReplies('buttons', content.buttons) }
+      const { text, chips } = withLinks(content.text, content.buttons)
+      if (chips.length === 0) return { text }
+      return { text: quickReplyText('buttons', text), quick_replies: quickReplies('buttons', chips) }
     }
 
     case 'list':
@@ -138,8 +152,8 @@ export function toOutbound(content: OutboundContent): Record<string, unknown> {
 
     case 'card': {
       // Degrades to text; its buttons survive as quick replies.
-      const text = [content.title, content.body].filter(Boolean).join('\n')
-      return content.buttons?.length ? { text: quickReplyText('card', text), quick_replies: quickReplies('card', content.buttons) } : { text }
+      const { text, chips } = withLinks([content.title, content.body].filter(Boolean).join('\n'), content.buttons ?? [])
+      return chips.length ? { text: quickReplyText('card', text), quick_replies: quickReplies('card', chips) } : { text }
     }
 
     case 'native':

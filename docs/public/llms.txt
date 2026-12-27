@@ -100,7 +100,7 @@
 - [Upgrade notes: channels & plugins](https://botmesh.afaya.com.co/guide/upgrade-channels-plugins)
 - [Migrating to stable: behaviour (English defaults, retries/maxAttempts, sends need a running bot)](https://botmesh.afaya.com.co/guide/migration-2)
 - [Migrating to stable: dependencies](https://botmesh.afaya.com.co/guide/migration)
-- [Coming from v1 (bot-whatsapp/BuilderBot): mapping and behaviour changes](https://botmesh.afaya.com.co/guide/migration-v1)
+- [Coming from v1 (@bot-wa/bot-wa-baileys): mapping and behaviour changes](https://botmesh.afaya.com.co/guide/migration-v1)
 - [Troubleshooting: install errors, 428 handshake, LID identity, webhook signatures, rate limits](https://botmesh.afaya.com.co/guide/troubleshooting)
 - [FAQ](https://botmesh.afaya.com.co/guide/faq)
 - Examples (each one complete bot.js with a tested transcript; index: https://botmesh.afaya.com.co/examples): beginner: [greeting bot](https://botmesh.afaya.com.co/examples/greeting-bot), [FAQ bot](https://botmesh.afaya.com.co/examples/faq-bot), [send messages](https://botmesh.afaya.com.co/examples/messages), [menu bot with choose() and buttons](https://botmesh.afaya.com.co/examples/menu-bot), [poll bot](https://botmesh.afaya.com.co/examples/poll-bot), [media replies](https://botmesh.afaya.com.co/examples/media), [reminder bot with delay/cron](https://botmesh.afaya.com.co/examples/reminders), [registration flow](https://botmesh.afaya.com.co/examples/registration-flow); intermediate: [shopping flow](https://botmesh.afaya.com.co/examples/shopping-flow), [support with timeout](https://botmesh.afaya.com.co/examples/support-flow), [rate-limiter plugin](https://botmesh.afaya.com.co/examples/rate-limiter), [appointment booking](https://botmesh.afaya.com.co/examples/appointment-booking), [order tracking](https://botmesh.afaya.com.co/examples/order-tracking), [human handoff](https://botmesh.afaya.com.co/examples/human-handoff), [multi-language bot](https://botmesh.afaya.com.co/examples/multi-language), [group bot](https://botmesh.afaya.com.co/examples/group-bot), [WhatsApp and Telegram at once](https://botmesh.afaya.com.co/examples/whatsapp-and-telegram)
@@ -110,8 +110,7 @@
 ## Package status (45 packages)
 Public = published on npm and covered by semver (beta versions until the stable
 release, see above). Experimental = real, tested
-implementation but private/unpublished, API may change. Prototype = private, minimal,
-in-memory sketch; not for production.
+implementation but private/unpublished, API may change.
 
 Public (36 packages):
 - @botmesh/core — Bot engine, IProvider v2, flows/conversations, hooks, plugins, scheduler, DI, MemoryStore, ctx.user, handoff, access lists, i18n, ctx.stream, bot.broadcast/trigger/metrics, golden transcripts, testing kit (createTestBot/MockProvider/ChaosProvider/golden transcripts/MemoryCoordinator from '@botmesh/core/testing'), `botmesh dev` terminal simulator ('@botmesh/core/dev'). Entries: '@botmesh/core' = what an app needs; '@botmesh/core/spi' = for authors of stores, durability backends (KvDurability, MemoryKv, KvInbox/KvOutbox, computeBackoff), schedule stores (MemoryScheduleStore, isScheduleClaimable, applyScheduleComplete), leases (MemoryLeaseProvider), coordinators, tracer integrations and transports (toInboundLocation, messageKey, form helpers), with semver; '@botmesh/core/internal' = engine classes (Dispatcher, ConversationRuntime, HookSystem, Scheduler, createPacer…), no semver — never import it from app code

@@ -4,6 +4,12 @@
 a self-hosted gateway on WhatsApp Web (WA-JS). REST with a Bearer token;
 webhooks authenticated with a token in the webhook URL.
 
+::: warning Unofficial: the number can be banned
+Automating WhatsApp Web can break WhatsApp's terms. Use a number you can afford to lose and
+avoid bulk sends. This provider does not pace its sends. The official route is the
+[WhatsApp Cloud API](/guide/whatsapp-cloud-api).
+:::
+
 ## Install
 
 ```bash

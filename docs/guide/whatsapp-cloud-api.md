@@ -62,9 +62,10 @@ const provider = new CloudAPIProvider({
   `OutsideSessionWindowError`. The optional `sessionWindow` manager reopens
   the chat with a template and retries: see
   [24-hour window and pricing](/guide/session-window).
-- No groups, typing or polls in the API, and no delete for everyone: the
-  provider has no `typing()` or `deleteMessage()`, so `ctx.typing()` and
-  `ctx.delete()` do nothing (see the [cross-channel contract](/guide/channels#cross-channel-contract)).
+- The API has no polls and cannot delete a message for everyone. It does have a typing
+  indicator and groups (for Official Business Accounts), but this provider does not
+  support them yet: `ctx.typing()` and `ctx.delete()` do nothing, and a group message is
+  handled as a private chat with its author, so keep the number out of groups.
 - Text over 4096 characters is split into several messages by the core.
 - While the bot is stopped, `ingest()` answers `503`, so Meta redelivers the
   webhook after the restart.

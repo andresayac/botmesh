@@ -60,7 +60,7 @@ app.listen(3000)
 | `text` | `Body` (max 1600 characters: `@botmesh/core` splits longer text into several messages; a direct `provider.send()` over the limit rejects locally with `PayloadTooLargeError`) |
 | `image` / `video` / `document` / `audio` / `voice` / `sticker` | `MediaUrl` (**public URL**; Buffer/path → `UnsupportedContentError`) |
 | `location` | `PersistentAction: geo:lat,lng\|label` |
-| `buttons` / `list` | numbered text menu (Twilio's interactive ones require Content Templates) |
+| `buttons` / `list` | numbered text menu, with the link of a URL button and the description of a row (Twilio's interactive ones require Content Templates) |
 | `template` | `ContentSid` (= `name`) + `ContentVariables` (= `components`) |
 | `native` (`provider: 'twilio'`) | Messages API parameters as-is |
 

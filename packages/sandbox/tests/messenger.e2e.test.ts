@@ -83,9 +83,10 @@ describe('Messenger simulator + MessengerProvider over real HTTP', () => {
     expect(rec.sendErrors[0]).toBeInstanceOf(ProviderError)
   })
 
-  it('sends hosted media by URL', async () => {
+  it('sends hosted media by URL and its caption as text', async () => {
     await h.sim.sendText('foto')
     expect((await h.sim.waitForOutbound((r) => r.kind === 'image')).media?.url).toBe('https://example.com/pan.jpg')
+    expect((await h.sim.waitForOutbound((r) => r.kind === 'text')).text).toBe('una foto')
     expect(h.sim.issues()).toEqual([])
   })
 

@@ -64,10 +64,10 @@ const provider = new CloudAPIProvider({
   `OutsideSessionWindowError`. El gestor opcional `sessionWindow` reabre el
   chat con una plantilla y reintenta: ver
   [Ventana de 24 h y costos](/es/guide/ventana-24h).
-- La API no tiene grupos, indicador de escritura ni encuestas, ni borrado para
-  todos: el provider no tiene `typing()` ni `deleteMessage()`, así que
-  `ctx.typing()` y `ctx.delete()` no hacen nada (ver el
-  [contrato común de los canales](/es/guide/canales#contrato-comun-de-los-canales)).
+- La API no tiene encuestas ni puede borrar un mensaje para todos. Sí tiene indicador de
+  escritura y grupos (para Official Business Accounts), pero este provider aún no los
+  admite: `ctx.typing()` y `ctx.delete()` no hacen nada, y un mensaje de grupo se trata
+  como un chat privado con su autor, así que no metas el número en grupos.
 - El core divide en varios mensajes el texto de más de 4096 caracteres.
 - Con el bot parado, `ingest()` responde `503`, así que Meta reenvía el
   webhook tras el reinicio.
