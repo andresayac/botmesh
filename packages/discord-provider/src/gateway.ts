@@ -257,6 +257,7 @@ export class GatewaySocket {
       this.cfg.connection({
         state: 'closed',
         reason: 'sessionInvalid',
+        terminal: true,
         detail: { code, message: CLOSE_MEANINGS[code] ?? 'Fatal gateway close' },
       })
       return

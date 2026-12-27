@@ -120,6 +120,27 @@ describe('reconnect exhaustion', () => {
   })
 })
 
+describe('terminal closes', () => {
+  const closesOf = async (statusCode: number, config: Record<string, unknown> = {}, attempts = 0) => {
+    const p = make(config)
+    await p.start()
+    const closed: Array<[reason: string | undefined, terminal: boolean | undefined]> = []
+    p.onEvent((e) => { if (e.kind === 'connection' && e.update.state === 'closed') closed.push([e.update.reason, e.update.terminal]) })
+    ;(p as unknown as { reconnectAttempts: number }).reconnectAttempts = attempts
+    await sockOf(p)!.handler!({ 'connection.update': { connection: 'close', lastDisconnect: { error: new Boom('x', { statusCode }) } } })
+    await p.stop()
+    return closed
+  }
+  it('marks only the closes nothing will reconnect from', async () => {
+    expect((await closesOf(408))[0]).toEqual(['transient', undefined])
+    expect((await closesOf(408, {}, 10)).slice(0, 2)).toEqual([['transient', undefined], ['transient', true]])
+    expect((await closesOf(440))[0]).toEqual(['sessionTakenOver', true])
+    expect((await closesOf(403))[0]?.[1]).toBe(true)
+    expect((await closesOf(515))[0]).toEqual(['transient', undefined])
+    expect((await closesOf(408, { reconnect: false }))[0]).toEqual(['transient', true])
+  })
+})
+
 describe('QR handler failures', () => {
   it('logs a rejecting or throwing qr.handler instead of crashing', async () => {
     const unhandled: unknown[] = []

@@ -299,8 +299,8 @@ export class TelegramProvider implements IProvider<unknown> {
   private announce(e: InboundEvent): void {
     this.fan(e)?.catch(() => {})
   }
-  private emitConnection(state: ConnectionState, reason?: DisconnectReason, detail?: string): void {
-    this.announce({ kind: 'connection', update: { state, reason, detail: detail ? { message: detail } : undefined } })
+  private emitConnection(state: ConnectionState, reason?: DisconnectReason, detail?: string, terminal = false): void {
+    this.announce({ kind: 'connection', update: { state, reason, ...(terminal ? { terminal } : {}), detail: detail ? { message: detail } : undefined } })
   }
 
   /* Lifecycle -------------------------------------------------------------- */
@@ -422,13 +422,13 @@ export class TelegramProvider implements IProvider<unknown> {
             this.logger.error('getUpdates conflicts with an active webhook: call deleteWebhook, or use `polling: false` and ingest()')
           }
           this.running = false
-          this.emitConnection('closed', 'sessionTakenOver', detail)
+          this.emitConnection('closed', 'sessionTakenOver', detail, true)
           break
         }
         // A revoked / wrong token never recovers by retrying: stop and surface it.
         if (/unauthorized/i.test(detail)) {
           this.running = false
-          this.emitConnection('closed', 'sessionInvalid', detail)
+          this.emitConnection('closed', 'sessionInvalid', detail, true)
           break
         }
         // Exponential backoff with a ceiling so a sustained network outage

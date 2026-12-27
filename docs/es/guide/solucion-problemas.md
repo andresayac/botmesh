@@ -80,7 +80,7 @@ El provider informa el motivo en el evento `connection`:
 | --- | --- | --- |
 | `sessionInvalid` | Desvinculaste el dispositivo desde el teléfono. El provider borra la carpeta de esa sesión. | Escanea el QR nuevo. |
 | `sessionTakenOver` | Otro proceso usa la misma sesión, o WhatsApp lo prohibió. El provider **no** reconecta, para proteger el número. | Detén la otra instancia (un deploy viejo, otra terminal) y arranca de nuevo. |
-| `transient` | Una caída de red o un error del servidor (incluido el código 500; la sesión se conserva). El provider reintenta con backoff (hasta 10 intentos por defecto). | Nada; ajusta `reconnect: { maxAttempts, baseMs, capMs }` si hace falta. |
+| `transient` | Una caída de red o un error del servidor (incluido el código 500; la sesión se conserva). El provider reintenta con backoff (hasta 10 intentos por defecto). | Nada mientras reintenta. Tras el último intento la actualización lleva `terminal: true` y el bot se queda caído: reinicia el proceso (ver [Comprobaciones de salud](./deploy#comprobaciones-de-salud)) o sube `reconnect: { maxAttempts, baseMs, capMs }`. |
 
 ### La misma persona aparece con dos ids, o un flujo deja de esperar la respuesta
 

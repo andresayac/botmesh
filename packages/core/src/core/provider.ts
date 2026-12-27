@@ -759,6 +759,12 @@ export interface ConnectionUpdate {
   reason?: DisconnectReason
   /** Advisory reconnect delay (ms) when reason === 'rateLimited'. */
   retryAfterMs?: number
+  /**
+   * `true` on a `'closed'` the provider will not recover from by itself: nothing reconnects until
+   * `start()` runs again. With `reason: 'transient'` (attempts used up) restarting the process
+   * helps; with any other reason somebody has to act first.
+   */
+  terminal?: boolean
   detail?: { code?: string | number; message?: string }
 }
 
