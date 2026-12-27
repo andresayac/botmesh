@@ -43,6 +43,10 @@ export interface IgMessage {
   is_deleted?: boolean
   /** True when IG could not render the message for the API (unsupported type). */
   is_unsupported?: boolean
+  /** Notice for the business that the Business Agent (or an admin) handed the thread over; not customer input. */
+  admin_text?: unknown
+  /** Why the thread was handed over (same notice as {@link IgMessage.admin_text}). */
+  handoff_reason?: unknown
   attachments?: IgAttachment[]
   quick_reply?: { payload?: string }
   reply_to?: { mid?: string }
@@ -267,12 +271,18 @@ export function parseInbound(body: IgWebhookBody, selfId?: string): InboundEvent
         if (id) events.push({ kind: 'message-deleted', deletion: { ref: { id, chatId }, deletedBy: chatId, timestamp: eventTime(ev.timestamp) } })
         continue
       }
+      // A Business Agent hand-over notice is addressed to the business: answering it would
+      // talk to the customer, or count as their reply in a conversation.
+      if (msg.admin_text != null || msg.handoff_reason != null) continue
       // Quick reply tap → interaction (IG has no structured postback buttons).
       const quickReply = rec<{ payload?: unknown }>(msg.quick_reply)
       if (quickReply) {
         events.push({ kind: 'interaction', interaction: toInteraction(ev, chatId, str(quickReply.payload) ?? '', str(msg.mid)) })
         continue
       }
+      // No text, attachment or payload: a notice this version does not know, not something the
+      // user said. `is_unsupported` is the exception: the user did send something.
+      if (!str(msg.text) && !msg.is_unsupported && !arr(msg.attachments).some((a) => rec(a) !== undefined)) continue
       for (const message of toMessages(ev, chatId, msg, selfId)) events.push({ kind: 'message', message })
     }
   }

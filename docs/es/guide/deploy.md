@@ -290,6 +290,22 @@ createServer((req, res) => {
 - `@botmesh/server` sirve `/healthz` y
   `/readyz` junto a las rutas de webhooks: ver [Servidor de webhooks](./servidor).
 
+Un canal de socket (Baileys, Discord) puede dejar de reconectar del todo mientras el
+proceso sigue vivo y `/healthz` responde `200`. Ese cierre lleva `terminal: true`. Con
+`reason: 'transient'` se agotaron los intentos y un proceso nuevo ayuda, así que
+termina y deja que Docker, systemd o PM2 lo arranque otra vez (Docker Compose no
+reinicia un contenedor que solo está *unhealthy*). Con cualquier otro motivo (sesión
+tomada por otra instancia, sesión ilegible, token revocado) reiniciar no ayuda: avisa
+a alguien.
+
+```ts
+bot.on('connection', (update) => {
+  if (!update.terminal) return // el provider reconecta solo
+  bot.logger.error({ reason: update.reason }, 'the provider stopped reconnecting')
+  if (update.reason === 'transient') bot.stop({ drain: true }).finally(() => process.exit(1))
+})
+```
+
 ```yaml
 # docker-compose.yml, dentro del servicio bot
     healthcheck:

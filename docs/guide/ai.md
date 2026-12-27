@@ -132,6 +132,12 @@ bot.plug(aiPlugin({
 The plugin calls OpenAI through Chat Completions, not the Responses API: pick a
 model that supports it, such as `gpt-5.4-mini`.
 
+With `tools`, pick a GPT-5.x model or `gpt-6-luna`. From GPT-5.4 on, Chat
+Completions only runs tools without reasoning, so the plugin sends
+`reasoning_effort: 'none'` in those requests (`extraBody` overrides it). The
+GPT-6 Astra, Sol and Terra models need the Responses API for tools and do not
+work with them here.
+
 `baseUrl` targets any OpenAI-compatible server (vLLM, LM Studio, a gateway) or
 Azure OpenAI. The output-token cap is sent as `max_completion_tokens` to OpenAI
 itself and to Azure OpenAI (`api.openai.com`, `*.openai.azure.com`,

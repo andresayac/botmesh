@@ -37,6 +37,8 @@ export interface BotCoordinationDeps {
   emit: (event: string, payload: unknown) => void
   /** The bot's error path (`'error'` event or log). */
   reportError: (error: unknown, ctx?: DispatchContext) => void
+  /** This replica holds the provider session and its transport started (`providerSession: 'leader'`). */
+  onProviderLeader?: () => void
   /** The store writes checkpoints with compare-and-set (`setCheckpointIf`); `false` logs a warning on start. */
   casCheckpoints?: boolean
 }
@@ -213,6 +215,7 @@ export class BotCoordination {
         await provider.start()
         started = true
         this.leadership = lead
+        this.deps.onProviderLeader?.()
         await Promise.race([untilAborted(lead.signal, stop), down])
       } catch (error) {
         reportError(error)

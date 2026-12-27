@@ -46,7 +46,7 @@ export type { ToolLoopOptions, ToolLoopResult } from './tools/runner.js'
 export { confirmWith, classifyConfirmation, DEFAULT_YES, DEFAULT_NO } from './tools/confirm.js'
 export type { ConfirmWithOptions, ConfirmVocabulary } from './tools/confirm.js'
 export { argLines, summarizeValue } from './tools/present.js'
-export type { ChatToolLedger } from './tools/ledger.js'
+export type { ChatToolLedger, UnsettledRun } from './tools/ledger.js'
 export { formatMarkdown, formatMarkdownStream } from './format.js'
 export type { FormatMarkdownOptions, TextFormat } from './format.js'
 

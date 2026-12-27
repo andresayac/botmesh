@@ -301,7 +301,7 @@ describe('TelegramProvider long-poll', () => {
     })
     const p = new TelegramProvider({ token: 'TOK', errorBackoffMs: 5, pollIdleMs: 5 })
     const reasons: Array<string | undefined> = []
-    p.onEvent((e) => { if (e.kind === 'connection') reasons.push(e.update.reason) })
+    p.onEvent((e) => { if (e.kind === 'connection') reasons.push(e.update.terminal ? e.update.reason : undefined) })
     await p.start()
     await waitFor(() => reasons.includes('sessionTakenOver'))
     await p.stop()

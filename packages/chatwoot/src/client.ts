@@ -248,11 +248,12 @@ export class ChatwootClient {
   }
 
   /** Post a message; resolves the Chatwoot message id (when returned). */
-  async createMessage(conversationId: number, input: { content: string; messageType: ChatwootMessageType; private?: boolean }): Promise<number | undefined> {
+  async createMessage(conversationId: number, input: { content: string; messageType: ChatwootMessageType; private?: boolean; contentAttributes?: Record<string, unknown> }): Promise<number | undefined> {
     const res = asObject(await this.request('POST', `/conversations/${conversationId}/messages`, {
       content: input.content,
       message_type: input.messageType,
       private: input.private ?? false,
+      ...(input.contentAttributes ? { content_attributes: input.contentAttributes } : {}),
     }))
     return asNumber(res.id)
   }

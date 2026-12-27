@@ -80,7 +80,7 @@ The provider reports the reason on the `connection` event:
 | --- | --- | --- |
 | `sessionInvalid` | The device was unlinked from the phone. The provider deletes that session's folder. | Scan the new QR. |
 | `sessionTakenOver` | Another process uses the same session, or WhatsApp forbade it. The provider does **not** reconnect, to protect the number. | Stop the other instance (an old deploy, a second terminal), then start again. |
-| `transient` | A network drop or a server error (including code 500; the session is kept). The provider retries with backoff (up to 10 attempts by default). | Nothing; tune `reconnect: { maxAttempts, baseMs, capMs }` if needed. |
+| `transient` | A network drop or a server error (including code 500; the session is kept). The provider retries with backoff (up to 10 attempts by default). | Nothing while it retries. After the last attempt the update carries `terminal: true` and the bot stays down: restart the process (see [Health checks](./deploy#health-checks)) or raise `reconnect: { maxAttempts, baseMs, capMs }`. |
 
 ### The same person shows up with two ids, or a flow stops waiting for the answer
 

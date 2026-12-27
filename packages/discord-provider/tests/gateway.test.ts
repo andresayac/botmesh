@@ -98,7 +98,7 @@ describe('GatewaySocket', () => {
     await wait(40)
 
     expect(sockets).toHaveLength(1)
-    expect(connection.mock.calls.at(-1)![0]).toMatchObject({ state: 'closed', reason: 'sessionInvalid' })
+    expect(connection.mock.calls.at(-1)![0]).toMatchObject({ state: 'closed', reason: 'sessionInvalid', terminal: true })
   })
 
   it('INVALID_SESSION (not resumable) reconnects with a fresh IDENTIFY', async () => {

@@ -46,8 +46,12 @@ export interface BroadcastOptions {
   retries?: number
   /** @deprecated Use {@link retries} (same meaning). */
   maxRetries?: number
-  /** Options forwarded to every send (`quoted`, `mentions`, …). */
-  sendOptions?: SendOptions
+  /**
+   * Options forwarded to every send (`quoted`, `mentions`, …), or a function that returns those of
+   * one chat (e.g. its `idempotencyKey`). It is awaited once per chat, right before its first
+   * send; if it throws, nothing is sent and the chat counts as failed.
+   */
+  sendOptions?: SendOptions | ((chatId: ChatId) => SendOptions | undefined | Promise<SendOptions | undefined>)
   /** Called after each chat settles: `(done, total, last)`. Errors thrown here are reported, never fatal. */
   onProgress?: (done: number, total: number, last: BroadcastProgress) => void
   /** Called for each chat that finally failed. Errors thrown here are reported, never fatal. */
@@ -130,12 +134,14 @@ export async function runBroadcast(
   }
 
   const attempt = async (chatId: ChatId): Promise<'done' | 'aborted'> => {
+    let options: SendOptions | undefined
     for (let retry = 0; ; retry++) {
       const wait = pausedUntil - Date.now()
       if (wait > 0 && (await sleep(wait, signal))) return 'aborted'
       if (signal?.aborted) return 'aborted'
       try {
-        const sent = await deps.send(chatId, content, opts.sendOptions)
+        if (retry === 0) options = typeof opts.sendOptions === 'function' ? await opts.sendOptions(chatId) : opts.sendOptions
+        const sent = await deps.send(chatId, content, options)
         if (sent.skipped) result.skipped++
         else { result.sent++; result.messages.push(sent) }
         settle(chatId, true)

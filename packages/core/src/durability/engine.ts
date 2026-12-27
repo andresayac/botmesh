@@ -23,6 +23,8 @@ import type { InboundEvent, OutboundContent, SendOptions, SendResult } from '../
 import {
   OutsideSessionWindowError, PayloadTooLargeError, RateLimitedError, RecipientUnreachableError, UnsupportedContentError,
 } from '../core/provider.js'
+import { ProviderNotLeaderError } from '../coordination/botCoordination.js'
+import { LeaseLostError } from '../coordination/types.js'
 import { inboundDedupeKey } from '../core/dedupe.js'
 import { KeyedQueue } from '../utils/keyedQueue.js'
 import { parseDuration } from '../utils/duration.js'
@@ -115,6 +117,11 @@ export interface DurableEngineDeps {
    * persistence, dispatch). `false` = dropped unprocessed because the bot is stopping.
    */
   replay(event: InboundEvent): Promise<boolean>
+  /**
+   * `false` while this replica may not send (multi-replica: another one holds the provider
+   * session): nothing is claimed or replayed, the replica that can send does it.
+   */
+  canSend?: () => boolean
   /** The provider send. */
   transportSend(chatId: string, content: OutboundContent, options?: SendOptions): Promise<SendResult>
   /** `before('send')` hooks for a background-enqueued send (`false` = aborted). */
@@ -258,6 +265,8 @@ export class DurableEngine implements DurabilityControl {
   private lastPurge = 0
   /** When {@link recover} ran: own leases ending before `recoveredAt + leaseMs` are a dead incarnation's. */
   private recoveredAt = 0
+  /** The first pass that claims after a start also takes this instance's own older leases. */
+  private reclaimDue = false
   /** Records this process is working on (the sweeper never re-claims them). */
   private readonly inFlight = new Set<string>()
   /** Background deliveries in progress, by key (a live send of the same key waits for it). */
@@ -357,11 +366,23 @@ export class DurableEngine implements DurabilityControl {
     this.sweeperOn = true
     const recovered = this.recovered
     this.recovered = []
-    for (const record of recovered) this.spawnReplay(record)
+    for (const record of recovered) {
+      // Its reply would be refused: give it back for the replica that holds the session.
+      if (this.canSend()) this.spawnReplay(record)
+      else this.complete(record, 'release').catch(this.deps.reportError)
+    }
     this.timer = setInterval(() => { this.sweepSoon() }, this.pollMs)
     this.timer.unref?.()
-    this.runSweep(this.reclaimOwn).catch(this.sweepFailed)
+    this.reclaimDue = this.reclaimOwn
+    this.sweepSoon()
   }
+
+  /** This replica got the provider session: deliver and replay what waited for it. */
+  onCanSend(): void {
+    if (this.sweeperOn) this.sweepSoon()
+  }
+
+  private canSend(): boolean { return this.deps.canSend?.() ?? true }
 
   /**
    * `bot.stop()`, as inbound closes: stop the sweeper; inline retries give up (the outbox
@@ -762,6 +783,14 @@ export class DurableEngine implements DurabilityControl {
         result = await this.withSendLease(record, call)
       } catch (error) {
         const now = this.now()
+        // Refused before the provider was called (this replica lost the session or the chat):
+        // not an attempt. The replica that can send delivers it.
+        if (error instanceof ProviderNotLeaderError || error instanceof LeaseLostError) {
+          await this.settleSend(record, () => this.outbox.markFailed(record.key, record.fencingToken, errorSummary(error), {
+            now, retryAt: now + this.pollMs, refund: true,
+          }))
+          throw error
+        }
         if (isTerminal(error) || record.attempts > this.retries) {
           await this.settleSend(record, () => this.outbox.markFailed(record.key, record.fencingToken, errorSummary(error), { now, dead: true }))
           this.counters.outboxDead++
@@ -1044,7 +1073,7 @@ export class DurableEngine implements DurabilityControl {
    * Sweeper + operator controls
    * --------------------------------------------------------------------- */
 
-  sweep(): Promise<void> { return this.runSweep(false) }
+  sweep(): Promise<void> { return this.runSweep() }
 
   /**
    * Remove every journaled event `match` accepts, and every send to a chat it accepts or caused
@@ -1061,32 +1090,11 @@ export class DurableEngine implements DurabilityControl {
     return events.length + sends.length
   }
 
-  private runSweep(reclaimOwn: boolean): Promise<void> {
+  private runSweep(): Promise<void> {
     if (this.sweeping) return this.sweeping
     const pass = (async () => {
       const now = this.now()
-      const notMine = (k: string) => !this.inFlight.has(k)
-      try {
-        const records = await this.inbox.claim({ owner: this.instanceId, leaseMs: this.inboxLeaseMs, now, limit: 100 })
-        for (const r of records) {
-          if (this.inFlight.has(r.id)) continue
-          this.spawnReplay(r)
-        }
-      } catch (error) { this.deps.logger.warn({ err: error }, 'inbox sweep failed') }
-      try {
-        // The first pass of a restart also takes this instance's own leases (a dead incarnation's
-        // late writes), but only those taken before recover(): never a send this one is making.
-        const sends = await this.outbox.claimDue({
-          owner: this.instanceId, leaseMs: this.outboxLeaseMs, now, limit: 100, reclaimOwn,
-          ...(reclaimOwn ? { reclaimOwnBefore: this.recoveredAt + this.outboxLeaseMs } : {}),
-        })
-        for (const c of sends) {
-          if (!notMine(c.record.key)) continue
-          this.deliverClaimed(c).catch((error: unknown) => {
-            this.deps.logger.warn({ key: c.record.key, err: error }, 'background send could not be processed')
-          })
-        }
-      } catch (error) { this.deps.logger.warn({ err: error }, 'outbox sweep failed') }
+      if (this.canSend()) await this.claimWork(now)
       if (this.retentionMs > 0 && now - this.lastPurge >= 60_000) {
         this.lastPurge = now
         try {
@@ -1100,6 +1108,34 @@ export class DurableEngine implements DurabilityControl {
     })()
     this.sweeping = pass.finally(() => { this.sweeping = undefined })
     return this.sweeping
+  }
+
+  /** One sweep's claims: inbox records to replay and sends that are due. */
+  private async claimWork(now: number): Promise<void> {
+    const reclaimOwn = this.reclaimDue
+    this.reclaimDue = false
+    const notMine = (k: string) => !this.inFlight.has(k)
+    try {
+      const records = await this.inbox.claim({ owner: this.instanceId, leaseMs: this.inboxLeaseMs, now, limit: 100 })
+      for (const r of records) {
+        if (this.inFlight.has(r.id)) continue
+        this.spawnReplay(r)
+      }
+    } catch (error) { this.deps.logger.warn({ err: error }, 'inbox sweep failed') }
+    try {
+      // The first pass of a restart also takes this instance's own leases (a dead incarnation's
+      // late writes), but only those taken before recover(): never a send this one is making.
+      const sends = await this.outbox.claimDue({
+        owner: this.instanceId, leaseMs: this.outboxLeaseMs, now, limit: 100, reclaimOwn,
+        ...(reclaimOwn ? { reclaimOwnBefore: this.recoveredAt + this.outboxLeaseMs } : {}),
+      })
+      for (const c of sends) {
+        if (!notMine(c.record.key)) continue
+        this.deliverClaimed(c).catch((error: unknown) => {
+          this.deps.logger.warn({ key: c.record.key, err: error }, 'background send could not be processed')
+        })
+      }
+    } catch (error) { this.deps.logger.warn({ err: error }, 'outbox sweep failed') }
   }
 
   async replayInbound(id: string): Promise<void> {

@@ -122,6 +122,12 @@ if (isMainModule(import.meta)) {
   const shutdown = gracefulShutdown(bot, server)
   process.once('SIGTERM', () => void shutdown('SIGTERM'))
   process.once('SIGINT', () => void shutdown('SIGINT'))
+  bot.on('connection', (update) => {
+    if (!update.terminal) return
+    bot.logger.error({ reason: update.reason }, 'the provider stopped reconnecting')
+    // Out of attempts: a new process helps. Any other reason needs a person, so only alert.
+    if (update.reason === 'transient') shutdown('connection lost').finally(() => process.exit(1))
+  })
   await bot.start()
 }
 ```
@@ -231,6 +237,12 @@ your error tracker. See [Operations](/guide/operations) for the rest.
 when it fails). `/readyz` answers `200` only while the bot is connected and
 not stopping (readiness). `/metrics` is `bot.metrics()` in Prometheus text
 format. Keep the port private: the compose file binds it to `127.0.0.1`.
+
+When the provider gives up (`update.terminal`), `/healthz` still answers: the
+process is fine, the connection is not. Docker Compose restarts a container
+that exits, not one that is only unhealthy, so the bot exits when it ran out of
+reconnection attempts. If the session was taken over or cannot be read,
+restarting does not help: alert somebody.
 
 ### 7. Graceful shutdown
 

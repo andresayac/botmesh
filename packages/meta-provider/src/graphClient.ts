@@ -7,7 +7,7 @@
 import { PayloadTooLargeError, ProviderError, type ChatId, type OutboundContent } from '@botmesh/core'
 import { toGraphError, readGraphResponse, type GraphError, type GraphErrorOptions } from '@botmesh/graph-core'
 import { SecureHttpError, secureFetch, type SecureFetchOptions, type SecureFetchResponse } from '@botmesh/http'
-import { isBsuid } from './identity.js'
+import { asPhone, isBsuid } from './identity.js'
 
 export interface GraphClientConfig {
   accessToken: string
@@ -133,14 +133,15 @@ export class GraphClient {
    * `OutboundContent` kind being sent) is reported on the typed
    * `UnsupportedContentError` of codes 131051 / 131062.
    */
-  async sendMessage(to: ChatId, message: Record<string, unknown>, contentKind?: OutboundContent['kind']): Promise<{ id?: string }> {
+  async sendMessage(to: ChatId, message: Record<string, unknown>, contentKind?: OutboundContent['kind']): Promise<{ id?: string; waId?: string }> {
     const target = isBsuid(to) ? { recipient: to } : { to }
     const body = (await this.call(`${this.cfg.phoneNumberId}/messages`, {
       method: 'POST',
       headers: this.headers({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', ...target, ...message }),
-    }, { chatId: to, contentKind })) as { messages?: Array<{ id: string }> }
-    return { id: body.messages?.[0]?.id }
+    }, { chatId: to, contentKind })) as { messages?: Array<{ id: string }>; contacts?: Array<{ wa_id?: unknown }> }
+    const waId = asPhone(body.contacts?.[0]?.wa_id)
+    return { id: body.messages?.[0]?.id, ...(waId !== undefined ? { waId } : {}) }
   }
 
   /**

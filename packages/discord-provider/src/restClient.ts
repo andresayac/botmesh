@@ -160,6 +160,22 @@ export class DiscordRestClient {
     }) as Promise<DiscordMessageResponse>
   }
 
+  /**
+   * PATCH /webhooks/{appId}/{interactionToken}/messages/@original — replace the "thinking"
+   * reply of a deferred interaction. `undefined` when it no longer exists (404) or its token
+   * expired (401): nothing was delivered.
+   */
+  async editOriginal(appId: string, interactionToken: string, payload: Record<string, unknown>, files?: DiscordFile[]): Promise<DiscordMessageResponse | undefined> {
+    try {
+      return await this.request('PATCH', `webhooks/${pathSegment(appId, 'application id')}/${pathSegment(interactionToken, 'interaction token')}/messages/@original`, {
+        ...(files?.length ? { form: DiscordRestClient.toForm(payload, files) } : { json: payload }),
+      }) as DiscordMessageResponse
+    } catch (err) {
+      if (err instanceof ProviderError && /\(HTTP 40[14]\)$/.test(err.message)) return undefined
+      throw err
+    }
+  }
+
   /** PATCH /channels/{channelId}/messages/{messageId}. */
   async editMessage(channelId: ChatId, messageId: string, payload: Record<string, unknown>, files?: DiscordFile[]): Promise<DiscordMessageResponse> {
     return this.request('PATCH', `channels/${pathSegment(channelId, 'channel id')}/messages/${pathSegment(messageId, 'message id')}`, {

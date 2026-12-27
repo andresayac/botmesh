@@ -225,6 +225,10 @@ The provider learns the phone ↔ BSUID pair from any webhook that carries both 
 | `senderInfo.platformData.parentBsuid` | parent BSUID, if any |
 | `senderInfo.platformData.username` | username (same as above) |
 
+### When Meta changes the number you wrote
+
+Meta can deliver to a `wa_id` other than the number you sent to: without the `+`, with the extra 9 of Brazil or the 1 of Mexico. The provider reads it from the send response, so the receipts and replies of that person keep the chat id you used. That link lives in memory: after a restart they arrive with their `wa_id`. Start conversations with the `wa_id` itself (digits only, as inbound messages bring it) when you have it.
+
 ### Sending to a BSUID
 
 Nothing special to do: if the `chatId` is a BSUID (or a parent BSUID), the provider sends with the `recipient` field instead of `to`; if it is a phone, it keeps using `to`. `ctx.reply()` works the same with username users. You can check it with `isBsuid(chatId)`.

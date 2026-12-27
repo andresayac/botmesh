@@ -12,7 +12,7 @@ export interface RecordedRequest {
 }
 
 interface FakeConversation { id: number; contactId: number; status: string; labels: string[]; messages: FakeMessage[] }
-interface FakeMessage { id: number; content: string; message_type: string; private: boolean; status?: string; external_error?: string }
+interface FakeMessage { id: number; content: string; message_type: string; private: boolean; status?: string; external_error?: string; content_attributes?: Record<string, unknown> }
 
 export class FakeChatwoot {
   requests: RecordedRequest[] = []
@@ -29,6 +29,8 @@ export class FakeChatwoot {
   failures: Array<{ match: RegExp; status: number; times: number }> = []
   /** Hook called right before a message creation responds (to simulate webhook races). */
   onMessageCreated?: (conversationId: number, message: FakeMessage) => void
+  /** Store the message, then answer 504 (a proxy that gave up waiting). */
+  failAfterCreate = false
   /** Message status updates (PATCH …/messages/:id). */
   patchedStatuses: Array<{ conversationId: number; messageId: number; status: string; external_error?: string }> = []
   private seq = 100
@@ -112,9 +114,10 @@ export class FakeChatwoot {
       const conv = this.conversations.get(Number(m[1]))
       if (!conv) return json({ error: 'not found' }, 404)
       if (this.deleting.has(conv.id)) return json({ error: "undefined method 'blocked?' for nil" }, 422)
-      const msg = { id: ++this.seq, content: body.content, message_type: body.message_type, private: body.private ?? false }
+      const msg = { id: ++this.seq, content: body.content, message_type: body.message_type, private: body.private ?? false, content_attributes: body.content_attributes ?? {} }
       conv.messages.push(msg)
       this.onMessageCreated?.(conv.id, msg)
+      if (this.failAfterCreate) return json({ error: 'gateway timeout' }, 504)
       return json({ id: msg.id, content: msg.content })
     }
     if ((m = /^\/conversations\/(\d+)\/toggle_status$/.exec(p)) && method === 'POST') {

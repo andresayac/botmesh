@@ -16,7 +16,8 @@ pnpm add @botmesh/core @botmesh/gupshup
 import { GupshupProvider } from '@botmesh/gupshup'
 
 const provider = new GupshupProvider({
-  apiKey: process.env.GUPSHUP_API_KEY!,
+  appId: process.env.GUPSHUP_APP_ID!,
+  customerSecret: process.env.GUPSHUP_CUSTOMER_SECRET!,
   appName: 'MyBotApp',
   source: '917834811114',                          // the app's number
   webhookToken: process.env.GUPSHUP_WEBHOOK_TOKEN!, // callback: …/gupshup?token=<it>
@@ -24,6 +25,12 @@ const provider = new GupshupProvider({
 // POST /gupshup → res.sendStatus(await provider.ingestRequest({ url: req.originalUrl, body, headers }))
 ```
 
+- **Las API keys dejan de funcionar el 31 de marzo de 2027.** Con `appId` y
+  `customerSecret` el provider genera el token de app de 24 horas de Gupshup y lo
+  renueva solo. El *customer secret* se genera en el panel de Gupshup y dura como
+  máximo 90 días: cámbialo antes. Una app vinculada a un partner usa un Universal
+  Token: `token: '…'`, o una función que lo devuelva. `apiKey` sirve hasta esa
+  fecha y deja un aviso en el log.
 - Los botones salen como quick replies (hasta 3), después como lista (hasta
   10) y después como texto numerado; las listas son nativas hasta 10 filas. El
   botón de la lista de los botones degradados usa `listButtonText` (por defecto

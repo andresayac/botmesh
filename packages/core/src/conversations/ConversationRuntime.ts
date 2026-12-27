@@ -317,6 +317,14 @@ interface ActiveConversation extends ConversationHandle {
   waits?: number
   /** Checkpoint marker write in flight (`trackParked`); later writes and the final clear wait for it. */
   parking?: Promise<void>
+  /** It keeps a checkpoint of its own (see {@link ConversationRuntime.wrapCompiled}). */
+  checkpoints?: boolean
+  /** Step checkpoint write in flight; a clear queued by an abort waits for it. */
+  saving?: Promise<unknown>
+  /** The clear queued when it was aborted: its own unwinding must not clear the key again. */
+  clearing?: Promise<void>
+  /** `c.goto()` jumps that led here without waiting for the user, and since when. */
+  jumps?: { count: number; since: number }
   /** Durability: the causation box this conversation runs in (see durability/causation.ts). */
   cause?: CauseBox
   /** Durability: settles of the steps fed to it, resolved when it next blocks on a wait or ends. */
@@ -346,6 +354,10 @@ const isMarked = (fn: ConversationFn): boolean => (fn as Marked)[CHECKPOINTS] ==
 function mark(fn: ConversationFn): ConversationFn { (fn as Marked)[CHECKPOINTS] = true; return fn }
 
 const INBOX_CAP = 10
+
+/** `c.goto()` jumps allowed in a row, within the window, without waiting for the user. */
+const MAX_JUMPS = 100
+const JUMP_WINDOW_MS = 60_000
 
 /** The compare-and-set revision of a stored checkpoint row (`0` for rows without one). */
 function revisionOf(cp: FlowCheckpoint | undefined): number {
@@ -468,6 +480,7 @@ export class ConversationRuntime {
     return mark(async (c, ctx) => {
       const key = this.keyFor(ctx)
       const entry = this.active.get(key)
+      if (entry) entry.checkpoints = true
       if (entry && resumedFrom) { entry.cp = resumedFrom; entry.waits = 0; entry.rev = revisionOf(resumedFrom) }
       /** A forwarded flow that can no longer be checkpointed (non-JSON state, store down). */
       let degraded = false
@@ -538,6 +551,10 @@ export class ConversationRuntime {
         const preserved = entry ? entry.preserved === true : this.preserveOnAbort.delete(key)
         if (preserved) {
           // preserved — leave the persisted checkpoint intact for resume-on-restart
+        } else if (entry?.clearing) {
+          // Aborted: abort() queued the clear, ordered before the writes of a conversation that
+          // replaced this one. A second clear here would wipe that conversation's checkpoint.
+          await entry.clearing
         } else if (this.mayWrite(key)) {
           await this.dropCheckpoint(key, entry?.rev ?? 0).catch(() => {})
           if (entry) entry.stubbed = false
@@ -575,7 +592,13 @@ export class ConversationRuntime {
    * refusal means a newer owner wrote the key: the key is reported as fenced and the write
    * rejects with `LeaseLostError` (the conversation then ends silently, like a lost turn).
    */
-  private async putCheckpoint(key: string, entry: ActiveConversation | undefined, cp: FlowCheckpoint): Promise<void> {
+  private putCheckpoint(key: string, entry: ActiveConversation | undefined, cp: FlowCheckpoint): Promise<void> {
+    const write = this.writeCheckpoint(key, entry, cp)
+    if (entry) entry.saving = write.catch(() => {})
+    return write
+  }
+
+  private async writeCheckpoint(key: string, entry: ActiveConversation | undefined, cp: FlowCheckpoint): Promise<void> {
     const store = this.store!
     if (!this.cas) { await store.setCheckpoint(key, cp); return }
     const expected = entry?.rev ?? 0
@@ -820,16 +843,25 @@ export class ConversationRuntime {
    * Tracked per key so a conversation entered right after this waits for the clear before
    * writing its own checkpoint (async stores do not order the two writes). `fenced`: skipped
    * when this replica lost the chat's turn (coordination). `revision`: the row's revision as
-   * the caller last saw it (compare-and-set clears expect it; `undefined` = unconditional).
+   * the caller last saw it (compare-and-set clears expect it; `undefined` = unconditional);
+   * a function is read once `after` settled.
    */
   private queueClear(key: string, after?: Promise<unknown>, fenced = false, revision?: number): void {
+    this.trackClear(key, after, fenced, revision)?.catch(() => {})
+  }
+
+  /** {@link queueClear}, returning the clear for a caller that waits for it. It never rejects. */
+  private trackClear(
+    key: string, after?: Promise<unknown>, fenced = false, revision?: number | (() => number),
+  ): Promise<void> | undefined {
     const store = this.store
-    if (!store) return
+    if (!store) return undefined
     const clear: Promise<void> = Promise.all([this.pendingClears.get(key), after])
-      .then(() => (fenced && !this.mayWrite(key) ? undefined : this.dropCheckpoint(key, revision)))
+      .then(() => (fenced && !this.mayWrite(key) ? undefined : this.dropCheckpoint(key, typeof revision === 'function' ? revision() : revision)))
       .catch(() => {})
       .finally(() => { if (this.pendingClears.get(key) === clear) this.pendingClears.delete(key) })
     this.pendingClears.set(key, clear)
+    return clear
   }
 
   /**
@@ -959,7 +991,7 @@ export class ConversationRuntime {
    * newest message of the conversation it replaces, so `c.t`/`c.lang` and the built-in
    * messages keep the language the user switched to mid-conversation.
    */
-  private async run(nameOrFn: string | ConversationFn, ctx: RuntimeMessage, opts: EnterOptions = {}, latest?: RuntimeMessage): Promise<void> {
+  private async run(nameOrFn: string | ConversationFn, ctx: RuntimeMessage, opts: EnterOptions = {}, latest?: RuntimeMessage, jumps?: ActiveConversation['jumps']): Promise<void> {
     const fn = typeof nameOrFn === 'string' ? this.registry.get(nameOrFn) : nameOrFn
     if (!fn) throw new Error(`Conversation "${String(nameOrFn)}" is not registered`)
     const name = typeof nameOrFn === 'string' ? nameOrFn : (opts.name ?? (fn.name || '(anonymous)'))
@@ -978,7 +1010,7 @@ export class ConversationRuntime {
     // A resumed flow consumed its own checkpoint before entering, so this is a no-op there.
     this.discardDormant(key)
 
-    const entry: ActiveConversation = { key, state: opts.state ? { ...opts.state } : {}, inbox: [], ...(latest ? { latest } : {}) }
+    const entry: ActiveConversation = { key, state: opts.state ? { ...opts.state } : {}, inbox: [], ...(latest ? { latest } : {}), ...(jumps ? { jumps } : {}) }
     let markUnwound!: () => void
     entry.unwound = new Promise<void>((resolve) => { markUnwound = resolve })
     const answers = this.handoverAnswers.get(key)
@@ -1061,10 +1093,18 @@ export class ConversationRuntime {
       this.reportEnd(entry, entry.cancelled ? 'cancelled' : outcome, entry.cancelled ? undefined : goto?.target)
     }
     if (goto && !entry.cancelled) {
+      const now = Date.now()
+      const last = entry.jumps && now - entry.jumps.since < JUMP_WINDOW_MS ? entry.jumps : { count: 0, since: now }
+      const jumps = { count: last.count + 1, since: last.since }
       try {
+        // Conversations that send the user to each other without ever waiting for them would
+        // take the whole process (or flood the chat): stop, and report it.
+        if (jumps.count > MAX_JUMPS) {
+          throw new Error(`Conversation "${name}": ${MAX_JUMPS} c.goto() jumps without waiting for the user; stopped`)
+        }
         // Traced: the target's first turn starts under the turn that ran the goto (not
         // under the handler that entered this conversation, possibly long gone).
-        await this.inBox(entry, () => this.run(goto.target, ctx, {}, entry.latest))
+        await this.inBox(entry, () => this.run(goto.target, ctx, {}, entry.latest, jumps))
       } finally {
         // The target could not start (closed, unknown name) or has ended.
         if (this.settleWaiters.size > 0) this.notifySettled(key)
@@ -1112,7 +1152,14 @@ export class ConversationRuntime {
     const closed = this.closed
     this.settleAfter(this.detachIdle(entry), entry.parking,
       () => (closed || (preserved && (entry.cpDirty || (running && this.answerUnheld(entry)))) ? 'aborted' : 'settled'))
-    if (!preserved) this.dropStub(entry)
+    if (!preserved) {
+      this.dropStub(entry)
+      // Queued now, not when it unwinds: a conversation that replaces it starts in this same
+      // tick, and must find the key cleared before it writes its own checkpoint.
+      if (entry.checkpoints) {
+        entry.clearing = this.trackClear(key, Promise.all([entry.parking, entry.saving]), true, () => entry.rev ?? 0)
+      }
+    }
     this.active.delete(key)
     this.notifyEnd(entry)
     // Report the end now, synchronously: a replacing conversation's start must come
@@ -1195,6 +1242,7 @@ export class ConversationRuntime {
     if (entry.pending) return Promise.reject(new ConcurrentWaitError())
     const interrupted = takeInterrupt(entry)
     if (interrupted) return Promise.reject(interrupted)
+    entry.jumps = undefined
     // A handover prompt-skip applies to the first wait only, whichever control started it.
     entry.handover = false
     if (entry.cp) entry.waits = (entry.waits ?? 0) + 1

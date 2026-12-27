@@ -52,14 +52,19 @@ export interface DialogflowClientConfig {
 
 /** Normalized detectIntent result (ES and CX). */
 export interface DialogflowResult {
-  /** Matched intent display name, or `null` when nothing matched (CX `NO_MATCH`). */
+  /**
+   * Matched intent display name, or `null` when there is none: nothing matched, or CX answered
+   * without an intent (form filling, a playbook, a knowledge connector or an event).
+   */
   intent: string | null
   /** Full intent resource name, when matched. */
   intentId?: string
   /** Intent detection confidence in `[0, 1]`. */
   confidence: number
-  /** True for the ES fallback intent or a CX no-match. */
+  /** True for the ES fallback intent, or a CX `NO_MATCH` / `NO_INPUT`. */
   isFallback: boolean
+  /** CX match type, when sent (`'INTENT'`, `'PARAMETER_FILLING'`, `'PLAYBOOK'`, `'NO_MATCH'`…). */
+  matchType?: string
   /** Extracted parameters (plain JSON). */
   parameters: Record<string, unknown>
   /** ES: `allRequiredParamsPresent`. CX: always `true` (form filling lives in pages). */
@@ -162,14 +167,19 @@ export function normalizeCxResult(qr: unknown): DialogflowResult {
   const q = isObj(qr) ? qr : {}
   const match = isObj(q.match) ? q.match : {}
   const intent = isObj(match.intent) ? match.intent : isObj(q.intent) ? q.intent : undefined
-  const noMatch = match.matchType === 'NO_MATCH' || match.matchType === 'NO_INPUT'
+  const matchType = str(match.matchType)
+  // CX fills `intent` only for an intent match: form filling, playbooks, knowledge connectors and
+  // events are answers too. Without a match type there is only the intent to go by.
+  const typed = matchType !== undefined && matchType !== 'MATCH_TYPE_UNSPECIFIED'
+  const noMatch = matchType === 'NO_MATCH' || matchType === 'NO_INPUT'
   const messages = textMessages(q.responseMessages)
   const page = isObj(q.currentPage) ? str(q.currentPage.displayName) : undefined
   return {
     intent: !noMatch && intent ? str(intent.displayName) ?? null : null,
     ...(!noMatch && intent && str(intent.name) ? { intentId: str(intent.name) } : {}),
     confidence: num(match.confidence ?? q.intentDetectionConfidence),
-    isFallback: noMatch || !intent,
+    isFallback: noMatch || (!typed && !intent),
+    ...(matchType !== undefined ? { matchType } : {}),
     parameters: safeParameters(isObj(q.parameters) ? q.parameters : match.parameters),
     allRequiredParamsPresent: true,
     messages,

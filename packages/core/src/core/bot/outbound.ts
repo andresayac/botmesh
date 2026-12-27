@@ -4,6 +4,8 @@
  * indicators and the `ctx.stream()` primitives.
  */
 import { Buffer } from 'node:buffer'
+import { ProviderNotLeaderError } from '../../coordination/botCoordination.js'
+import { markInboundInterrupted } from '../../durability/causation.js'
 import { randomId } from '../../utils/timers.js'
 import { isEditableSend, messagingSupport, type ReplyOptions } from '../messaging.js'
 import type { BuildContextDeps, DraftOptions } from '../provider.js'
@@ -194,7 +196,12 @@ export class OutboundPipeline {
       }
     }
     assertOutboundContent(payload.content)
-    assertCoordinated(this.k)
+    try { assertCoordinated(this.k) } catch (error) {
+      // This replica cannot send and the outbox does not hold the message: with durability, the
+      // event being handled goes back to the inbox for the replica that can answer it.
+      if (error instanceof ProviderNotLeaderError) markInboundInterrupted()
+      throw error
+    }
     const localRef = { id: randomId('out'), chatId: payload.chatId }
     const op = durable
       ? durable.run(payload, () => provider.send(payload.chatId, payload.content, payload.options))

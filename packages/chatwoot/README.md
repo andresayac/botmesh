@@ -72,7 +72,7 @@ app.post('/chatwoot', express.raw({ type: '*/*' }), async (req, res) => {
 | Conversation resolved (`conversation_status_changed` webhook, or `conversation_updated` only when `changed_attributes` carries the `status` change) | `bot.resume(chatId, { reason: 'chatwoot:resolved' })`. |
 | `bot.resume()` for another reason | `resolved` conversation (`resolveOnResume`), removes `labels.handoff`, adds `labels.resume`. |
 
-Ignored: private notes, `incoming` messages, *agent bot* messages, other inboxes, unknown conversations and echoes of the messages the plugin itself created.
+Ignored: private notes, `incoming` messages, *agent bot* messages, other inboxes, unknown conversations and echoes of the messages the plugin itself created (it marks them with `content_attributes.botmesh`, so another replica or a restarted bot recognizes them too).
 
 Contacts are matched by exact `identifier` (the chat id) through Chatwoot's contacts filter API. If the mapping is lost (new store, restart on `MemoryStore`), the chat keeps its contact and its newest conversation in the inbox. One plugin instance serves one bot: plugging it into a second bot throws.
 

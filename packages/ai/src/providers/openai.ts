@@ -58,6 +58,8 @@ export interface OpenAIProviderOptions {
   maxTokensField?: 'max_tokens' | 'max_completion_tokens'
   /** Extra request fields for a given model (the presets' reasoning settings). `cfg.extraBody` wins. */
   extraBody?: (model: string) => Readonly<Record<string, unknown>> | undefined
+  /** Like `extraBody`, only for requests that carry tools. `cfg.extraBody` wins. */
+  toolsBody?: (model: string) => Readonly<Record<string, unknown>> | undefined
 }
 
 export class OpenAIProvider implements AIProvider {
@@ -65,6 +67,7 @@ export class OpenAIProvider implements AIProvider {
   private callSeq = 0
   private readonly maxTokensField: 'max_tokens' | 'max_completion_tokens'
   private readonly extraBody: OpenAIProviderOptions['extraBody']
+  private readonly toolsBody: OpenAIProviderOptions['toolsBody']
   constructor(
     private client: OpenAILike,
     private cfg: AIProviderConfig,
@@ -73,6 +76,7 @@ export class OpenAIProvider implements AIProvider {
     this.name = opts.name ?? 'openai'
     this.maxTokensField = opts.maxTokensField ?? 'max_completion_tokens'
     this.extraBody = opts.extraBody
+    this.toolsBody = opts.toolsBody
   }
 
   private messagesFor(input: GenerateInput): ChatMessage[] {
@@ -89,6 +93,7 @@ export class OpenAIProvider implements AIProvider {
     const model = this.model(input)
     const args: Record<string, unknown> = {
       ...this.extraBody?.(model),
+      ...(input.tools?.length ? this.toolsBody?.(model) : undefined),
       ...this.cfg.extraBody,
       model,
       messages: this.messagesFor(input),

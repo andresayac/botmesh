@@ -554,7 +554,7 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
     this.retireSocket('session taken over').catch(() => {})
     const message = 'the session was opened by another process'
     this.logger.warn({ session: this.config.session ?? 'default' }, `not reconnecting: ${message}`)
-    this.fan({ kind: 'connection', update: { state: 'closed', reason: 'sessionTakenOver', detail: { message } } })
+    this.fan({ kind: 'connection', update: { state: 'closed', reason: 'sessionTakenOver', terminal: true, detail: { message } } })
   }
 
   /**
@@ -832,6 +832,7 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
     if (e['presence.update']) await step('presence.update', () => this.onPresence(e['presence.update']!))
   }
 
+  /** `jid` is the chat itself (`remoteJid`), never `remoteJidAlt`: on a status or a broadcast list that one names the sender. */
   private acceptsChat(jid: string): boolean {
     if (jid === 'status@broadcast') return false
     if ((this.config.ignoreBroadcasts ?? true) && jid.endsWith('@broadcast')) return false
@@ -853,7 +854,7 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
   }
 
   private async onUpsertedMessage(message: WAMessage, type: BaileysEventMap['messages.upsert']['type']): Promise<void> {
-    const jid = message.key?.remoteJidAlt ?? message.key?.remoteJid ?? ''
+    const jid = message.key?.remoteJid ?? message.key?.remoteJidAlt ?? ''
     const accepted = this.acceptsChat(jid) && !isStatusPost(message)
     // Cache upserts, `append` included (Baileys emits the bot's own sends and
     // offline deliveries as `append`): getMessage() retries and poll vote
@@ -1069,7 +1070,7 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
       // `key` is the REACTED-TO message; `reaction.key` is the reactor's own key.
       const reactorKey = (reaction.key ?? undefined) as (IdentityKey & { id?: string | null }) | undefined
       // Same chat filter as messages: statuses, broadcast lists, channels.
-      const chat = reactorKey?.remoteJidAlt ?? reactorKey?.remoteJid ?? key.remoteJid ?? ''
+      const chat = reactorKey?.remoteJid ?? key.remoteJid ?? ''
       if (!this.acceptsChat(chat)) continue
       if (reactorKey) await this.seedIdentity(reactorKey)
       const { chatId, senderId } = canonicalKey(reactorKey ?? { remoteJid: key.remoteJid }, this.identity)
@@ -1089,7 +1090,7 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
   private async onMessagesUpdate(updates: BaileysEventMap['messages.update']): Promise<void> {
     for (const { key, update } of updates) {
       const id = key.id
-      if (!id || !this.acceptsChat((key as IdentityKey).remoteJidAlt ?? key.remoteJid ?? '')) continue
+      if (!id || !this.acceptsChat(key.remoteJid ?? '')) continue
       const editedContent = update.message?.editedMessage?.message
       if (isRevoke(update)) {
         await this.onRevoke(key, id)
@@ -1363,10 +1364,11 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
       const statusCode = (lastDisconnect?.error as Boom)?.output?.statusCode
       const message = (lastDisconnect?.error as Boom)?.message
       const reason = this.mapReason(statusCode)
-      this.fan({ kind: 'connection', update: { state: 'closed', reason, detail: { code: statusCode, message } } })
+      const action = classifyDisconnect(statusCode)
+      const terminal = !this.isShuttingDown && !this.reconnectPending && (this.config.reconnect === false || action === 'stop')
+      this.fan({ kind: 'connection', update: { state: 'closed', reason, ...(terminal ? { terminal } : {}), detail: { code: statusCode, message } } })
 
       if (this.config.reconnect === false || this.isShuttingDown || this.reconnectPending) return
-      const action = classifyDisconnect(statusCode)
 
       if (action === 'wipe') {
         this.logger.warn({ statusCode, detail: message }, 'session invalid — wiping')
@@ -1390,7 +1392,7 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
           removeSessionDirectory(this.config.sessionsDir, this.config.session)
         } catch (error) {
           this.logger.error({ err: error, statusCode }, 'refusing to wipe an unsafe session path')
-          this.fan({ kind: 'connection', update: { state: 'closed', detail: new Error('unsafe session path') } })
+          this.fan({ kind: 'connection', update: { state: 'closed', terminal: true, detail: new Error('unsafe session path') } })
           return
         }
         this.reconnectAttempts = 0
@@ -1410,7 +1412,7 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
   private reconnectWithBackoff(statusCode: number | undefined, message: string | undefined): void {
     if (this.reconnectAttempts >= this.reconnectPolicy.maxAttempts) {
       this.logger.error({ statusCode, detail: message, attempts: this.reconnectAttempts }, `giving up after ${this.reconnectPolicy.maxAttempts} reconnect attempts`)
-      this.fan({ kind: 'connection', update: { state: 'closed', reason: 'transient', detail: { code: statusCode, message: 'reconnect exhausted' } } })
+      this.fan({ kind: 'connection', update: { state: 'closed', reason: 'transient', terminal: true, detail: { code: statusCode, message: 'reconnect exhausted' } } })
       return
     }
     const delay = backoffDelay(this.reconnectAttempts, this.reconnectPolicy.baseMs, this.reconnectPolicy.capMs)
@@ -1451,7 +1453,7 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
     if (error instanceof Error && error.cause instanceof AuthFileCorruptError) {
       // Trying again reads the same file. The folder is kept: it may be recoverable.
       this.logger.error({ err: error }, 'giving up: the session cannot be read')
-      this.fan({ kind: 'connection', update: { state: 'closed', reason: 'unknown', detail: { message: error.message } } })
+      this.fan({ kind: 'connection', update: { state: 'closed', reason: 'unknown', terminal: true, detail: { message: error.message } } })
       return
     }
     if (this.reconnectAttempts >= this.reconnectPolicy.maxAttempts) {
@@ -1459,7 +1461,7 @@ export class BaileysProvider implements IProvider<BaileysNativeMessage> {
         { err: error, attempts: this.reconnectAttempts },
         `giving up: start() failed ${this.reconnectPolicy.maxAttempts} times during reconnect`,
       )
-      this.fan({ kind: 'connection', update: { state: 'closed', reason: 'transient', detail: { message: 'reconnect exhausted' } } })
+      this.fan({ kind: 'connection', update: { state: 'closed', reason: 'transient', terminal: true, detail: { message: 'reconnect exhausted' } } })
       return
     }
     const delay = backoffDelay(this.reconnectAttempts, this.reconnectPolicy.baseMs, this.reconnectPolicy.capMs)

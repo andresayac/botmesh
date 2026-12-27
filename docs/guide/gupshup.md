@@ -16,7 +16,8 @@ pnpm add @botmesh/core @botmesh/gupshup
 import { GupshupProvider } from '@botmesh/gupshup'
 
 const provider = new GupshupProvider({
-  apiKey: process.env.GUPSHUP_API_KEY!,
+  appId: process.env.GUPSHUP_APP_ID!,
+  customerSecret: process.env.GUPSHUP_CUSTOMER_SECRET!,
   appName: 'MyBotApp',
   source: '917834811114',                          // the app's number
   webhookToken: process.env.GUPSHUP_WEBHOOK_TOKEN!, // callback: …/gupshup?token=<it>
@@ -24,6 +25,12 @@ const provider = new GupshupProvider({
 // POST /gupshup → res.sendStatus(await provider.ingestRequest({ url: req.originalUrl, body, headers }))
 ```
 
+- **API keys stop working on 31 March 2027.** With `appId` and `customerSecret`
+  the provider generates Gupshup's 24-hour app token and renews it by itself.
+  Generate the customer secret in the Gupshup dashboard; it lasts at most 90
+  days, so replace it before that. An app linked to a partner uses a Universal
+  Token instead: `token: '…'`, or a function that returns it. `apiKey` still works
+  until that date and logs a warning.
 - Buttons go out as quick replies (up to 3), then as a list (up to 10),
   then as numbered text; lists are native up to 10 rows. The list button of
   degraded buttons reads `listButtonText` (default `'Options'`, max 20

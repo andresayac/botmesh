@@ -285,6 +285,21 @@ createServer((req, res) => {
 - `@botmesh/server` serves `/healthz` and
   `/readyz` next to the webhook routes: see [Webhook server](./server).
 
+A socket channel (Baileys, Discord) can stop reconnecting for good while the process
+stays alive and `/healthz` keeps answering `200`. That close carries `terminal: true`.
+With `reason: 'transient'` the attempts ran out and a new process helps, so exit and
+let Docker, systemd or PM2 start it again (Docker Compose does not restart a container
+that is only unhealthy). With any other reason (session taken over, unreadable
+session, revoked token) a restart does not help: alert somebody.
+
+```ts
+bot.on('connection', (update) => {
+  if (!update.terminal) return // the provider reconnects by itself
+  bot.logger.error({ reason: update.reason }, 'the provider stopped reconnecting')
+  if (update.reason === 'transient') bot.stop({ drain: true }).finally(() => process.exit(1))
+})
+```
+
 ```yaml
 # docker-compose.yml, inside the bot service
     healthcheck:

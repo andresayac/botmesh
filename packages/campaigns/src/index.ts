@@ -44,7 +44,9 @@ export type {
   CampaignRecipient,
   Delivery,
   RecipientRecord,
+  RenewInput,
   ReservationOutcome,
   ReserveInput,
   SettleOutcome,
+  TrackedState,
 } from './types.js'

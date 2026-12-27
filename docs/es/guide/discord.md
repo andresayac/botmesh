@@ -33,7 +33,8 @@ const provider = new DiscordProvider({ token: process.env.DISCORD_TOKEN! })
   Llama a `ctx.acknowledge('texto')` antes de responder para contestar con un
   texto inmediato; una vez enviada la confirmación automática,
   `ctx.acknowledge('texto')` envía `texto` como respuesta normal y
-  `ctx.acknowledge()` no hace nada.
+  `ctx.acknowledge()` no hace nada. Tras diferir un comando o un modal, el primer
+  mensaje ocupa el lugar de la respuesta «pensando…» de Discord.
 - `ctx.interaction.id` es el id de la interacción a secas: su token no sale
   del provider. Como red de seguridad, el provider también difiere cualquier
   interacción que siga sin respuesta tras `autoAcknowledgeMs` (2000 ms por
