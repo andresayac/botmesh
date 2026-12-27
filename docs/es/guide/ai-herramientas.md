@@ -348,6 +348,14 @@ las herramientas `confirm: true` y `dedupe` (en memoria, 30 minutos; `/reset` y
   `dedupe: 'args'` usa una ventana de 10 minutos; `dedupe: { windowMs: 60_000 }`
   fija la tuya. También sirve para herramientas sin `confirm`.
 
+Un **timeout** no significa que no haya pasado nada: el handler puede terminar más
+tarde. Mientras siga en marcha, una llamada con los mismos argumentos no se
+ejecuta (`"reason": "in_progress"`); si falló después del timeout, el modelo no
+puede repetirla en ese turno ni dentro de la ventana de `dedupe` (`"reason":
+"outcome_unknown"`). Un resultado que llega tarde se recuerda como cualquier otro.
+Haz que el handler respete `signal` y usa una clave de idempotencia en tu API para
+los pagos.
+
 Una ejecución cuyo handler devuelve un objeto con `error` no vacío (por ejemplo
 `{ error: 'No existe el pedido P-123' }`) no hizo nada, así que no se recuerda:
 ni aviso de repetición, ni línea de "ya ejecutadas", ni bloqueo de `dedupe`.

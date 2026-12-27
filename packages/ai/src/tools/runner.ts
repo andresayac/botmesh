@@ -4,7 +4,7 @@ import { AI_MESSAGES, aiOverride, aiText, type AITranslatable } from '../i18n.js
 import type { AIChatMessage, GenerateInput, GenerateResult } from '../types.js'
 import { isTruncated } from '../stopReasons.js'
 import { toolDefinitions, validateArgs } from './schema.js'
-import { DEFAULT_DEDUPE_WINDOW_MS, type ChatToolLedger } from './ledger.js'
+import { DEFAULT_DEDUPE_WINDOW_MS, stableKey, ToolLedger, type ChatToolLedger } from './ledger.js'
 import { agoText, argLines, summarizeValue, toolTitle } from './present.js'
 import {
   AIToolCancelledError,
@@ -128,7 +128,7 @@ export function defaultConfirmPrompt(
 }
 
 /** Tool result sent to the model when a call was not executed (JSON, so the model can read the reason). */
-function notExecuted(reason: 'user_replied' | 'duplicate', extra: Record<string, unknown>): string {
+function notExecuted(reason: 'user_replied' | 'duplicate' | 'in_progress' | 'outcome_unknown', extra: Record<string, unknown>): string {
   return JSON.stringify({ executed: false, reason, ...extra })
 }
 
@@ -179,6 +179,11 @@ export async function runToolLoop(opts: ToolLoopOptions): Promise<ToolLoopResult
   let truncatedToolCalls = 0
   let last: GenerateResult | undefined
 
+  /** Where timed-out side effects are followed: the chat's ledger, else one for this turn only. */
+  const late = opts.ledger?.follow && opts.ledger.unsettled ? opts.ledger : new ToolLedger().forChat('')
+  /** Calls that timed out in this turn: the model must not repeat them on its own. */
+  const timedOut = new Set<string>()
+
   const tracing = activeTracing(opts.tracing)
   /** Tracing: the open `execute_tool` span of each call, fed by the loop's own events. */
   const callSpans = tracing ? new Map<string, ToolCallSpan>() : undefined
@@ -220,6 +225,25 @@ export async function runToolLoop(opts: ToolLoopOptions): Promise<ToolLoopResult
             previous: { result: dup.result, secondsAgo: Math.round((Date.now() - dup.at) / 1000) },
             instruction: `"${call.name}" already ran with these same arguments a moment ago, so it was not run again. ` +
               'Tell the user it is already done (use the previous result). Only call it again with different arguments.',
+          }),
+        }
+      }
+    }
+
+    if (tool.confirm || window !== undefined) {
+      const run = late.unsettled?.(call.name, v.data)
+      // Never two at a time. Once it failed its outcome is still unknown: `dedupe` waits for its
+      // window; a `confirm` tool may run again when the user confirms it, but not in the same turn.
+      if (run && (run.running || (window !== undefined && Date.now() - run.at < window) || timedOut.has(`${call.name}\n${stableKey(v.data)}`))) {
+        emit({ ...base, type: 'tool.duplicate', args: v.data })
+        return {
+          callId: call.id,
+          name: call.name,
+          content: notExecuted(run.running ? 'in_progress' : 'outcome_unknown', {
+            secondsAgo: Math.round((Date.now() - run.at) / 1000),
+            instruction: run.running
+              ? `"${call.name}" is still running with these same arguments, so it was not started again. Tell the user it is being processed and do not say it failed.`
+              : `"${call.name}" took too long with these same arguments and nobody knows whether it was done, so it was not run again. Tell the user it has to be checked before trying again.`,
           }),
         }
       }
@@ -276,8 +300,9 @@ export async function runToolLoop(opts: ToolLoopOptions): Promise<ToolLoopResult
     }
     const started = Date.now()
     let timer: ReturnType<typeof setTimeout> | undefined
+    let exec: Promise<unknown> | undefined
     try {
-      const exec = Promise.resolve().then(() => tool.handler(v.data, {
+      exec = Promise.resolve().then(() => tool.handler(v.data, {
         tool: call.name, callId: call.id, chatKey: opts.chatKey, ctx: opts.ctx, signal: ctrl.signal,
       }))
       const value = ms > 0
@@ -294,7 +319,12 @@ export async function runToolLoop(opts: ToolLoopOptions): Promise<ToolLoopResult
       const durationMs = Date.now() - started
       if (err instanceof ToolTimeoutError) {
         emit({ ...base, type: 'tool.timeout', durationMs, error: err.message })
-        return fail(`Error: ${err.message}`)
+        if (!exec || !(tool.confirm || tool.dedupe)) return fail(`Error: ${err.message}`)
+        // The side effect may still happen (or have happened): never let the model repeat it blindly.
+        timedOut.add(`${call.name}\n${stableKey(v.data)}`)
+        late.follow?.(call.name, v.data, started, exec, (value) => !isErrorResult(value))
+        return fail(`Error: ${err.message}. Its outcome is unknown: it may still finish, or be already done. ` +
+          'Do not call it again with these arguments; tell the user it is taking longer than usual and has to be checked.')
       }
       emit({ ...base, type: 'tool.error', durationMs, error: errorMessage(err) })
       return fail(`Error: ${errorMessage(err)}`)

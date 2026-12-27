@@ -332,6 +332,13 @@ them) and uses them three ways:
   `dedupe: 'args'` uses a 10-minute window; `dedupe: { windowMs: 60_000 }` sets
   your own. It also works for tools without `confirm`.
 
+A **timeout** does not mean that nothing happened: the handler may finish later. While
+it is still running, a call with the same arguments is not run
+(`"reason": "in_progress"`); if it failed after the timeout, the model cannot
+repeat it in that turn, nor within the `dedupe` window (`"reason":
+"outcome_unknown"`). A result that arrives late is remembered like any other.
+Make the handler honor `signal` and use an idempotency key in your API for payments.
+
 A run whose handler returns an object with a non-empty `error` (for example
 `{ error: 'No order P-123' }`) did nothing, so it is not remembered: no repeat
 notice, no "already done" line and no `dedupe` block.
