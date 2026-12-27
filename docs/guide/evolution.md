@@ -5,6 +5,12 @@ self-hosted WhatsApp REST gateway built on Baileys. Outbound: REST with the
 `apikey` header. Inbound: the instance webhook, authenticated with a shared
 secret header or Evolution's `jwt_key` (HS256 JWT).
 
+::: warning Unofficial: the number can be banned
+Automating WhatsApp Web can break WhatsApp's terms. Use a number you can afford to lose and
+avoid bulk sends. This provider does not pace its sends. The official route is the
+[WhatsApp Cloud API](/guide/whatsapp-cloud-api).
+:::
+
 ## Install
 
 ```bash

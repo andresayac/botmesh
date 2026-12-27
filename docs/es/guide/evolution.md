@@ -5,6 +5,12 @@ gateway REST de WhatsApp self-hosted construido sobre Baileys. Salida: REST
 con la cabecera `apikey`. Entrada: el webhook de la instancia, autenticado con
 un secreto compartido en cabecera o con el `jwt_key` de Evolution (JWT HS256).
 
+::: warning No oficial: pueden bloquear el número
+Automatizar WhatsApp Web puede infringir los términos de WhatsApp. Usa un número que puedas
+permitirte perder y evita los envíos masivos. Este provider no espacia los envíos. La vía
+oficial es la [WhatsApp Cloud API](/es/guide/whatsapp-cloud-api).
+:::
+
 ## Instalación
 
 ```bash

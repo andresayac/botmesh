@@ -533,6 +533,6 @@ export class CloudAPIProvider implements IProvider<unknown> {
     for (const r of refs) if (r.id) await this.graph.markRead(r.id)
   }
 
-  // No typing()/deleteMessage(): the Cloud API has no typing primitive and cannot delete a
-  // sent message for everyone, so the optional methods are absent (capabilities.typing false).
+  // No deleteMessage(): the Cloud API cannot delete a sent message for everyone. No typing()
+  // yet: its indicator needs the id of the last inbound message and also marks it as read.
 }

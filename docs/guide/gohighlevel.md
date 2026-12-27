@@ -30,6 +30,7 @@ const provider = new GoHighLevelProvider({
   `401`, upgrade the package or pass the new key from HighLevel's webhook
   guide as `publicKey` (one PEM or an array).
 - Media only from public URLs; `template` maps to `templateId`.
+- `ctx.markRead()` clears the unread count in the CRM; the contact sees nothing.
 - An Email's HTML body arrives as plain text in `ctx.body`; `ctx.raw.body`
   keeps the HTML and `ctx.chat.platformData.subject` the subject.
 

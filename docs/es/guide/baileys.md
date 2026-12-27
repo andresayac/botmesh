@@ -6,6 +6,12 @@ Se vincula con un código QR (o un código de emparejamiento, `pairingPhoneNumbe
 QR. Depende de la versión exacta `7.3.1` de `@whiskeysockets/baileys`; el README explica esa fijación y la
 política de actualización.
 
+::: warning No oficial: pueden bloquear el número
+Automatizar WhatsApp Web puede infringir los términos de WhatsApp. Usa un número que puedas
+permitirte perder y evita los envíos masivos. Los envíos se espacian por defecto ([rate limiting](/es/guide/rate-limiting)). La vía
+oficial es la [WhatsApp Cloud API](/es/guide/whatsapp-cloud-api).
+:::
+
 ## Instalación
 
 ```bash

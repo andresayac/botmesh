@@ -115,7 +115,8 @@ const provider = new CloudAPIProvider({ /* ... */ apiVersion: 'v24.0' })
 | Replies quoting a message → `ctx.quoted.ref.id` (the quoted `wamid`) | ✅ |
 | **Forms** (`flow().form()` → static WhatsApp Flows) | ✅ native (see [WhatsApp Flows](#whatsapp-flows-forms)) |
 | Polls | ❌ (Graph 131051 — use buttons or WhatsApp Flows) |
-| Groups, typing/presence, editing/deleting messages | ❌ (does not exist in the API; the provider has no `typing()`/`deleteMessage()`, so `ctx.typing()`/`ctx.delete()` do nothing) |
+| Editing or deleting messages | ❌ (not in the API; `ctx.delete()` does nothing) |
+| Groups and typing indicator | ❌ (in the API, not supported by this provider yet: `ctx.typing()` does nothing, and a group message is handled as a private chat with its author) |
 | Text over 4096 characters (`maxTextLength`) | ✅ split into several messages by `@botmesh/core` |
 
 ## WhatsApp Flows (forms)

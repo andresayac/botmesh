@@ -22,6 +22,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/). Versionado po
 - `@botmesh/evolution`, `@botmesh/wppconnect`, `@botmesh/twilio`, `@botmesh/gohighlevel` y `@botmesh/instagram`: un botón con `url` conserva su enlace cuando el canal lo muestra como texto, y las listas en texto conservan la descripción de cada fila.
 - `@botmesh/messenger`: el `caption` de una imagen, un video o un documento se envía como texto justo después; antes se descartaba.
 
+### Guía de canales al día (2026-12)
+- [Canales](docs/es/guide/canales.md): una sola tabla para elegir canal, lo que cada uno envía y entrega al bot, y qué cambia en producción (réplicas, ventana de respuesta, límite de texto). `pnpm test:scripts` compara las tablas con los providers.
+- Corregidos los datos antiguos sobre botones y edición en Baileys, y sobre grupos e indicador de escritura en la Cloud API: la API los tiene, el provider aún no.
+- Aviso en Baileys, Evolution y WPPConnect: no son oficiales y WhatsApp puede bloquear el número.
+
 ### Tareas durables a su hora (2026-12)
 - `@botmesh/core`: una tarea durable podía empezar hasta un segundo tarde (un `scheduler.tickMs`) si su temporizador saltaba un milisegundo antes de la hora.
 

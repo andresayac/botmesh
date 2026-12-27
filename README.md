@@ -67,7 +67,7 @@ This is a pnpm monorepo with **45 packages**: 36 **Public**, 3 **Experimental** 
 | [`@botmesh/core`](packages/core) | Public | Transport-agnostic engine: `Bot`, `IProvider v2`, dispatcher, flows/conversations, hooks, plugins, store, testing kit. |
 | **Transports (channels)** | | |
 | [`@botmesh/baileys`](packages/baileys-provider) | Public | WhatsApp through Baileys 7 (unofficial, QR or pairing code). |
-| [`@botmesh/meta`](packages/meta-provider) | Public | **Official** WhatsApp Cloud API (webhook, no ban risk, native buttons/lists/templates). |
+| [`@botmesh/meta`](packages/meta-provider) | Public | **Official** WhatsApp Cloud API (webhook, native buttons/lists/templates/forms). |
 | [`@botmesh/telegram`](packages/telegram-provider) | Public | Telegram Bot API (long-poll/webhook, inline keyboards, native polls). |
 | [`@botmesh/messenger`](packages/messenger-provider) | Public | Facebook Messenger (Meta Graph Send API, signed webhooks, postback buttons, generic templates). |
 | [`@botmesh/instagram`](packages/instagram-provider) | Public | Instagram DMs (Messenger API for Instagram, signed webhooks, quick replies). |

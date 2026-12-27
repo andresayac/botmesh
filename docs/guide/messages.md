@@ -114,12 +114,16 @@ await ctx.contact('573001234567', 'Support Bot')
 `ctx.buttons(text, buttons)` sends normalized button content. How it lands
 depends on the provider:
 
-- **`@botmesh/baileys`** — native interactive buttons are dead in the
-  current WhatsApp Web protocol, so buttons degrade to a **numbered text
-  menu**. A numbered menu (`.choose()` in a flow, or `c.choose()` in a
-  conversation — see [Flows](./flows)) or a real poll usually reads better.
-- **`@botmesh/meta`** (Cloud API) — native interactive buttons/lists/templates.
-- **`@botmesh/telegram`** — native inline keyboards.
+- **Native** on the Cloud API, Gupshup, Messenger, Instagram (quick replies),
+  Telegram, Discord and TikTok DMs.
+- **Baileys**: a **numbered text menu** by default. `interactive: 'native'` sends
+  real buttons and lists ([details](./baileys)); test them on real phones first.
+- **Numbered text** on Evolution, WPPConnect, Twilio, HighLevel and email. The link of
+  a button with `url` stays in the text.
+
+In a conversation, `.choose()` (flows) and `c.choose()` accept both a press and the
+typed number or title: see [Flows](./flows). Limits per channel are in the
+[capability matrix](./channels#capability-matrix).
 
 ```ts
 await ctx.buttons('Choose one', [
@@ -127,8 +131,9 @@ await ctx.buttons('Choose one', [
   { id: 'b', title: 'Option B' },
 ])
 
-// Polls are native on Baileys and Telegram. The Cloud API has no polls:
-// there, ctx.poll() rejects with UnsupportedContentError — use buttons.
+// Polls are native on Baileys, Evolution, WPPConnect, Telegram and Discord.
+// Elsewhere ctx.poll() rejects with UnsupportedContentError: use buttons.
+// Votes reach the bot only on Baileys and Telegram.
 await ctx.poll('What do you prefer?', ['Option A', 'Option B'])
 
 // Multi select
@@ -207,12 +212,11 @@ instead of rejecting.
 
 | Transport | typing | delay | edit | react |
 | --- | --- | --- | --- | --- |
-| WhatsApp (Baileys) | native | native | degraded (new message) | native |
+| Baileys, Evolution, WPPConnect | native | native | native (text) | native |
+| Telegram, Discord | native | native | native | native |
 | WhatsApp Cloud API | unsupported | native | degraded (new message) | native |
-| Messenger | native | native | degraded (new message) | unsupported (skipped) |
-| Instagram | native | native | degraded (new message) | unsupported (skipped) |
-| Telegram | native | native | native | native |
-| Discord | native | native | native | native |
+| Messenger, Instagram, Twilio, TikTok | native | native | degraded (new message) | unsupported (skipped) |
+| Gupshup, HighLevel, Email | unsupported | native | degraded (new message) | unsupported (skipped) |
 
 ## Other actions
 

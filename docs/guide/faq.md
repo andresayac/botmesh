@@ -53,11 +53,11 @@ bot.when({ pattern: 'hi', match: 'contains' }, handler)
 
 ## Can I send buttons?
 
-It depends on the transport. With the official Cloud API (`@botmesh/meta`)
-and Telegram, `ctx.buttons(text, buttons)` sends **native** buttons (see
-[Messages & media](./messages)). On Baileys, no — native interactive
-buttons/lists are dead in the current WhatsApp Web protocol. Use a numbered
-menu (`.choose()` in a flow, `c.choose()` in a conversation) or a real poll:
+Yes, with `ctx.buttons(text, buttons)`. They are **native** on the Cloud API, Gupshup,
+Messenger, Instagram, Telegram, Discord and TikTok DMs, and a numbered text menu on the
+other channels (see the [capability matrix](./channels#capability-matrix)). Baileys sends
+numbered text by default and real buttons with `interactive: 'native'`. In a conversation,
+`.choose()` works with both. A real poll is another option on Baileys:
 
 ```ts
 await ctx.poll('Confirm your order?', ['Yes', 'No'])
@@ -137,7 +137,7 @@ WhatsApp can detect excessive automation. To minimize risk:
 - Use `markOnlineOnConnect: false` (a `BaileysProvider` option)
 - Respect rate limits (the provider's [built-in limiter](./rate-limiting))
 - Don't reply instantly to everything (turn on the [typing indicator](./messages#typing-indicator-and-reply-delays) with `BotConfig.typing`)
-- Consider the official [Cloud API](https://github.com/andresayac/botmesh/tree/main/packages/meta-provider) (`@botmesh/meta`) for business-critical bots — no ban risk
+- Consider the official [Cloud API](https://github.com/andresayac/botmesh/tree/main/packages/meta-provider) (`@botmesh/meta`) for business-critical bots: it is official, so using it does not break WhatsApp's terms
 
 ## Do I need TypeScript?
 
