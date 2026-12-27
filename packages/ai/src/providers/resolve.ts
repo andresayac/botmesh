@@ -35,6 +35,17 @@ export function openAIMaxTokensField(baseUrl: string | undefined): 'max_tokens' 
   return openai ? 'max_completion_tokens' : 'max_tokens'
 }
 
+/**
+ * From GPT-5.4 on, OpenAI's Chat Completions only runs function tools with reasoning off,
+ * and newer models reason by default. Models that refuse `none` (GPT-6 Astra, Sol and
+ * Terra need the Responses API for tools) are left alone, so OpenAI's own error shows.
+ */
+export function openAIToolsBody(baseUrl: string | undefined, model: string): Record<string, unknown> | undefined {
+  if (openAIMaxTokensField(baseUrl) !== 'max_completion_tokens') return undefined
+  const noReasoning = /^gpt-5\.([4-9]|\d{2,})(?!\d)/.test(model) || /^gpt-6-luna(?![\w.])/.test(model)
+  return noReasoning && !/-(pro|codex)\b/.test(model) ? { reasoning_effort: 'none' } : undefined
+}
+
 export async function resolveProvider(cfg: AIConfig): Promise<AIProvider> {
   const name = cfg.provider ?? 'anthropic'
 
@@ -72,6 +83,7 @@ export async function resolveProvider(cfg: AIConfig): Promise<AIProvider> {
       )
       return new OpenAIProvider(new mod.default({ apiKey: cfg.apiKey, baseURL: cfg.baseUrl }), cfg, {
         maxTokensField: cfg.maxTokensField ?? openAIMaxTokensField(cfg.baseUrl),
+        toolsBody: (model) => openAIToolsBody(cfg.baseUrl, model),
       })
     }
     case 'ollama':
