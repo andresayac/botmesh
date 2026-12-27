@@ -56,7 +56,7 @@ app.listen(3000)
 | --- | --- |
 | `text` | `message` (on `Email` also escaped `html`) |
 | `image` / `video` / `document` / `audio` / `voice` | `attachments: [url]` (**public URL**) + caption in `message` |
-| `buttons` / `list` | numbered text menu |
+| `buttons` / `list` | numbered text menu, with the link of a URL button and the description of a row |
 | `template` | `templateId` (= `name`) |
 | `native` (`provider: 'gohighlevel'`) | body fields as-is |
 

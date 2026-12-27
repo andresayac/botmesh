@@ -77,6 +77,7 @@ The same two routes work in any framework (or with the [webhook server](https://
 | Feature | Messenger |
 | --- | --- |
 | Text, image, video, audio, document (by public URL) | ✅ |
+| Media captions | ⚠️ sent as a text message right after the attachment (a Send API attachment carries none) |
 | Postback buttons (`ctx.buttons`, button template, max 3; a button with `url` is a `web_url` button). Text past the template's 640 characters goes first as plain text | ✅ native |
 | Cards (`card` with an image or buttons → generic template; without them, text) | ✅ native |
 | Lists (the list text, then a generic template with one element per row, max 10) | ✅ native |

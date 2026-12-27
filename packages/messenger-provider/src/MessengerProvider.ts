@@ -51,7 +51,7 @@ import {
 } from '@botmesh/graph-core'
 import { isAllowedHostUrl, secureFetch } from '@botmesh/http'
 import type { MessengerProviderConfig, MessengerSendResponse } from './types.js'
-import { toOutboundMessages } from './toOutbound.js'
+import { captionMessages, toOutboundMessages } from './toOutbound.js'
 import { parseInbound, type PageWebhookBody } from './parseInbound.js'
 
 /**
@@ -273,6 +273,16 @@ export class MessengerProvider implements IProvider<unknown> {
     let body: MessengerSendResponse = {}
     for (const message of toOutboundMessages(content, mediaUrl)) {
       body = await this.postMessages({ recipient: { id: chatId }, ...delivery, message }, chatId, content.kind)
+    }
+    for (const message of captionMessages(content)) {
+      try {
+        await this.postMessages({ recipient: { id: chatId }, ...delivery, message }, chatId, content.kind)
+      } catch (err) {
+        // The attachment is out: failing the send would make a retry deliver it twice.
+        const e = err as { name?: unknown; code?: unknown }
+        this.logger.warn({ errorName: e?.name, code: e?.code, contentKind: content.kind }, 'messenger: the caption of an attachment could not be sent')
+        break
+      }
     }
     return { ref: { id: body.message_id ?? '', chatId }, raw: body }
   }

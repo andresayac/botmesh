@@ -43,9 +43,12 @@ export function safeEqual(a: string, b: string): boolean {
   return timingSafeEqual(left, right)
 }
 
-/** Render buttons / list rows as a numbered text menu (transport has no native widget). */
-export function numberedText(text: string, items: ReadonlyArray<{ title: string }>, footer?: string): string {
-  const lines = items.map((item, index) => `${index + 1}. ${item.title}`)
+/**
+ * Render buttons / list rows as a numbered text menu (transport has no native widget). A URL
+ * button keeps its link (`1. Pay: https://…`) and a list row its description.
+ */
+export function numberedText(text: string, items: ReadonlyArray<{ title: string; url?: string; description?: string }>, footer?: string): string {
+  const lines = items.map((item, index) => `${index + 1}. ${item.title}${item.url ? `: ${item.url}` : ''}${item.description ? ` — ${item.description}` : ''}`)
   return [text, '', ...lines, ...(footer ? ['', footer] : [])].join('\n')
 }
 

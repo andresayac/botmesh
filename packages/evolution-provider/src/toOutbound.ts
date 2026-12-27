@@ -18,8 +18,9 @@ export interface EvolutionOutbound {
   body: Record<string, unknown>
 }
 
-export function numberedMenu(text: string, rows: Array<{ title: string }>, footer?: string): string {
-  const menu = rows.map((r, i) => `${i + 1}) ${r.title}`).join('\n')
+/** Numbered text menu. A URL button keeps its link (`1) Pay: https://…`) and a list row its description. */
+export function numberedMenu(text: string, rows: Array<{ title: string; url?: string; description?: string }>, footer?: string): string {
+  const menu = rows.map((r, i) => `${i + 1}) ${r.title}${r.url ? `: ${r.url}` : ''}${r.description ? ` — ${r.description}` : ''}`).join('\n')
   return [text, '', menu, footer ? `\n${footer}` : ''].filter(Boolean).join('\n')
 }
 

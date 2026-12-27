@@ -18,6 +18,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/). Versionado po
 - `@botmesh/chatwoot`: el plugin reconoce sus propios mensajes y no los toma por respuestas de un agente.
 - `@botmesh/baileys`: los estados y listas de difusión se filtran también cuando la clave nombra al remitente.
 
+### Enlaces y leyendas que se perdían (2026-12)
+- `@botmesh/evolution`, `@botmesh/wppconnect`, `@botmesh/twilio`, `@botmesh/gohighlevel` y `@botmesh/instagram`: un botón con `url` conserva su enlace cuando el canal lo muestra como texto, y las listas en texto conservan la descripción de cada fila.
+- `@botmesh/messenger`: el `caption` de una imagen, un video o un documento se envía como texto justo después; antes se descartaba.
+
 ### Tareas durables a su hora (2026-12)
 - `@botmesh/core`: una tarea durable podía empezar hasta un segundo tarde (un `scheduler.tickMs`) si su temporizador saltaba un milisegundo antes de la hora.
 
