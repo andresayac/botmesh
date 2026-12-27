@@ -1,5 +1,11 @@
 # @botmesh/core
 
+## 2.0.0-beta.6
+
+### Patch Changes
+
+- 9abd3cf: A durable task could start up to a second late (one `scheduler.tickMs`) when its timer fired a millisecond early. It now starts on time.
+
 ## 2.0.0-beta.5
 
 ### Minor Changes
