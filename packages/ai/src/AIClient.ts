@@ -739,9 +739,8 @@ export class AIClient {
     if (r.stopReason === 'refusal') return []
     const facts = parseFacts(r.text, maxItems, memory.maxFactLength)
     if (!facts) {
-      const maxTokens = cfg.maxTokens ?? DEFAULT_EXTRACT_MAX_TOKENS
       this.report(new Error(isTruncated(r.stopReason)
-        ? `memory extraction answer was cut off by the token cap (maxTokens ${maxTokens}): ` +
+        ? `memory extraction answer was cut off by the token cap${cfg.maxTokens !== undefined ? ` (maxTokens ${cfg.maxTokens})` : ''}: ` +
           'raise memory.autoExtract.maxTokens (reasoning models spend part of it thinking)'
         : 'memory extraction answer did not match the JSON schema'), 'memory-extract')
       return []
