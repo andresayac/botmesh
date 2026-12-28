@@ -45,5 +45,6 @@ docs/.vitepress/dist/
 # Temporary programs written by the docs example tests (packages/ai/tests/fixtures/docs-examples-harness.ts)
 .docs-example-*/
 
-# Results and old version of the live test (packages/baileys-provider/examples/live-test.mjs)
+# Results of the live tests (packages/baileys-provider/examples/live-test.mjs, which also keeps
+# an old version there, and packages/ai/examples/openai-live-test.mjs)
 packages/*/.live-test/
