@@ -3,7 +3,7 @@
 
 /** Dependency range stamped into scaffolded projects for each public `@botmesh/*` package. */
 export const BOTMESH_VERSIONS = {
-  '@botmesh/ai': '^1.0.0-beta.3',
+  '@botmesh/ai': '^1.0.0-beta.4',
   '@botmesh/baileys': '^1.0.0-beta.3',
   '@botmesh/chatwoot': '^1.0.0-beta.2',
   '@botmesh/core': '^2.0.0-beta.7',
