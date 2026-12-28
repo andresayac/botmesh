@@ -56,6 +56,9 @@ export function assertAIConfig(cfg: AIPluginConfig): void {
   if (cfg.maxTokensField !== undefined && cfg.maxTokensField !== 'max_tokens' && cfg.maxTokensField !== 'max_completion_tokens') {
     throw new RangeError(`aiPlugin: maxTokensField must be 'max_tokens' or 'max_completion_tokens', got ${show(cfg.maxTokensField)}`)
   }
+  if (cfg.api !== undefined && cfg.api !== 'chat' && cfg.api !== 'responses') {
+    throw new RangeError(`aiPlugin: api must be 'chat' or 'responses', got ${show(cfg.api)}`)
+  }
   if (cfg.extraBody !== undefined && (cfg.extraBody === null || typeof cfg.extraBody !== 'object' || Array.isArray(cfg.extraBody))) {
     throw new TypeError(`aiPlugin: extraBody must be an object of request fields, got ${show(cfg.extraBody)}`)
   }

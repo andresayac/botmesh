@@ -4,6 +4,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/). Versionado po
 
 ## [Unreleased]
 
+### Herramientas con GPT-6 de OpenAI (2026-12)
+- `@botmesh/ai`: las herramientas funcionan con todos los modelos GPT-6 (`gpt-6.3-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-sol`, `gpt-6-luna`…) y con los que salgan después. Esas peticiones van por la Responses API, con `store: false`; el resto sigue en Chat Completions. Opción nueva `api: 'chat' | 'responses'` para decidirlo a mano (un proxy delante de OpenAI, o modelos que solo existen en Responses, como `gpt-5.5-pro`).
+- `@botmesh/ai`: **cambia el comportamiento con GPT-6:** `effort` ya se aplica, el tope de salida por defecto sube de 1024 a 8192 tokens (el razonamiento cuenta dentro) y `gpt-6-luna` con herramientas ahora razona. `effort: 'low'` lo acelera y abarata. Falta probarlo con una cuenta real de OpenAI.
+
 ### Cuarta fase de la auditoría: fallos graves pendientes (2026-12)
 - `@botmesh/core`: un listener de `'message'` o `'error'` que lanza ya no repite el handler sin fin; un flow `.persistent()` que reemplaza a otro conserva su checkpoint; una réplica sin la sesión del transporte no reproduce mensajes ni gasta reintentos de envío; un bucle de `c.goto()` que nunca espera al usuario se corta a los 100 saltos en un minuto.
 - `@botmesh/core`, `@botmesh/baileys`, `@botmesh/discord` y `@botmesh/telegram`: `ConnectionUpdate.terminal` distingue un cierre definitivo de uno que se reintenta.

@@ -36,13 +36,23 @@ export function openAIMaxTokensField(baseUrl: string | undefined): 'max_tokens' 
 }
 
 /**
+ * Which API `provider: 'openai'` calls: the configured one; else the provider's own choice
+ * (`undefined`) on OpenAI itself and Azure OpenAI, and Chat Completions on any other `baseUrl`,
+ * whose servers may not have the Responses API.
+ */
+export function openAIApi(baseUrl: string | undefined, api?: AIConfig['api']): AIConfig['api'] {
+  return api ?? (openAIMaxTokensField(baseUrl) === 'max_completion_tokens' ? undefined : 'chat')
+}
+
+/**
  * From GPT-5.4 on, OpenAI's Chat Completions only runs function tools with reasoning off,
- * and newer models reason by default. Models that refuse `none` (GPT-6 Astra, Sol and
- * Terra need the Responses API for tools) are left alone, so OpenAI's own error shows.
+ * and newer models reason by default. GPT-6 and later normally use the Responses API for
+ * tools; with `api: 'chat'` only GPT-6 Luna and Sol run them this way. The rest (GPT-6 Astra,
+ * 6.1, 6.2, 6.3) never do on Chat Completions: left alone, so OpenAI's own error shows.
  */
 export function openAIToolsBody(baseUrl: string | undefined, model: string): Record<string, unknown> | undefined {
   if (openAIMaxTokensField(baseUrl) !== 'max_completion_tokens') return undefined
-  const noReasoning = /^gpt-5\.([4-9]|\d{2,})(?!\d)/.test(model) || /^gpt-6-luna(?![\w.])/.test(model)
+  const noReasoning = /^gpt-5\.([4-9]|\d{2,})(?!\d)/.test(model) || /^gpt-6-(luna|sol)(?![\w.])/.test(model)
   return noReasoning && !/-(pro|codex)\b/.test(model) ? { reasoning_effort: 'none' } : undefined
 }
 
@@ -63,6 +73,7 @@ export async function resolveProvider(cfg: AIConfig): Promise<AIProvider> {
     return new OpenAIProvider(client, presetCfg, {
       name,
       maxTokensField: cfg.maxTokensField ?? preset.maxTokensField,
+      api: cfg.api ?? 'chat',
       extraBody: (model) => presetExtraBody(name, model),
     })
   }
@@ -83,6 +94,7 @@ export async function resolveProvider(cfg: AIConfig): Promise<AIProvider> {
       )
       return new OpenAIProvider(new mod.default({ apiKey: cfg.apiKey, baseURL: cfg.baseUrl }), cfg, {
         maxTokensField: cfg.maxTokensField ?? openAIMaxTokensField(cfg.baseUrl),
+        api: openAIApi(cfg.baseUrl, cfg.api),
         toolsBody: (model) => openAIToolsBody(cfg.baseUrl, model),
       })
     }

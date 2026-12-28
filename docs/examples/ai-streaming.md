@@ -91,7 +91,7 @@ if (isMainModule(import.meta)) {
 | `maxTokens` | Caps each answer. It includes the thinking tokens of reasoning models: too low and the answer comes out empty. |
 | `timeoutMs` | Without streaming, the total time for a call; with streaming, the longest pause between chunks, so a long answer is never cut while it keeps flowing. |
 | `context.maxMessages` | Every turn resends the history window: fewer messages, shorter prompt. |
-| `effort` (Anthropic) | `'low'` thinks less: faster and cheaper on simple questions. |
+| `effort` (Anthropic, OpenAI GPT-6) | `'low'` thinks less: faster and cheaper on simple questions. |
 | `stream` | Does not lower the cost, but the first words show in about a second instead of after the whole answer. |
 
 Answer the obvious without the model (commands, `bot.when()` triggers,

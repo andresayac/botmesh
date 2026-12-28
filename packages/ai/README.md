@@ -93,6 +93,7 @@ aiPlugin({ provider: 'ollama', model: 'llama3.1' })           // http://localhos
 aiPlugin({ provider: 'deepseek' })                            // DEEPSEEK_API_KEY, deepseek-flash
 ```
 
+- OpenAI models up to `gpt-6.3-astra` work with tools: requests with tools of GPT-6 and later go to the Responses API, the rest to Chat Completions. `api: 'chat' | 'responses'` decides for every request.
 - `baseUrl` points `openai` at Azure OpenAI or any OpenAI-compatible server
   (vLLM, LM Studio, a gateway), and `ollama` at another host.
 - **Ollama cloud models**: sign in your local Ollama (`ollama signin`) and use

@@ -1,13 +1,19 @@
 import type { AIProvider, GenerateInput, GenerateResult, AIProviderConfig, AIChatMessage } from '../types.js'
 import type { AIToolCall } from '../tools/types.js'
+import { isGpt6OrLater, parseArguments, readResponse, readResponseStream, responsesBody } from './openaiResponses.js'
 import { endStream } from './streamEnd.js'
 
 type ChatMessage = Record<string, unknown>
 
+/** Output-token cap when nobody set one. Reasoning counts against it, so models that reason get more. */
+const DEFAULT_MAX_TOKENS = 1024
+const DEFAULT_REASONING_MAX_TOKENS = 8192
+
 /**
  * The part of an OpenAI client (`openai`, or any OpenAI-compatible SDK) the provider uses:
  * `chat.completions.create`, which returns a completion, or an async iterable of chunks
- * when called with `stream: true`. The request/response shapes are written inline (their
+ * when called with `stream: true`, and `responses.create` when the client has it (see
+ * {@link OpenAIProviderOptions.api}). The request/response shapes are written inline (their
  * names, such as `OpenAIChatCompletion`, live in `@botmesh/ai/internal`); only the fields
  * the provider reads are listed.
  */
@@ -32,6 +38,10 @@ export interface OpenAILike {
         choices: Array<{ delta?: { content?: string | null; refusal?: string | null }; finish_reason?: string | null }>
       }>>
     }
+  }
+  /** The Responses API: a response, or an async iterable of its events with `stream: true`. */
+  responses?: {
+    create(args: Record<string, unknown>, options?: { signal?: AbortSignal }): PromiseLike<unknown>
   }
 }
 
@@ -58,7 +68,13 @@ export interface OpenAIProviderOptions {
   maxTokensField?: 'max_tokens' | 'max_completion_tokens'
   /** Extra request fields for a given model (the presets' reasoning settings). `cfg.extraBody` wins. */
   extraBody?: (model: string) => Readonly<Record<string, unknown>> | undefined
-  /** Like `extraBody`, only for requests that carry tools. `cfg.extraBody` wins. */
+  /**
+   * Which OpenAI API to call: `'chat'` (Chat Completions) or `'responses'` (Responses) for every
+   * request. Default: Chat Completions, except the requests with tools of GPT-6 and later models,
+   * which OpenAI only runs on Responses (when the client has it).
+   */
+  api?: 'chat' | 'responses'
+  /** Like `extraBody`, only for Chat Completions requests that carry tools. `cfg.extraBody` wins. */
   toolsBody?: (model: string) => Readonly<Record<string, unknown>> | undefined
 }
 
@@ -68,6 +84,7 @@ export class OpenAIProvider implements AIProvider {
   private readonly maxTokensField: 'max_tokens' | 'max_completion_tokens'
   private readonly extraBody: OpenAIProviderOptions['extraBody']
   private readonly toolsBody: OpenAIProviderOptions['toolsBody']
+  private readonly api: OpenAIProviderOptions['api']
   constructor(
     private client: OpenAILike,
     private cfg: AIProviderConfig,
@@ -77,6 +94,7 @@ export class OpenAIProvider implements AIProvider {
     this.maxTokensField = opts.maxTokensField ?? 'max_completion_tokens'
     this.extraBody = opts.extraBody
     this.toolsBody = opts.toolsBody
+    this.api = opts.api
   }
 
   private messagesFor(input: GenerateInput): ChatMessage[] {
@@ -89,15 +107,46 @@ export class OpenAIProvider implements AIProvider {
     if (!m) throw new Error(`${this.name}: the provider needs a \`model\` (it has no default): set aiPlugin({ model: '...' }) or pass one per call`)
     return m
   }
+  /** The Responses client when this request goes there, else `undefined` (Chat Completions). */
+  private responsesFor(input: GenerateInput): OpenAILike['responses'] {
+    if (this.api === 'chat') return undefined
+    const { responses } = this.client
+    if (this.api === 'responses') {
+      if (!responses) throw new Error(`${this.name}: \`api: 'responses'\` needs a client with the Responses API (\`responses.create\`)`)
+      return responses
+    }
+    const usesTools = !!input.tools?.length || input.messages.some((m) => m.role === 'tool')
+    return usesTools && isGpt6OrLater(this.model(input)) ? responses : undefined
+  }
+  private maxTokens(input: GenerateInput, reasons: boolean): number {
+    // `defaultMaxTokens` is a guess about the answer alone: never below the room to reason.
+    const soft = input.defaultMaxTokens !== undefined && reasons
+      ? Math.max(input.defaultMaxTokens, DEFAULT_REASONING_MAX_TOKENS)
+      : input.defaultMaxTokens
+    return input.maxTokens ?? soft ?? this.cfg.maxTokens ?? (reasons ? DEFAULT_REASONING_MAX_TOKENS : DEFAULT_MAX_TOKENS)
+  }
+  private responsesArgs(input: GenerateInput): Record<string, unknown> {
+    const model = this.model(input)
+    return responsesBody(input, {
+      model,
+      maxTokens: this.maxTokens(input, true),
+      effort: input.effort ?? this.cfg.effort,
+      extraBody: { ...this.extraBody?.(model), ...this.cfg.extraBody },
+    })
+  }
   private baseArgs(input: GenerateInput): Record<string, unknown> {
     const model = this.model(input)
+    const reasons = isGpt6OrLater(model)
+    const effort = input.effort ?? this.cfg.effort
     const args: Record<string, unknown> = {
+      // Chat Completions stops at `xhigh`; `max` is a Responses value.
+      ...(reasons && effort ? { reasoning_effort: effort === 'max' ? 'xhigh' : effort } : {}),
       ...this.extraBody?.(model),
       ...(input.tools?.length ? this.toolsBody?.(model) : undefined),
       ...this.cfg.extraBody,
       model,
       messages: this.messagesFor(input),
-      [this.maxTokensField]: input.maxTokens ?? input.defaultMaxTokens ?? this.cfg.maxTokens ?? 1024,
+      [this.maxTokensField]: this.maxTokens(input, reasons),
     }
     if (input.tools?.length) {
       args.tools = input.tools.map((t) => ({
@@ -113,6 +162,11 @@ export class OpenAIProvider implements AIProvider {
   }
 
   async generate(input: GenerateInput): Promise<GenerateResult> {
+    const responses = this.responsesFor(input)
+    if (responses) {
+      const args = this.responsesArgs(input)
+      return readResponse(this.name, await responses.create(args, this.reqOpts(input)), { model: String(args.model), stored: args.store !== false })
+    }
     const res = (await this.client.chat.completions.create(this.baseArgs(input), this.reqOpts(input))) as OpenAIChatCompletion
     const choice = res.choices?.[0]
     // Some OpenAI-compatible gateways answer an upstream failure with HTTP 200 and `{ error }`.
@@ -144,6 +198,12 @@ export class OpenAIProvider implements AIProvider {
   async *stream(input: GenerateInput): AsyncIterable<string> {
     // Streaming is text-only: tool definitions are not sent.
     const { tools: _tools, ...textOnly } = input
+    const responses = this.responsesFor(textOnly)
+    if (responses) {
+      const events = await responses.create({ ...this.responsesArgs(textOnly), stream: true }, this.reqOpts(input))
+      yield* readResponseStream(this.name, events as AsyncIterable<Record<string, unknown>>, input)
+      return
+    }
     const s = (await this.client.chat.completions.create({
       ...this.baseArgs(textOnly),
       stream: true,
@@ -159,16 +219,6 @@ export class OpenAIProvider implements AIProvider {
       stopReason = choice?.finish_reason ?? stopReason
     }
     endStream(input, { stopReason: refused ? 'refusal' : stopReason })
-  }
-}
-
-/** Parse a function-call `arguments` JSON string; an unparseable payload is passed raw (validation reports it). */
-function parseArguments(raw: string | undefined): unknown {
-  if (!raw) return {}
-  try {
-    return JSON.parse(raw) as unknown
-  } catch {
-    return raw
   }
 }
 

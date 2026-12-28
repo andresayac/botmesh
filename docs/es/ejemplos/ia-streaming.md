@@ -91,7 +91,7 @@ if (isMainModule(import.meta)) {
 | `maxTokens` | Limita cada respuesta. Incluye los tokens de pensamiento de los modelos de razonamiento: si es muy bajo, la respuesta sale vacía. |
 | `timeoutMs` | Sin streaming, el tiempo total de una llamada; con streaming, la pausa máxima entre trozos, así una respuesta larga nunca se corta mientras siga fluyendo. |
 | `context.maxMessages` | Cada turno reenvía la ventana de historial: menos mensajes, prompt más corto. |
-| `effort` (Anthropic) | `'low'` piensa menos: más rápido y barato en preguntas sencillas. |
+| `effort` (Anthropic, GPT-6 de OpenAI) | `'low'` piensa menos: más rápido y barato en preguntas sencillas. |
 | `stream` | No baja el coste, pero las primeras palabras se ven en un segundo en vez de al final de toda la respuesta. |
 
 Responde lo obvio sin el modelo (comandos, triggers de `bot.when()`, flujos) y

@@ -175,8 +175,8 @@ bot › Happy to help! 😊 Anything else about your Nimbus plan?
 ## Other model providers
 
 ::: details Switch to OpenAI, Gemini or a local Ollama model
-Change the `aiPlugin` options; `effort` is ignored by providers other than
-Anthropic.
+Change the `aiPlugin` options; `effort` only affects Anthropic and OpenAI's
+GPT-6 models.
 
 OpenAI (`npm install openai`, key in `OPENAI_API_KEY`):
 

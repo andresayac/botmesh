@@ -15,11 +15,11 @@ async function sent(model: string, opts: { tools?: boolean; baseUrl?: string; ex
 }
 
 describe('OpenAI tools over Chat Completions', () => {
-  it.each(['gpt-5.4', 'gpt-5.4-mini', 'gpt-5.5', 'gpt-5.6-terra', 'gpt-5.6-2026-07-01', 'gpt-6-luna'])('turns reasoning off for %s', async (m) => {
+  it.each(['gpt-5.4', 'gpt-5.4-mini', 'gpt-5.5', 'gpt-5.6-terra', 'gpt-5.6-2026-07-01', 'gpt-6-luna', 'gpt-6-sol'])('turns reasoning off for %s', async (m) => {
     expect(await sent(m)).toBe('none')
   })
 
-  it.each(['gpt-4.1', 'gpt-5', 'gpt-5.1', 'gpt-5.5-pro', 'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6.2-sol'])('leaves %s alone', async (m) => {
+  it.each(['gpt-4.1', 'gpt-5', 'gpt-5.1', 'gpt-5.5-pro', 'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6.2-sol', 'gpt-6.3-astra'])('leaves %s alone', async (m) => {
     expect(await sent(m)).toBeUndefined()
   })
 

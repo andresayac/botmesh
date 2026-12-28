@@ -160,14 +160,24 @@ export interface AIConfig {
    */
   maxTokensField?: 'max_tokens' | 'max_completion_tokens'
   /**
-   * OpenAI-compatible providers (`'openai'` and the presets): extra fields of every chat
+   * OpenAI-compatible providers (`'openai'` and the presets): which API to call, `'chat'`
+   * (Chat Completions) or `'responses'` (Responses), for every request. Default: Chat
+   * Completions, except on OpenAI itself and Azure OpenAI for the requests with tools of GPT-6
+   * and later models, which only run tools on Responses.
+   */
+  api?: 'chat' | 'responses'
+  /**
+   * OpenAI-compatible providers (`'openai'` and the presets): extra fields of every
    * request, such as `{ reasoning_effort: 'low' }`. They win over the ones a preset sends to
    * tame its default model's reasoning; `model`, `messages`, `tools`, `stream` and the token
-   * cap cannot be replaced here. Ignored by the other providers.
+   * cap cannot be replaced here. Requests to the Responses API get `reasoning_effort`,
+   * `verbosity` and `response_format` under the names that API uses. Ignored by the other
+   * providers.
    */
   extraBody?: Record<string, unknown>
   persona?: string
   maxTokens?: number
+  /** Reasoning effort: Anthropic models that accept it, and OpenAI's GPT-6 and later (and any model with `api: 'responses'`). */
   effort?: Effort
   /** Anthropic extended thinking (see {@link AIThinking}). Default `'auto'`. */
   thinking?: AIThinking

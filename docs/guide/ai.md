@@ -129,14 +129,28 @@ bot.plug(aiPlugin({
 }))
 ```
 
-The plugin calls OpenAI through Chat Completions, not the Responses API: pick a
-model that supports it, such as `gpt-5.4-mini`.
+Any current model works, with or without `tools`: `gpt-6.3-astra` (the most
+capable), `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna` (the cheapest) and the
+GPT-5.x ones. The plugin picks the OpenAI API for each request:
 
-With `tools`, pick a GPT-5.x model or `gpt-6-luna`. From GPT-5.4 on, Chat
-Completions only runs tools without reasoning, so the plugin sends
-`reasoning_effort: 'none'` in those requests (`extraBody` overrides it). The
-GPT-6 Astra, Sol and Terra models need the Responses API for tools and do not
-work with them here.
+| Request | API |
+|---|---|
+| Without tools | Chat Completions |
+| With tools, GPT-6 and later | Responses, the only API where these models run tools and reason |
+| With tools, GPT-5.x and older | Chat Completions; from GPT-5.4 on with `reasoning_effort: 'none'`, which it requires (`extraBody` overrides it) |
+
+`api: 'responses'` or `api: 'chat'` decides for every request. Models that only
+exist on Responses, such as `gpt-5.5-pro`, need `api: 'responses'`. Responses
+requests carry `store: false`, so OpenAI does not keep the conversation as a
+stored response.
+
+GPT-6 models reason before they answer. `effort: 'low'` makes them faster and
+cheaper, and the output cap is 8192 tokens when you set no `maxTokens`, because
+the reasoning counts against it:
+
+```ts
+aiPlugin({ provider: 'openai', model: 'gpt-6.2-sol', effort: 'low', tools })
+```
 
 `baseUrl` targets any OpenAI-compatible server (vLLM, LM Studio, a gateway) or
 Azure OpenAI. The output-token cap is sent as `max_completion_tokens` to OpenAI
@@ -149,6 +163,9 @@ in front of OpenAI:
 ```ts
 aiPlugin({ provider: 'openai', baseUrl: 'https://my-proxy.example/v1', model: 'gpt-5.4-mini', maxTokensField: 'max_completion_tokens' })
 ```
+
+With any other `baseUrl` the plugin stays on Chat Completions. For GPT-6 tools
+through a proxy in front of OpenAI, add `api: 'responses'`.
 
 ### Gemini
 
@@ -461,7 +478,7 @@ bill and the wait down:
   give the background memory extraction a cheaper one
   (`memory: { autoExtract: { model: '...' } }`).
 - **Cap the output.** `maxTokens` limits each answer (it includes the thinking
-  tokens of reasoning models); on Anthropic, `effort: 'low'` thinks less.
+  tokens of reasoning models); on Anthropic and OpenAI GPT-6, `effort: 'low'` thinks less.
 - **Send less history.** Each turn resends the chat window: lower
   `context.maxMessages` for short exchanges. With RAG, fewer and smaller
   passages (`topK`, `chunkSize`) mean a shorter prompt.
@@ -552,11 +569,12 @@ the process alive. A call that exceeds `timeoutMs` rejects with
 | `baseUrl` | `string` | per provider | Endpoint override (SDK `baseURL` for anthropic/openai/presets, `httpOptions.baseUrl` for gemini, the Ollama host). |
 | `instance` | `AIProvider` | — | A ready-built provider (`MockAIProvider` in tests, a `GeminiProvider` for Vertex AI, your own): skips `provider`/`apiKey`/`model` resolution and the SDK load. |
 | `persona` | `string` | — | System prompt. |
-| `maxTokens` | `number` | `4096` (anthropic), `1024` (openai, presets, gemini), none (ollama) | Output token limit; on reasoning models it includes the thinking tokens. Ollama gets it as `options.num_predict`, only when set. |
-| `effort` | `'low' \| 'medium' \| 'high' \| 'xhigh' \| 'max'` | — | Reasoning effort (Anthropic only; not sent to models that reject it, such as Claude Haiku 4.5 / Sonnet 4.5). |
+| `maxTokens` | `number` | `4096` (anthropic), `1024` (openai, presets, gemini), `8192` (OpenAI GPT-6 and later), none (ollama) | Output token limit; on reasoning models it includes the thinking tokens. Ollama gets it as `options.num_predict`, only when set. |
+| `effort` | `'low' \| 'medium' \| 'high' \| 'xhigh' \| 'max'` | — | Reasoning effort: Anthropic (not sent to models that reject it, such as Claude Haiku 4.5 / Sonnet 4.5) and OpenAI from GPT-6 on. Other providers ignore it. |
 | `thinking` | `'auto' \| 'adaptive' \| 'off' \| { budgetTokens }` | `'auto'` | Anthropic extended thinking, see [Thinking](#thinking-anthropic). |
 | `timeoutMs` | `number` | `60000` | Timeout of each model call. Without streaming, a total deadline: the request is aborted and rejects with `AITimeoutError`, so a hung provider can't block the chat's queue. With streaming, an idle timeout that restarts on every chunk, so a long answer is never cut. `0` disables it (not recommended). |
 | `extraBody` | `Record<string, unknown>` | — | OpenAI-compatible providers: extra request fields (see [Presets](#presets)). |
+| `api` | `'chat' \| 'responses'` | by model and `baseUrl` | OpenAI-compatible providers: the API every request uses (see [OpenAI](#openai)). |
 | `maxTokensField` | `'max_tokens' \| 'max_completion_tokens'` | by `baseUrl` | OpenAI-compatible providers: the field of the output-token cap (see [OpenAI](#openai)). |
 | `context.maxMessages` | `number` | `20` | History window kept per chat (it always starts with a user turn; empty answers are not stored). |
 | `limits` | `AILimits \| false` | `{ perUser: { max: 30, window: '10m' }, maxInputChars: 8000, maxHistoryChars: 40000 }` | Usage limits of the autoresponder (see [Usage limits](#usage-limits)). |
