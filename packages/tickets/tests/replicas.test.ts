@@ -176,7 +176,7 @@ describe('TicketDesk.erase', () => {
       const other = await desk.create({ chatId: 'luis', subject: 'x' })
       expect(await desk.erase('ana')).toBe(2)
       expect(await desk.erase('ana')).toBe(0)
-      expect([...written.values()].join()).not.toContain('123')
+      expect([...written.values()].join()).not.toContain('cédula') // not the digits: a timestamp can hold them
       expect((await desk.list()).map((t) => t.id)).toEqual([other.id])
       expect(await desk.get(first.id)).toBeUndefined()
       const next = await desk.create({ chatId: 'ana', subject: 'nuevo' })
