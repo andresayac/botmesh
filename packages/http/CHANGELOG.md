@@ -1,5 +1,12 @@
 # @botmesh/http
 
+## 1.0.0-beta.3
+
+### Patch Changes
+
+- 3d47c4a: - `@botmesh/http` requires `undici` 8.14.1 or later.
+  - `@botmesh/evolution` is tested against Evolution API 2.3.8. The README covers two problems: an instance that stays `open` but delivers no messages, and `503 LICENSE_REQUIRED` with Evolution 2.4.
+
 ## 1.0.0-beta.2
 
 ### Patch Changes

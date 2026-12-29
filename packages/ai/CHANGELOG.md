@@ -1,5 +1,12 @@
 # @botmesh/ai
 
+## 1.0.0-beta.5
+
+### Minor Changes
+
+- 3d47c4a: - `@botmesh/ai` accepts `@google/genai` 3, which calls the stable `v1` API instead of `v1beta`, and every `@anthropic-ai/sdk` version from 0.68 to 1.x.
+  - `create-botmesh` generates Claude bots with `@anthropic-ai/sdk` 1.x.
+
 ## 1.0.0-beta.4
 
 ### Minor Changes
