@@ -1,5 +1,11 @@
 # @botmesh/graph-core
 
+## 1.0.0-beta.4
+
+### Minor Changes
+
+- 987b83e: New `graphErrorCode(err)`: the Graph code of an error made by `toGraphError`, `readGraphResponse` or `graphRequest`. The messages of codes 131063, 134100, 134101 and 134102 (WhatsApp marketing templates) now say what to do.
+
 ## 1.0.0-beta.3
 
 ### Patch Changes
