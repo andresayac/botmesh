@@ -60,6 +60,7 @@ Without an `appSecret`, `checkGraphSignature` lets every request through. That i
 | `tryParseGraphBody<T>(body)` | Parses the body without throwing: `{ ok: true, body }`, or `{ ok: false, status: 400 }` when it is not a JSON object. |
 | `parseGraphBody<T>(body)` | Same, but throws `SyntaxError` on a raw body that is not JSON. |
 | `toGraphError(err, { chatId?, retryAfterMs?, contentKind? })` | Maps a Graph error to the core's typed `ProviderError` subclasses (table below). |
+| `graphErrorCode(err)` | The Graph code (a number, e.g. `131063`) of an error made by the functions below or by `toGraphError`; `undefined` for any other value. |
 | `readGraphResponse<T>(res, opts?)` | Reads a Graph `fetch` response: resolves to the JSON body, or rejects with the `toGraphError` mapping when the status fails or the body has an `error`. A `Retry-After` header sets `retryAfterMs` (capped at 24 h). |
 | `graphRequest<T>(url, init, { timeoutMs?, fetch?, chatId?, contentKind? })` | `fetch` plus `readGraphResponse` under one deadline (`DEFAULT_GRAPH_REQUEST_TIMEOUT_MS`, 60 s). Failures reject with a `ProviderError` whose message never includes the URL or the token. |
 | `DEFAULT_GRAPH_API_VERSION` | The Graph API version the Meta providers call by default (`'v26.0'`). It follows Meta's current version and may move in a minor release: set `apiVersion` on the provider to stay on one. |
@@ -85,6 +86,7 @@ Without an `appSecret`, `checkGraphSignature` lets every request through. That i
 | `131048`: spam limit | `RateLimitedError` (`retryAfterMs`, or 60 s) |
 | `190`: invalid or expired access token | `ProviderError`, with a hint to check the token |
 | `100` with subcode `33`: the phone number, page or WABA id does not exist, or the token cannot reach it | `ProviderError`, with a hint to check the configured id |
+| `131063`, `134100`, `134101`, `134102`: a marketing template (WhatsApp) sent through the wrong endpoint, not ready yet, or from an account that is not set up for it | `ProviderError`, with a hint of what to do |
 | anything else (including `147001`–`147005` from the username API) | `ProviderError` |
 
 Codes that arrive as digit strings are mapped like numbers. Pass `contentKind` (the `kind` of the content that failed) when you know it, so `UnsupportedContentError.kind` names what Graph rejected.

@@ -44,6 +44,7 @@ export type {
   SessionReportOutcome,
   RawSend,
 } from './sessionWindow.js'
+export type { MarketingMessagesOptions, TemplateCategory, TemplateKey } from './templateRouting.js'
 export { UsageTracker, parsePricing, parseConversation, statusPlatformData, pricingOf } from './pricing.js'
 export type {
   GraphPricing,

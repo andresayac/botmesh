@@ -319,6 +319,11 @@ provider.usage!.reset(chatId)   // limpia un chat (los totales se conservan); re
 por ejemplo para compartirla entre providers. `estimatedCost` es solo la suma
 de las tarifas que configuraste: la factura de Meta es la fuente de verdad.
 
+Los mensajes enviados por la
+[Marketing Messages API](/es/guide/whatsapp-cloud-api#plantillas-de-marketing)
+llegan en la categoría `marketing_lite`. Usan la tarifa `marketing` salvo que
+pongas una para `marketing_lite`.
+
 ## Ver también
 
 - [Canales](/es/guide/canales): todos los providers y sus capacidades.

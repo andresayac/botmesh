@@ -15,7 +15,7 @@ Nothing else to install: Graph calls use Node.js 22's native `fetch` and `crypto
 ## Requirements (Meta)
 
 1. An app on [developers.facebook.com](https://developers.facebook.com) with the **WhatsApp** product.
-2. A **permanent access token** (system user) with `whatsapp_business_messaging` (add `whatsapp_business_management` to publish Flows). The temporary token of the API Setup page expires after 24 hours.
+2. A **permanent access token** (system user) with `whatsapp_business_messaging` (add `whatsapp_business_management` to publish Flows and to read [template categories](#marketing-templates)). The temporary token of the API Setup page expires after 24 hours.
 3. The **phone number id** of your sender number (API Setup page; not the phone number itself).
 4. The app's **app secret** (App settings → Basic): it verifies every webhook.
 5. A public **HTTPS webhook** pointing at your server: under WhatsApp → Configuration, set its URL and a `verify_token` you choose, and subscribe it to the **`messages`** field (messages and delivery statuses both arrive there).
@@ -107,7 +107,7 @@ const provider = new CloudAPIProvider({ /* ... */ apiVersion: 'v24.0' })
 | **URL button** (a `Button` with `url`) | ✅ native `cta_url` (one per message, label cut to 20 characters; several links, or a link mixed with reply buttons, reject with `UnsupportedContentError`) |
 | **Cards** (kind `card`) | ✅ text, or an image with the title and body as caption; with buttons, an interactive message with the image as header (same button rules as above: nothing is dropped) |
 | **Lists** (list `OutboundContent`) | ✅ native |
-| **Templates** (kind `template`, e.g. outside the 24h window) | ✅ |
+| **Templates** (kind `template`, e.g. outside the 24h window) | ✅ (marketing ones also through the [Marketing Messages API](#marketing-templates)) |
 | Reactions, read receipts | ✅ |
 | Users with a WhatsApp **username** (BSUID): receive and send | ✅ (see [Usernames and BSUID](#usernames-and-bsuid)) |
 | Button/list clicks → interactions (`type: 'buttons'` + `ctx.acknowledge`) | ✅ |
@@ -155,6 +155,37 @@ await bot.send('573001112233', {
 
 A quick-reply button of a template comes back as an interaction whose `data` is the button's `payload`.
 
+### Marketing templates
+
+Meta is moving marketing templates to its [Marketing Messages API](https://developers.facebook.com/documentation/business-messaging/whatsapp/marketing-messages/overview). The endpoint used until now (`/messages`) stops accepting them on **April 13, 2027** for new accounts and on **October 13, 2027** for all. Utility and authentication templates stay where they are.
+
+```ts
+const provider = new CloudAPIProvider({
+  /* ... */
+  wabaId: process.env.META_WABA_ID!, // WhatsApp Business Account id
+  marketingMessages: true,
+})
+```
+
+You send templates as before. The provider reads the category of each one from Meta the first time it is sent, and sends marketing templates through `/marketing_messages` and the rest through `/messages`. Without the option, every template goes through `/messages`.
+
+Before you turn it on:
+
+1. Accept the Marketing Messages API terms in WhatsApp Manager (Overview → Alerts).
+2. Check that the token has `whatsapp_business_management`, which reading the categories needs. Without it, list your templates in `categories`; you do not need `wabaId` then.
+3. Subscribe the webhook to `template_category_update`, so the provider learns at once that Meta moved a template to another category.
+
+| Option of `marketingMessages` | Default | What it does |
+| --- | --- | --- |
+| `categories` | — | Category by template name (`{ summer_sale: 'MARKETING' }`), or a function that returns it. Templates it does not cover are looked up when there is a `wabaId`. |
+| `cacheMs` | `3600000` (1 h) | How long a category read from Meta is used before asking again. |
+| `fallback` | `true` | While your account has not accepted the terms, Meta delivers marketing templates through the Cloud API. `false` makes Meta refuse them (`product_policy: 'STRICT'`). |
+| `activitySharing` | your account's setting | Share message activity, such as reads, with Meta to optimize delivery. |
+
+If the category cannot be read, the template goes through `/messages` and the log says why. If Meta refuses a template because it went through the wrong endpoint, the provider sends it once through the other one and remembers it. It never resends after any other error. `result.raw.endpoint` is `'marketing_messages'` when that endpoint was used.
+
+This is tested against Meta's documentation and the [`@botmesh/sandbox`](https://botmesh.afaya.com.co/guide/sandbox) simulator, not yet with a live account.
+
 ## 24-hour window
 
 Outside the 24 hours since the user's last message, Meta only allows **templates**. A free-form send rejects with `OutsideSessionWindowError` (code 131047): send a template instead. The [24-hour window guide](https://botmesh.afaya.com.co/guide/session-window) covers the manager below in detail.
@@ -188,6 +219,8 @@ const provider = new CloudAPIProvider({ /* ... */ usage: { rates: { marketing: 0
 provider.usage!.forChat('573001112233') // { messages, billable, free, estimatedCost, byCategory }
 provider.usage!.totals()
 ```
+
+Meta reports messages sent through the [Marketing Messages API](#marketing-templates) in the `marketing_lite` category. They use the `marketing` rate unless you set one for `marketing_lite`.
 
 ## Identity
 
@@ -292,6 +325,8 @@ Sends reject with the typed errors of `@botmesh/core` (mapping in [`@botmesh/gra
 | `OutsideSessionWindowError` (Graph `131047`) | More than 24 h since the user's last message | Send an approved template (`kind: 'template'`) or configure [`sessionWindow`](#24-hour-window). |
 | `RecipientUnreachableError` (`131026`, `131030`) | The number cannot receive messages, or (test number) it is not in the allowed recipients list | Add the number to the test number's recipient list in the Meta dashboard. |
 | `RateLimitedError` (`130429`, `131056`, `4`, `80007`…) | Throughput or pair rate limit | Wait `retryAfterMs`; `bot.broadcast()` and `ctx` sends already retry short waits. |
+| `ProviderError` (`131063`) | The account no longer sends marketing templates through `/messages` | Turn on [`marketingMessages`](#marketing-templates). |
+| `ProviderError` (`134101`, `134102`) | A marketing template created or edited minutes ago, or an account that has not accepted the Marketing Messages API terms or is not eligible | Try again after 10 minutes, or accept the terms in WhatsApp Manager. |
 | `UnsupportedContentError` | Polls, more than 3 reply buttons, a link mixed with reply buttons, more than 10 list rows | Use a list, buttons or WhatsApp Flows instead. |
 | `ProviderError` (`190`, "the access token is invalid or expired") | Expired or temporary access token | Use a permanent system-user token with `whatsapp_business_messaging`. |
 | `ProviderError` (`100`/`33`, "check the configured phone number id") | Wrong `phoneNumberId`, or the token cannot reach it | Copy the **phone number id** (not the phone number) from the API setup page. |

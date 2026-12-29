@@ -126,7 +126,8 @@ export interface UsageEntry {
 export interface UsageTrackerOptions {
   /**
    * Price per billable message: a map by category (e.g. `{ marketing: 0.0625 }`)
-   * or a function (rates vary by recipient country). Unknown → 0.
+   * or a function (rates vary by recipient country). Unknown → 0. `marketing_lite`
+   * (sent through the Marketing Messages API) uses the `marketing` rate unless it has its own.
    */
   rates?: Record<string, number> | ((entry: UsageEntry) => number | undefined)
   /** Max chats with per-chat counters (least recently updated evicted). Default 10 000. */
@@ -191,7 +192,9 @@ export class UsageTracker {
   private rate(entry: UsageEntry): number {
     const rates = this.options.rates
     if (!rates) return 0
-    const value = typeof rates === 'function' ? rates(entry) : rates[entry.pricing.category ?? 'unknown']
+    const category = entry.pricing.category ?? 'unknown'
+    // `marketing_lite` is a marketing message sent through the Marketing Messages API.
+    const value = typeof rates === 'function' ? rates(entry) : rates[category] ?? (category === 'marketing_lite' ? rates['marketing'] : undefined)
     return typeof value === 'number' && Number.isFinite(value) ? value : 0
   }
 

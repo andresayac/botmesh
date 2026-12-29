@@ -1,6 +1,7 @@
 /**
  * WhatsApp Cloud API simulator (Meta Graph). Implements what `@botmesh/meta`
- * calls — `POST /{version}/{phone-number-id}/messages`, `POST .../media`,
+ * calls — `POST /{version}/{phone-number-id}/messages`, `POST .../marketing_messages`,
+ * `POST .../media`, `GET /{version}/{waba-id}/message_templates`,
  * `GET /{version}/{media-id}` and the media download — and delivers
  * `whatsapp_business_account` webhooks signed with `X-Hub-Signature-256`.
  *
@@ -35,6 +36,19 @@ export interface WhatsAppSimulatorOptions extends BaseSimulatorOptions {
   phoneNumberId?: string
   displayPhoneNumber?: string
   wabaId?: string
+  /** Templates of the account. A send of any other template is accepted, as if it were of the right category. */
+  templates?: WhatsAppSimulatorTemplate[]
+  /**
+   * `false` refuses marketing templates on `/messages` (131063), like an account that has
+   * them disabled there. Default `true`.
+   */
+  marketingOnMessages?: boolean
+}
+
+export interface WhatsAppSimulatorTemplate {
+  name: string
+  language: string
+  category: 'MARKETING' | 'UTILITY' | 'AUTHENTICATION'
 }
 
 const mediaObject: Schema = {
@@ -130,6 +144,17 @@ export const WHATSAPP_MESSAGE_SCHEMA: Schema = {
   },
 }
 
+/** `POST /{phone-number-id}/marketing_messages` body: a template plus the Marketing Messages API options. */
+const MARKETING_MESSAGE_SCHEMA: Schema = {
+  ...WHATSAPP_MESSAGE_SCHEMA,
+  required: ['messaging_product', 'type'],
+  properties: {
+    ...WHATSAPP_MESSAGE_SCHEMA.properties,
+    product_policy: { enum: ['CLOUD_API_FALLBACK', 'STRICT'] },
+    message_activity_sharing: { type: 'boolean' },
+  },
+}
+
 /** Cross-field rules the schema subset cannot express. */
 function messageRules(body: Record<string, unknown>): string[] {
   const issues: string[] = []
@@ -182,6 +207,12 @@ export class WhatsAppSimulator extends PlatformSimulator {
   readonly phoneNumberId: string
   readonly displayPhoneNumber: string
   readonly wabaId: string
+  /** Templates of the account; change them with {@link changeTemplateCategory}. */
+  readonly templates: WhatsAppSimulatorTemplate[]
+  /** `false`: marketing templates on `/messages` answer 131063. */
+  marketingOnMessages: boolean
+  /** Ids sent through `/marketing_messages`: their statuses are priced as `marketing_lite`. */
+  private readonly marketingIds = new Set<string>()
   /** wa_id → profile name, for the `contacts` array of webhooks. */
   private readonly names = new Map<string, string>()
 
@@ -193,6 +224,8 @@ export class WhatsAppSimulator extends PlatformSimulator {
     this.phoneNumberId = options.phoneNumberId ?? '109876543210987'
     this.displayPhoneNumber = options.displayPhoneNumber ?? '15550001111'
     this.wabaId = options.wabaId ?? '102938475610293'
+    this.templates = (options.templates ?? []).map((t) => ({ ...t }))
+    this.marketingOnMessages = options.marketingOnMessages ?? true
   }
 
   /** Config for `new CloudAPIProvider(...)` pointing at this simulator. */
@@ -218,17 +251,41 @@ export class WhatsAppSimulator extends PlatformSimulator {
       return { status: 200, headers: { 'content-type': item.mimetype }, body: item.data }
     }, { auth: this.auth })
 
-    this.api('POST', '/:ver/:phoneId/messages', (req) => this.onMessage(req), {
-      send: true,
+    for (const endpoint of ['messages', 'marketing_messages'] as const) {
+      this.api('POST', `/:ver/:phoneId/${endpoint}`, (req) => this.refuseCategory(req, endpoint) ?? this.onMessage(req, endpoint), {
+        send: true,
+        auth: this.auth,
+        schema: (req) => ({ schema: endpoint === 'messages' ? WHATSAPP_MESSAGE_SCHEMA : MARKETING_MESSAGE_SCHEMA, value: req.json() }),
+        check: (req) => {
+          const issues: string[] = []
+          if (req.params['phoneId'] !== this.phoneNumberId) issues.push(`path: unknown phone number id ${req.params['phoneId']}`)
+          const body = req.json()
+          if (body && typeof body === 'object') issues.push(...messageRules(body as Record<string, unknown>))
+          return issues
+        },
+      })
+    }
+
+    this.api('GET', '/:ver/:wabaId/message_templates', (req) => {
+      // Meta does not say that `name` matches exactly: answer with every name that contains it.
+      const name = req.query.get('name') ?? ''
+      const found = this.templates.filter((t) => t.name.includes(name))
+      const limit = Number(req.query.get('limit') ?? 25)
+      const start = Number(req.query.get('after') ?? 0)
+      const end = start + limit
+      return {
+        status: 200,
+        body: {
+          data: found.slice(start, end).map((t, i) => ({ ...t, id: String(start + i + 1) })),
+          paging: {
+            cursors: { before: String(start), after: String(end) },
+            ...(end < found.length ? { next: `${this.url}${req.path}?name=${encodeURIComponent(name)}&limit=${limit}&after=${end}` } : {}),
+          },
+        },
+      }
+    }, {
       auth: this.auth,
-      schema: (req) => ({ schema: WHATSAPP_MESSAGE_SCHEMA, value: req.json() }),
-      check: (req) => {
-        const issues: string[] = []
-        if (req.params['phoneId'] !== this.phoneNumberId) issues.push(`path: unknown phone number id ${req.params['phoneId']}`)
-        const body = req.json()
-        if (body && typeof body === 'object') issues.push(...messageRules(body as Record<string, unknown>))
-        return issues
-      },
+      check: (req) => (req.params['wabaId'] === this.wabaId ? [] : [`path: unknown WhatsApp Business Account id ${req.params['wabaId']}`]),
     })
 
     this.api('POST', '/:ver/:phoneId/media', async (req) => {
@@ -284,7 +341,24 @@ export class WhatsAppSimulator extends PlatformSimulator {
     return graphError({ status: 400, code: 100, subcode: 33, message: `Unsupported ${req.method.toLowerCase()} request.` })
   }
 
-  private onMessage(req: SimRequest): SimResponse {
+  /** The error Graph answers to a template sent through the endpoint of another category. */
+  private refuseCategory(req: SimRequest, endpoint: 'messages' | 'marketing_messages'): SimResponse | undefined {
+    const body = req.json() as { type?: string; template?: { name?: string; language?: { code?: string } } }
+    if (endpoint === 'marketing_messages' && body.type !== 'template') {
+      return graphError({ status: 400, code: 131055, message: '(#131055) Method not allowed', details: 'Only marketing template messages are supported' })
+    }
+    const category = this.templates.find((t) => t.name === body.template?.name && t.language === body.template?.language?.code)?.category
+    if (category === undefined) return undefined
+    if (endpoint === 'marketing_messages' && category !== 'MARKETING') {
+      return graphError({ status: 400, code: 134100, message: '(#134100) Only marketing messages supported', details: 'The template is not in the marketing category.' })
+    }
+    if (endpoint === 'messages' && category === 'MARKETING' && !this.marketingOnMessages) {
+      return graphError({ status: 400, code: 131063, message: '(#131063) Marketing templates are disabled on Cloud API', details: 'Send marketing templates through the Marketing Messages API.' })
+    }
+    return undefined
+  }
+
+  private onMessage(req: SimRequest, endpoint: 'messages' | 'marketing_messages'): SimResponse {
     const body = req.json() as Record<string, unknown>
     if (body['status'] === 'read') {
       this.recordOutbound({ id: '', chatId: '', kind: 'action', action: body['typing_indicator'] ? 'read+typing' : 'read', targetId: String(body['message_id']), raw: body })
@@ -292,6 +366,7 @@ export class WhatsAppSimulator extends PlatformSimulator {
     }
     const to = String(body['to'] ?? body['recipient'])
     const id = wamid()
+    if (endpoint === 'marketing_messages') this.marketingIds.add(id)
     this.recordOutbound({ id, chatId: to, ...describeOutbound(body), raw: body })
     return {
       status: 200,
@@ -362,6 +437,7 @@ export class WhatsAppSimulator extends PlatformSimulator {
   async status(messageId: string, status: MessageStatus): Promise<SendOutcome> {
     const out = this.outbox.find((o) => o.id === messageId)
     const recipient = out?.chatId ?? this.defaultUser.id
+    const marketing = this.marketingIds.has(messageId)
     const st: Record<string, unknown> = {
       id: messageId,
       status,
@@ -369,8 +445,10 @@ export class WhatsAppSimulator extends PlatformSimulator {
       recipient_id: recipient,
       ...(status !== 'read' && status !== 'failed'
         ? {
-            conversation: { id: ids.hex(16), origin: { type: 'service' } },
-            pricing: { billable: false, pricing_model: 'PMP', category: 'service', type: 'free_customer_service' },
+            conversation: { id: ids.hex(16), origin: { type: marketing ? 'marketing_lite' : 'service' } },
+            pricing: marketing
+              ? { billable: true, pricing_model: 'PMP', category: 'marketing_lite', type: 'regular' }
+              : { billable: false, pricing_model: 'PMP', category: 'service', type: 'free_customer_service' },
           }
         : {}),
       ...(status === 'failed' ? { errors: [{ code: 131026, title: 'Message undeliverable', message: 'Message undeliverable' }] } : {}),
@@ -378,6 +456,21 @@ export class WhatsAppSimulator extends PlatformSimulator {
     this.recordInbound({ id: messageId, channel: this.channel, chatId: recipient, user: { id: recipient }, kind: 'status', text: status, at: Date.now() })
     const deliveries = await this.post(this.envelope({ statuses: [st] }))
     return { id: messageId, chatId: recipient, deliveries }
+  }
+
+  /** Move a template to another category and deliver Meta's `template_category_update` webhook. */
+  async changeTemplateCategory(name: string, language: string, category: WhatsAppSimulatorTemplate['category']): Promise<SendOutcome['deliveries']> {
+    const template = this.templates.find((t) => t.name === name && t.language === language)
+    if (!template) throw new Error(`WhatsApp Cloud API simulator: unknown template ${name} (${language})`)
+    const previous = template.category
+    template.category = category
+    return this.post(this.envelope({
+      message_template_id: this.templates.indexOf(template) + 1,
+      message_template_name: name,
+      message_template_language: language,
+      previous_category: previous,
+      new_category: category,
+    }, 'template_category_update'))
   }
 
   /** Deliver an arbitrary (already built) webhook body, signed. */
@@ -394,16 +487,12 @@ export class WhatsAppSimulator extends PlatformSimulator {
     return verifySubscription(this.webhookUrl, verifyToken)
   }
 
-  private envelope(value: Record<string, unknown>): unknown {
+  /** Only the `messages` field names the phone number; the others are about the account. */
+  private envelope(value: Record<string, unknown>, field = 'messages'): unknown {
+    const number = { messaging_product: 'whatsapp', metadata: { display_phone_number: this.displayPhoneNumber, phone_number_id: this.phoneNumberId } }
     return {
       object: 'whatsapp_business_account',
-      entry: [{
-        id: this.wabaId,
-        changes: [{
-          field: 'messages',
-          value: { messaging_product: 'whatsapp', metadata: { display_phone_number: this.displayPhoneNumber, phone_number_id: this.phoneNumberId }, ...value },
-        }],
-      }],
+      entry: [{ id: this.wabaId, changes: [{ field, value: field === 'messages' ? { ...number, ...value } : value }] }],
     }
   }
 

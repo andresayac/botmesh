@@ -2,7 +2,8 @@
  * CloudAPIProvider — WhatsApp Cloud API (official Meta) transport for
  * @botmesh/core. Webhook-based (pushIngress): there is no socket. The host
  * receives the webhook, verifies it with `verifyChallenge` (GET) and forwards
- * the POST body to `ingest()`. Outbound goes to the Graph `/messages` endpoint.
+ * the POST body to `ingest()`. Outbound goes to the Graph `/messages` endpoint
+ * (marketing templates to `/marketing_messages` with `marketingMessages`).
  *
  * @example
  * ```ts
@@ -46,6 +47,7 @@ import { extractDrafts, resolveDrafts, type GraphWebhookBody, type InboundDraft 
 import { IdentityResolver, MemoryIdentityMap, isPromiseLike, type MaybePromise } from './identity.js'
 import { SessionWindowManager } from './sessionWindow.js'
 import { UsageTracker, pricingOf } from './pricing.js'
+import { TemplateRouter, assertMarketingMessages } from './templateRouting.js'
 import { verifyChallenge, checkGraphSignature, tryParseGraphBody, type ChallengeQuery, DEFAULT_GRAPH_API_VERSION } from '@botmesh/graph-core'
 
 /** Content kinds that carry a `media` source. */
@@ -173,6 +175,8 @@ export class CloudAPIProvider implements IProvider<unknown> {
   readonly usage: UsageTracker | undefined
   private readonly rawSend = (chatId: ChatId, content: OutboundContent, options?: SendOptions): Promise<SendResult<unknown>> =>
     this.sendNow(chatId, content, options)
+  /** Endpoint of each template by category (undefined unless `marketingMessages` is configured). */
+  private readonly templates: TemplateRouter | undefined
   /** Form id → published WhatsApp Flow (config `flows` + `publishForm()`). */
   private readonly flowRefs = new Map<string, FlowRef>()
   /** Tail of webhook batches waiting on an async identity lookup (keeps webhook order). */
@@ -207,6 +211,10 @@ export class CloudAPIProvider implements IProvider<unknown> {
     this.sessionWindow = sw === undefined ? undefined
       : sw instanceof SessionWindowManager ? sw.forScope(scope)
       : new SessionWindowManager({ ...sw, scope })
+    const marketing = config.marketingMessages === true ? {} : config.marketingMessages || undefined
+    if (marketing) assertMarketingMessages(marketing, config.wabaId)
+    const wabaId = config.wabaId
+    this.templates = marketing && new TemplateRouter(marketing, this.logger, wabaId ? (query) => this.graph.listTemplates(wabaId, query) : undefined)
     const usage = config.usage
     this.usage = usage === false ? undefined : usage instanceof UsageTracker ? usage : new UsageTracker(usage ?? {})
     for (const [formId, ref] of Object.entries(config.flows ?? {})) {
@@ -333,6 +341,7 @@ export class CloudAPIProvider implements IProvider<unknown> {
       this.logger.warn('Cloud API webhook rejected: body is not a JSON object')
       return parsed.status
     }
+    this.templates?.noteWebhook(parsed.body, this.config.wabaId)
     const emitted = this.dispatch(extractDrafts(parsed.body, this.logger, {
       phoneNumberId: String(this.config.phoneNumberId),
       onForeign: (id) => this.noteForeignNumber(id),
@@ -445,9 +454,12 @@ export class CloudAPIProvider implements IProvider<unknown> {
     }
     // A BSUID target is pinned so its receipts/replies keep this chat id.
     this.identity.noteOutbound(chatId)
-    const { waId, ...res } = await this.graph.sendMessage(chatId, message, content.kind)
+    const routed = this.templates
+      ? await this.templates.send(message, (endpoint, body) => this.graph.sendMessage(chatId, body, content.kind, endpoint))
+      : { endpoint: 'messages', result: await this.graph.sendMessage(chatId, message, content.kind) }
+    const { waId, ...res } = routed.result
     if (waId !== undefined) this.identity.noteDelivered(chatId, waId)
-    return { ref: { id: res.id ?? '', chatId }, raw: res }
+    return { ref: { id: res.id ?? '', chatId }, raw: routed.endpoint === 'messages' ? res : { ...res, endpoint: routed.endpoint } }
   }
 
   /* WhatsApp Flows ------------------------------------------------------- */
