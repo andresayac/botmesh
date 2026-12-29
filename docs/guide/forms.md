@@ -117,7 +117,7 @@ import { CloudAPIProvider, toFlowJson } from '@botmesh/meta'
 
 const provider = new CloudAPIProvider({
   ...cfg,
-  wabaId: process.env.WABA_ID,        // only needed by publishForm()
+  wabaId: process.env.WABA_ID,        // WhatsApp Business Account, for publishForm()
   flows: { signup: '1234567890' },    // form id → Flow id, Flow name or { flowId, mode: 'draft' }
 })
 

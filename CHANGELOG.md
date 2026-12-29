@@ -4,6 +4,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/). Versionado po
 
 ## [Unreleased]
 
+### Plantillas de marketing de WhatsApp (2026-12)
+- `@botmesh/meta`: opción nueva `marketingMessages`, que envía las plantillas de marketing por la Marketing Messages API (`/marketing_messages`) y las demás por `/messages`. Meta deja de aceptar las de marketing en `/messages` el 13 de abril de 2027 para las cuentas nuevas y el 13 de octubre de 2027 para todas. Con `true` lee la categoría de cada plantilla en Meta (necesita `wabaId`); también puedes darla en `categories`. Sin la opción no cambia nada. Falta probarlo con una cuenta real.
+- `@botmesh/meta`: `usage.rates` aplica la tarifa `marketing` a los mensajes que Meta informa como `marketing_lite`.
+- `@botmesh/graph-core`: `graphErrorCode(err)` devuelve el código de Graph de un error, y los errores 131063, 134100, 134101 y 134102 dicen qué hacer.
+- `@botmesh/sandbox`: el simulador de la Cloud API admite `/marketing_messages`, las plantillas de la cuenta y sus cambios de categoría.
+
 ### Mantenimiento de dependencias (2026-12)
 - `@botmesh/mongo-store`: **necesita `mongodb` 7.9 o posterior, u 8.** La 6 no tiene arreglo para un fallo crítico con URLs `mongodb+srv://`. `mongodb` 8 necesita Node.js 22.24 o posterior.
 - `@botmesh/mysql-store`: **necesita `mysql2` 3.25 o posterior.** El README explica el error `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED` de las versiones recientes con MySQL 8 sin TLS.

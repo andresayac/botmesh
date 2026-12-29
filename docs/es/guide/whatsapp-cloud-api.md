@@ -76,6 +76,55 @@ const provider = new CloudAPIProvider({
   `BotConfig.lang` de tu bot), o en `publishForm(def, { lang })` para un Flow.
   El `submitLabel` del propio formulario siempre gana.
 
+## Plantillas de marketing
+
+Meta está pasando las plantillas de marketing a su
+[Marketing Messages API](https://developers.facebook.com/documentation/business-messaging/whatsapp/marketing-messages/overview).
+La ruta usada hasta ahora (`/messages`) deja de aceptarlas el
+**13 de abril de 2027** para las cuentas nuevas y el **13 de octubre de 2027**
+para todas. Las plantillas de utilidad y de autenticación siguen donde están.
+
+```ts
+const provider = new CloudAPIProvider({
+  /* ... */
+  wabaId: process.env.META_WABA_ID!, // id de la cuenta de WhatsApp Business
+  marketingMessages: true,
+})
+```
+
+Las plantillas se envían igual que antes. El provider lee en Meta la categoría
+de cada una la primera vez que se envía, y manda las de marketing por
+`/marketing_messages` y las demás por `/messages`. Sin la opción, todas van por
+`/messages`.
+
+Antes de activarla:
+
+1. Acepta los términos de la Marketing Messages API en el Administrador de
+   WhatsApp (Overview → Alerts).
+2. Comprueba que el token tiene `whatsapp_business_management`, necesario para
+   leer las categorías. Si no lo tiene, pon tus plantillas en `categories`; en
+   ese caso no hace falta `wabaId`.
+3. Suscribe el webhook a `template_category_update`, para que el provider sepa
+   al momento que Meta cambió una plantilla de categoría.
+
+| Opción de `marketingMessages` | Por defecto | Qué hace |
+| --- | --- | --- |
+| `categories` | — | Categoría por nombre de plantilla (`{ rebajas: 'MARKETING' }`), o una función que la devuelve. Las que no cubra se consultan en Meta si hay `wabaId`. |
+| `cacheMs` | `3600000` (1 h) | Cuánto tiempo se usa una categoría leída de Meta antes de volver a preguntar. |
+| `fallback` | `true` | Mientras tu cuenta no haya aceptado los términos, Meta entrega las plantillas de marketing por la Cloud API. Con `false`, Meta las rechaza (`product_policy: 'STRICT'`). |
+| `activitySharing` | lo configurado en tu cuenta | Comparte con Meta la actividad de los mensajes, como las lecturas, para optimizar la entrega. |
+
+Si no se puede leer la categoría, la plantilla va por `/messages` y el log dice
+por qué. Si Meta rechaza una plantilla por haber ido por la ruta equivocada, el
+provider la envía una vez por la otra y lo recuerda. Nunca reenvía tras ningún
+otro error.
+
+::: warning Aún sin probar con una cuenta real
+Sigue la documentación de Meta y está probado contra el simulador del
+[sandbox](/es/guide/sandbox). Pruébalo con una de tus plantillas antes de un
+envío grande.
+:::
+
 ## Siguientes pasos
 
 - [Canales](/es/guide/canales): elegir un canal, la matriz de capacidades y el contrato común de los canales.

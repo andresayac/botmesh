@@ -186,6 +186,7 @@ Son los errores que más caro han salido. Respétalos aunque un cambio "parezca"
 
 ### Canales y red
 - Meta (WhatsApp Cloud, Messenger, Instagram) comparte `@botmesh/graph-core` para verificar webhooks, mapear errores (`readGraphResponse()`) y proteger el ingest. No dupliques esa lógica en el provider.
+- Plantillas de la Cloud API con `marketingMessages` (`meta-provider/src/templateRouting.ts`): las de marketing van por `/marketing_messages` y el resto por `/messages`. Solo se reenvía por la otra ruta, y una vez, cuando Graph confirma que rechazó el envío por la categoría (131063, 131055, 134100); nunca tras un timeout u otro error, porque el mensaje pudo salir. Sin la opción no hay consultas ni reenvíos.
 - Los gateways REST de WhatsApp (Evolution, WPPConnect) comparten `@botmesh/wa-gateway-kit` (`WaIdentityStore`, cliente REST, media). Lo común entre ambos va ahí, no copiado en cada provider.
 - La firma de un webhook se calcula sobre los **bytes crudos** del body, nunca sobre JSON re-serializado.
 - Las descargas de media y las peticiones salientes a URLs externas pasan por `secureFetch` de `@botmesh/http` (anti-SSRF, validación de redirecciones, timeouts y límites de tamaño).

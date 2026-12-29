@@ -311,6 +311,11 @@ can also pass your own `UsageTracker` instance, for example to share it
 between providers. `estimatedCost` is only the sum of your configured
 rates: Meta's invoice is the source of truth.
 
+Messages sent through the
+[Marketing Messages API](/guide/whatsapp-cloud-api#marketing-templates) arrive in
+the `marketing_lite` category. They use the `marketing` rate unless you set one
+for `marketing_lite`.
+
 ## See also
 
 - [Channels](/guide/channels): all providers and their capabilities.

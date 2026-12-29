@@ -218,6 +218,9 @@ Las opciones del simulador cubren el resto:
 - `autoStatus: 'read'`: confirmaciones tras cada mensaje del bot.
 - `strict`: responde a las peticiones inválidas con el error de validación de la plataforma (por
   defecto `true`).
+- `templates` y `marketingOnMessages: false` (WhatsApp Cloud API): las plantillas de la cuenta con
+  su categoría, y una cuenta que rechaza las de marketing en `/messages`.
+  `sim.changeTemplateCategory(name, language, category)` entrega el webhook de Meta con el cambio.
 
 ### Errores
 

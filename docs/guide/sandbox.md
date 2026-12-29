@@ -210,6 +210,9 @@ Simulator options cover the rest:
 - `mediaTtlMs`: inbound media URLs expire.
 - `autoStatus: 'read'`: receipts after each bot message.
 - `strict`: answer invalid requests with the platform's validation error (default `true`).
+- `templates` and `marketingOnMessages: false` (WhatsApp Cloud API): the account's templates with
+  their category, and an account that refuses marketing templates on `/messages`.
+  `sim.changeTemplateCategory(name, language, category)` delivers Meta's webhook for the change.
 
 ### Errors
 

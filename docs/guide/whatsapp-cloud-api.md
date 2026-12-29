@@ -74,6 +74,55 @@ const provider = new CloudAPIProvider({
   or in `publishForm(def, { lang })` for one Flow. A form's own `submitLabel`
   always wins.
 
+## Marketing templates
+
+Meta is moving marketing templates to its
+[Marketing Messages API](https://developers.facebook.com/documentation/business-messaging/whatsapp/marketing-messages/overview).
+The endpoint used until now (`/messages`) stops accepting them on
+**April 13, 2027** for new accounts and on **October 13, 2027** for all.
+Utility and authentication templates stay where they are.
+
+```ts
+const provider = new CloudAPIProvider({
+  /* ... */
+  wabaId: process.env.META_WABA_ID!, // WhatsApp Business Account id
+  marketingMessages: true,
+})
+```
+
+You send templates as before. The provider reads the category of each one
+from Meta the first time it is sent, and sends marketing templates through
+`/marketing_messages` and the rest through `/messages`. Without the option,
+every template goes through `/messages`.
+
+Before you turn it on:
+
+1. Accept the Marketing Messages API terms in WhatsApp Manager
+   (Overview → Alerts).
+2. Check that the token has `whatsapp_business_management`, which reading the
+   categories needs. Without it, list your templates in `categories`; you do
+   not need `wabaId` then.
+3. Subscribe the webhook to `template_category_update`, so the provider
+   learns at once that Meta moved a template to another category.
+
+| Option of `marketingMessages` | Default | What it does |
+| --- | --- | --- |
+| `categories` | — | Category by template name (`{ summer_sale: 'MARKETING' }`), or a function that returns it. Templates it does not cover are looked up when there is a `wabaId`. |
+| `cacheMs` | `3600000` (1 h) | How long a category read from Meta is used before asking again. |
+| `fallback` | `true` | While your account has not accepted the terms, Meta delivers marketing templates through the Cloud API. `false` makes Meta refuse them (`product_policy: 'STRICT'`). |
+| `activitySharing` | your account's setting | Share message activity, such as reads, with Meta to optimize delivery. |
+
+If the category cannot be read, the template goes through `/messages` and the
+log says why. If Meta refuses a template because it went through the wrong
+endpoint, the provider sends it once through the other one and remembers it.
+It never resends after any other error.
+
+::: warning Not tested with a live account yet
+This follows Meta's documentation and is tested against the
+[sandbox](/guide/sandbox) simulator. Try it with one of your templates before a
+large send.
+:::
+
 ## Next steps
 
 - [Channels](/guide/channels): choosing a channel, the capability matrix and the cross-channel contract.
