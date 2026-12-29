@@ -1,9 +1,9 @@
 // Run with: pnpm test:scripts
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { CHECKS, distTagCommands, isConfirmed, parseArgs, pendingChangesets, plannedReleases, releaseProblems } from '../release.mjs'
+import { CHECKS, distTagCommands, isConfirmed, npmSessionProblem, parseArgs, pendingChangesets, plannedReleases, releaseProblems } from '../release.mjs'
 
-const ready = { branch: 'main', dirty: '', pending: [], behind: 0, user: 'someone' }
+const ready = { branch: 'main', dirty: '', pending: [], behind: 0, session: undefined }
 
 test('parseArgs reads --dry-run and --skip-checks and rejects anything else', () => {
   assert.deepEqual(parseArgs([]), { dryRun: false, skipChecks: false })
@@ -30,8 +30,8 @@ test('each unmet precondition is reported with its fix', () => {
   only({ pending: ['brave-cats.md'] }, /brave-cats\.md[\s\S]*pnpm version-packages/)
   only({ behind: 2 }, /2 commits? behind origin\/main/)
   only({ behind: undefined }, /could not compare with origin\/main/)
-  only({ user: '' }, /pnpm login/)
-  assert.equal(releaseProblems({ branch: 'x', dirty: 'y', pending: ['z.md'], behind: 1, user: '' }).length, 5)
+  only({ session: 'no npm session: run `pnpm login`' }, /pnpm login/)
+  assert.equal(releaseProblems({ branch: 'x', dirty: 'y', pending: ['z.md'], behind: 1, session: 'none' }).length, 5)
 })
 
 test('a long list of uncommitted files is cut', () => {
@@ -41,8 +41,13 @@ test('a long list of uncommitted files is cut', () => {
   assert.doesNotMatch(problem, /file-10/)
 })
 
-test('the npm session is not checked when it was not looked up (dry run)', () => {
-  assert.deepEqual(releaseProblems({ ...ready, user: undefined }), [])
+test('npmSessionProblem tells a missing login, a rejected one and any other failure apart', () => {
+  assert.equal(npmSessionProblem(0, 'someone\n'), undefined)
+  assert.match(npmSessionProblem(1, '[ERR_PNPM_WHOAMI_UNAUTHORIZED] You must be logged in to use whoami\n'), /^no npm session: run `pnpm login`$/)
+  const rejected = npmSessionProblem(1, '[WARN] x\n[ERR_PNPM_WHOAMI_FAILED] Failed to find the current user: 401 Unauthorized\n')
+  assert.match(rejected, /rejected[\s\S]*`pnpm login`[\s\S]*`pnpm logout` outside this folder/)
+  assert.match(npmSessionProblem(1, '[WARN] x\n[ERR_PNPM_META_FETCH_FAIL] getaddrinfo ENOTFOUND\n\n'), /^could not check the npm session: .*ENOTFOUND$/)
+  assert.match(npmSessionProblem(null, ''), /^could not check the npm session/)
 })
 
 test('plannedReleases flattens the plan and drops the tag-only entries', () => {
