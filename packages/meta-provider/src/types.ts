@@ -7,6 +7,7 @@ import type { IdentityMap } from './identity.js'
 import type { SessionWindowManager, SessionWindowOptions } from './sessionWindow.js'
 import type { UsageTracker, UsageTrackerOptions } from './pricing.js'
 import type { FlowRef } from './flows.js'
+import type { MarketingMessagesOptions } from './templateRouting.js'
 import type { LoggerLike } from '@botmesh/core'
 
 export interface CloudAPIProviderConfig {
@@ -80,8 +81,17 @@ export interface CloudAPIProviderConfig {
    * `publishForm()` fills this in at runtime.
    */
   flows?: Record<string, string | FlowRef>
-  /** WhatsApp Business Account id — needed only by `publishForm()`. */
+  /** WhatsApp Business Account id: needed by `publishForm()`, and by `marketingMessages` to read template categories. */
   wabaId?: string
+  /**
+   * Send marketing templates through Meta's Marketing Messages API
+   * (`/marketing_messages`) and the rest through `/messages`. Meta stops accepting
+   * marketing templates on `/messages` on 2027-04-13 for new accounts and on 2027-10-13 for
+   * all. `true` reads the category of each template from Meta (it needs `wabaId` and a token
+   * with `whatsapp_business_management`); pass options to give the categories yourself.
+   * Default: off, every template goes through `/messages`.
+   */
+  marketingMessages?: boolean | MarketingMessagesOptions
   /**
    * Language of the built-in labels baked into a Flow by `publishForm()` (the
    * default submit button, `core.form.submit`) when the form sets no

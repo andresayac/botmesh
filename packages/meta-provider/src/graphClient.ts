@@ -28,6 +28,8 @@ export interface GraphClientConfig {
 export const DEFAULT_GRAPH_TIMEOUT_MS = 60_000
 /** Default time allowed for one media upload (up to 100 MB). */
 export const DEFAULT_UPLOAD_TIMEOUT_MS = 300_000
+/** Most time a send waits to learn the category of its template. */
+const TEMPLATE_LOOKUP_TIMEOUT_MS = 10_000
 
 /**
  * Translate a Graph error into a typed provider error. Thin wrapper over the
@@ -131,11 +133,12 @@ export class GraphClient {
    * addressed with `recipient`; a phone number (wa_id) with `to`. Never both:
    * Meta gives `to` precedence when both are present. `contentKind` (the
    * `OutboundContent` kind being sent) is reported on the typed
-   * `UnsupportedContentError` of codes 131051 / 131062.
+   * `UnsupportedContentError` of codes 131051 / 131062. `endpoint` is
+   * `marketing_messages` for a template sent through the Marketing Messages API.
    */
-  async sendMessage(to: ChatId, message: Record<string, unknown>, contentKind?: OutboundContent['kind']): Promise<{ id?: string; waId?: string }> {
+  async sendMessage(to: ChatId, message: Record<string, unknown>, contentKind?: OutboundContent['kind'], endpoint: 'messages' | 'marketing_messages' = 'messages'): Promise<{ id?: string; waId?: string }> {
     const target = isBsuid(to) ? { recipient: to } : { to }
-    const body = (await this.call(`${this.cfg.phoneNumberId}/messages`, {
+    const body = (await this.call(`${this.cfg.phoneNumberId}/${endpoint}`, {
       method: 'POST',
       headers: this.headers({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', ...target, ...message }),
@@ -154,6 +157,11 @@ export class GraphClient {
       headers: this.headers({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(body),
     })) as T
+  }
+
+  /** One page of the templates of a WhatsApp Business Account. */
+  async listTemplates(wabaId: string, query: Record<string, string>): Promise<unknown> {
+    return this.call(`${encodeURIComponent(wabaId)}/message_templates?${new URLSearchParams(query)}`, { headers: this.headers() }, {}, Math.min(this.timeoutMs, TEMPLATE_LOOKUP_TIMEOUT_MS))
   }
 
   /** Mark an inbound message as read. */
