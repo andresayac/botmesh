@@ -13,7 +13,7 @@
  *
  *   docker run -d --name botwa-it-mysql -e MYSQL_ROOT_PASSWORD=root \
  *     -e MYSQL_DATABASE=botwa -p 53306:3306 mysql:8.4
- *   BOTWA_TEST_MYSQL_URL=mysql://root:root@127.0.0.1:53306/botwa \
+ *   BOTWA_TEST_MYSQL_URL='mysql://root:root@127.0.0.1:53306/botwa?allowPublicKeyRetrieval=true' \
  *     pnpm --filter @botmesh/mysql-store test
  *
  * Isolation: every store gets its own table prefix (`it<run>_<n>_`), so runs

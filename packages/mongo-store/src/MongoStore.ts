@@ -1,5 +1,5 @@
 /**
- * MongoStore — persistent {@link IStore} backed by MongoDB (official `mongodb` driver, 6.x or 7.x).
+ * MongoStore — persistent {@link IStore} backed by MongoDB (official `mongodb` driver, 7.x or 8.x).
  *
  * All state lives in seven collections (`messages`, `chats`, `contacts`,
  * `checkpoints`, `conversations`, `cursors`, `user_data` — each optionally prefixed) inside

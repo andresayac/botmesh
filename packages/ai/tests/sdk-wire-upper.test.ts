@@ -1,8 +1,8 @@
 /**
  * The same wire round trip as `sdk-wire.test.ts` (text, tool call + tool result, SSE
  * stream with stop reason), against the NEWEST SDK versions the peer ranges accept.
- * The repo installs the oldest ones, so this suite is opt-in: install the upper end in a
- * scratch folder and point `BOTWA_TEST_SDK_UPPER_DIR` at it.
+ * It is opt-in: install the upper end in a scratch folder and point `BOTWA_TEST_SDK_UPPER_DIR`
+ * at it. With `@anthropic-ai/sdk@0.100.0` it checks a version between both ends instead.
  *
  *   mkdir sdk-upper && cd sdk-upper && npm init -y
  *   npm install --ignore-scripts @anthropic-ai/sdk@^1 openai@^7 @google/generative-ai@0.24
@@ -64,7 +64,7 @@ async function roundTrip(provider: AIProvider) {
 describe.skipIf(!DIR)('newest SDKs in the peer ranges against local API fakes', () => {
   it('@anthropic-ai/sdk (upper range): messages, tool_use/tool_result, SSE stream', async () => {
     const { mod, version } = await load<{ default: new (o: object) => unknown }>('@anthropic-ai/sdk')
-    expect(version).toMatch(/^1\./)
+    expect(version).toMatch(/^(1|0\.(69|[7-9]\d|\d{3}))\./) // or one between the ends of the range
     const sdk = new mod.default({ apiKey: 'test-key', baseURL: api.base, maxRetries: 0 })
     const r = await roundTrip(new AnthropicProvider(sdk as AnthropicLike, { model: 'claude-haiku-4-5' }))
     expect(r).toMatchObject({ text: 'hola anthropic', usage: { input: 3, output: 2 }, after: 'tool said 12', streamed: 'Hola stream', end: 'end_turn' })

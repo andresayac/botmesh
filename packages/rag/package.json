@@ -51,7 +51,7 @@
     "@botmesh/http": "workspace:^"
   },
   "peerDependencies": {
-    "pdf-parse": ">=1.1.1"
+    "pdf-parse": "^1.1.2 || ^2.0.0"
   },
   "peerDependenciesMeta": {
     "pdf-parse": {

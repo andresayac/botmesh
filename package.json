@@ -2,7 +2,7 @@
   "name": "botmesh-monorepo",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@11.9.0",
+  "packageManager": "pnpm@11.29.1",
   "engines": {
     "node": ">=22.19.0"
   },
@@ -21,12 +21,12 @@
     "lint": "oxlint packages examples",
     "pack:smoke": "node scripts/pack-smoke.mjs",
     "api-check": "node scripts/api-check.cjs missing && node scripts/api-check.cjs any && node scripts/api-check.cjs internal",
-    "test:scripts": "node --test scripts/smoke/semver.test.mjs scripts/smoke/readme-links.test.mjs scripts/smoke/docs-check.test.mjs scripts/smoke/latest-render.test.mjs scripts/smoke/changesets.test.mjs scripts/smoke/vitest-timeout.test.mjs scripts/smoke/mintlify-deploy.test.mjs scripts/smoke/docs-redirects.test.mjs scripts/smoke/option-names.test.mjs scripts/smoke/channel-matrix.test.mjs",
+    "test:scripts": "node --test scripts/smoke/semver.test.mjs scripts/smoke/readme-links.test.mjs scripts/smoke/docs-check.test.mjs scripts/smoke/latest-render.test.mjs scripts/smoke/changesets.test.mjs scripts/smoke/vitest-timeout.test.mjs scripts/smoke/mintlify-deploy.test.mjs scripts/smoke/docs-redirects.test.mjs scripts/smoke/option-names.test.mjs scripts/smoke/channel-matrix.test.mjs scripts/smoke/release.test.mjs",
     "sandbox": "pnpm --filter @botmesh/sandbox start",
     "bench:soak": "node --expose-gc scripts/soak/soak.mjs",
     "changeset": "changeset",
     "version-packages": "changeset version && pnpm --filter create-botmesh run gen:versions",
-    "release": "pnpm clean && pnpm build && changeset publish",
+    "release": "node scripts/release.mjs",
     "clean": "node scripts/clean-lib.mjs"
   },
   "devDependencies": {

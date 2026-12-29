@@ -52,6 +52,7 @@ pnpm changeset                            # añade un changeset (todo cambio vis
 pnpm pack:smoke                           # empaqueta los paquetes públicos y los prueba instalados desde tarballs (no publica)
 pnpm api-check                            # tras pnpm build: tipos sin exportar, `any` y `@internal` en los .d.ts públicos (scripts/api-check.cjs)
 pnpm test:scripts                         # tests de los helpers de scripts/ (semver del smoke test, enlaces de los README)
+pnpm release --dry-run                    # comprobaciones de una publicación y lista de paquetes, sin publicar (sin --dry-run publica: solo el mantenedor)
 
 pnpm docs:dev                             # sitio VitePress en local (http://localhost:5173/)
 pnpm run docs:site && pnpm docs:check     # build del sitio + enlaces/anclas rotos y diagramas sin renderizar
@@ -223,7 +224,7 @@ Son los errores que más caro han salido. Respétalos aunque un cambio "parezca"
 ## Publicar una versión
 
 - Versionado y publicación con [Changesets](https://changesets.dev) (CLI v3, `.changeset/config.json`: `access: public`, `baseBranch: main`, los paquetes privados no se versionan ni se publican).
-- Flujo **manual** (sin workflow de release): cada PR trae su changeset; para publicar, el mantenedor ejecuta en `main` `pnpm version-packages` → commit → `pnpm release` (`pnpm clean && pnpm build && changeset publish`, crea los tags) → mover `latest` a mano a cada versión recién publicada (`npm dist-tag add <paquete>@<versión> latest`) → `git push --follow-tags`.
+- Flujo **manual** (sin workflow de release): cada PR trae su changeset; para publicar, el mantenedor ejecuta en `main` `pnpm version-packages` → commit → `pnpm release` → mover `latest` a mano a cada versión recién publicada (`npm dist-tag add <paquete>@<versión> latest`; `pnpm release` imprime los comandos) → `git push --follow-tags`. `pnpm release` es `scripts/release.mjs`: no publica fuera de `main`, con el árbol sucio, con changesets pendientes, por detrás de `origin/main` ni sin sesión de npm; compila desde cero, pasa lint, tipos, `api-check`, tests y `pack:smoke`, y pide escribir `publish`. `--dry-run` hace todo menos publicar; `--skip-checks` sirve para reintentar una publicación que falló a medias.
 - El repo está en **modo prerelease `beta`** (`.changeset/pre.json`): `changeset version` genera `core@2.0.0-beta.N` y, en el resto, `x.y.z-beta.N`, y `changeset publish` publica solo con el dist-tag `beta` (`latest` no se mueve solo: lo mueve el mantenedor tras cada publicación, para que una instalación sin tag dé la beta más reciente). Se sale con `pnpm changeset pre exit` (decisión del mantenedor; no lo hagas por tu cuenta). Antes de publicar, revisa `pnpm changeset status --verbose` y `pnpm changeset publish-plan`, y pasa `pnpm pack:smoke`.
 - **No** ejecutes `changeset version`, `changeset publish` ni `pnpm release` salvo que te lo pidan: publicar en npm no tiene vuelta atrás.
 - Detalles (prereleases, scope de npm, promover un paquete privado) en [`CONTRIBUTING.md`](CONTRIBUTING.md#publicar-una-versión) y [`.changeset/README.md`](.changeset/README.md).

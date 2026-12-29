@@ -4,9 +4,19 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/). Versionado po
 
 ## [Unreleased]
 
+### Mantenimiento de dependencias (2026-12)
+- `@botmesh/mongo-store`: **necesita `mongodb` 7.9 o posterior, u 8.** La 6 no tiene arreglo para un fallo crítico con URLs `mongodb+srv://`. `mongodb` 8 necesita Node.js 22.24 o posterior.
+- `@botmesh/mysql-store`: **necesita `mysql2` 3.25 o posterior.** El README explica el error `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED` de las versiones recientes con MySQL 8 sin TLS.
+- `@botmesh/email`: **necesita `nodemailer` 10.6.11 u 11.2 o posterior, e `imapflow` 2.15.2 o posterior.** Las anteriores tienen fallos de seguridad conocidos.
+- `@botmesh/rag`: **necesita `pdf-parse` 1.1.2 o posterior, o 2.**
+- `@botmesh/ai`: admite `@google/genai` 3, que usa la API estable `v1`, y cualquier `@anthropic-ai/sdk` de 0.68 a 1.x. `create-botmesh` genera los bots de Claude con la 1.x.
+- `@botmesh/http`: `undici` 8.14.1 o posterior.
+- `@botmesh/evolution`: probado con Evolution API 2.3.8.
+- `pnpm release` comprueba la rama, el árbol, los changesets y la sesión de npm, pasa todas las pruebas y pide confirmación antes de publicar. `pnpm release --dry-run` no publica.
+
 ### Herramientas con GPT-6 de OpenAI (2026-12)
 - `@botmesh/ai`: las herramientas funcionan con todos los modelos GPT-6 (`gpt-6.3-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-sol`, `gpt-6-luna`…) y con los que salgan después. Esas peticiones van por la Responses API, con `store: false`; el resto sigue en Chat Completions. Opción nueva `api: 'chat' | 'responses'` para decidirlo a mano (un proxy delante de OpenAI, o modelos que solo existen en Responses, como `gpt-5.5-pro`).
-- `@botmesh/ai`: **cambia el comportamiento con GPT-6:** `effort` ya se aplica, el tope de salida por defecto sube de 1024 a 8192 tokens (el razonamiento cuenta dentro) y `gpt-6-luna` con herramientas ahora razona. `effort: 'low'` lo acelera y abarata. Falta probarlo con una cuenta real de OpenAI.
+- `@botmesh/ai`: **cambia el comportamiento con GPT-6:** `effort` ya se aplica, el tope de salida por defecto sube de 1024 a 8192 tokens (el razonamiento cuenta dentro) y `gpt-6-luna` con herramientas ahora razona. `effort: 'low'` lo acelera y abarata. Probado con una cuenta real de OpenAI y `gpt-6-luna`.
 
 ### Cuarta fase de la auditoría: fallos graves pendientes (2026-12)
 - `@botmesh/core`: un listener de `'message'` o `'error'` que lanza ya no repite el handler sin fin; un flow `.persistent()` que reemplaza a otro conserva su checkpoint; una réplica sin la sesión del transporte no reproduce mensajes ni gasta reintentos de envío; un bucle de `c.goto()` que nunca espera al usuario se corta a los 100 saltos en un minuto.

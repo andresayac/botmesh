@@ -100,7 +100,7 @@ El estado `played` de WhatsApp (se escuchó una nota de voz) llega ahora como
 
 | Cambio | Antes | Ahora |
 |---|---|---|
-| SDK de Gemini | `@google/generative-ai` (obsoleto) | `@google/genai` `^2`; el SDK anterior se sigue usando, con un `DeprecationWarning`, si el nuevo no está instalado |
+| SDK de Gemini | `@google/generative-ai` (obsoleto) | `@google/genai` `^2` o `^3`; el SDK anterior se sigue usando, con un `DeprecationWarning`, si el nuevo no está instalado |
 | Modelo por defecto de Anthropic | `claude-opus-4-8` | `claude-opus-5-5` |
 | Modelo por defecto de Gemini | `gemini-2.0-flash` (apagado por Google) | `gemini-3.8-flash` |
 | Modelo del preset `grok` | `grok-2-latest` | `grok-4.7` |

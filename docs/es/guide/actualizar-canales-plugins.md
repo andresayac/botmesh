@@ -194,7 +194,7 @@ archivo escrito por una versión **más nueva** se rechaza con `SQLiteSchemaVers
 copia del archivo antes de actualizar si puedes necesitar revertir.
 
 **Volver a la alpha anterior.** La alpha anterior escribe y lee la versión de esquema `1`.
-En cuanto esta versión abre un archivo, este pasa a la versión `2` y la alpha anterior lo
+En cuanto esta versión abre un archivo, este pasa a la versión `3` y la alpha anterior lo
 rechaza con `SQLITE_SCHEMA_TOO_NEW` en su siguiente arranque, aunque la app nunca llame a
 `schedules()` ni a `durability()`. Pasa lo mismo en un despliegue escalonado: un proceso que
 sigue en la alpha anterior y comparte el archivo falla al reiniciarse, así que para todos
@@ -250,6 +250,27 @@ Nuevos en npm en la beta (antes eran privados). Si los usabas desde el monorepo:
   y una ruta local o una URL `file:` ahí rechaza con `UnsupportedContentError` en vez de leerse
   (antes se pasaba tal cual y el gateway intentaba abrir esa ruta en su propio host). Envía un
   archivo local como `{ path }` o como string con la ruta; el bot lo lee y lo manda en base64.
+
+## Drivers y SDK que instalas tú
+
+Algunos paquetes usan un driver o un SDK que instalas junto a ellos. Las versiones que
+aceptan han cambiado, sobre todo para dejar fuera las que tienen fallos de seguridad
+conocidos. Si la tuya queda fuera del rango, npm se detiene con `ERESOLVE` y pnpm avisa.
+
+| Paquete | Necesitas ahora | Ya no se acepta |
+| --- | --- | --- |
+| `@botmesh/mongo-store` | `mongodb` 7.9 o posterior, u 8 | 6.x, que no tiene arreglo para un fallo crítico con `mongodb+srv://` |
+| `@botmesh/mysql-store` | `mysql2` 3.25 o posterior | Las 3.x anteriores |
+| `@botmesh/email` | `nodemailer` 10.6.11 o posterior, u 11.2 o posterior; `imapflow` 2.15.2 o posterior | `nodemailer` de 6 a 9, `imapflow` 1.x |
+| `@botmesh/rag` | `pdf-parse` 1.1.2 o posterior, o 2 | 1.1.1 |
+| `@botmesh/ai` | `@google/genai` 2 o 3; `@anthropic-ai/sdk` de 0.68 a 1.x | Nada |
+
+- **`mongodb` 8 necesita Node.js 22.24 o posterior.** Con uno más antiguo, sigue en la 7.
+- **MySQL 8 sin TLS:** las versiones recientes de `mysql2` se niegan a pedirle al servidor su
+  clave pública, y la primera conexión falla con `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`. Usa TLS
+  o mira [las opciones](./store).
+- **`@google/genai` 3** llama a la API estable `v1` en lugar de `v1beta`. Mira
+  [la guía de IA](./ai) si necesitas una función en preview.
 
 ## Plugins que pasan a npm
 

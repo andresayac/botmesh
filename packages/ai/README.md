@@ -102,7 +102,7 @@ aiPlugin({ provider: 'deepseek' })                            // DEEPSEEK_API_KE
   [guide](https://botmesh.afaya.com.co/guide/ai#ollama-local-or-cloud)).
 - **Vertex AI**: `aiPlugin({ instance: new GeminiProvider(fromGoogleGenAI(new GoogleGenAI({ vertexai: true, project, location })), { model }) })`.
 - The SDKs are optional peers, loaded only when used: `@anthropic-ai/sdk`
-  `^0.68.0 || ^1.0.0`, `openai` `^6.48.0 || ^7.0.0`, `@google/genai` `^2.0.0`
+  `>=0.68.0 <2`, `openai` `^6.48.0 || ^7.0.0`, `@google/genai` `^2.0.0 || ^3.0.0`
   (the deprecated `@google/generative-ai` `^0.21.0` to `^0.24.0` still works).
 - Default models follow each vendor's current models and are **not covered by
   semver**. Set `model` when the choice matters.

@@ -80,15 +80,17 @@ describe('real SDKs against local API fakes', () => {
   })
 
   it.each([
-    ['2.x (current)', GoogleGenAI],
-    ['2.0 (oldest accepted)', GoogleGenAIV2_0],
-  ] as const)('@google/genai %s: generateContent, functionCall/functionResponse, SSE stream', async (_v, Sdk) => {
+    // SDK 3 calls the stable API by default; SDK 2 called v1beta, which also serves the `gemini-*-latest` aliases.
+    ['3.x (current)', GoogleGenAI, 'v1'],
+    ['2.0 (oldest accepted)', GoogleGenAIV2_0, 'v1beta'],
+  ] as const)('@google/genai %s: generateContent, functionCall/functionResponse, SSE stream', async (_v, Sdk, apiVersion) => {
     api.requests.length = 0
     const sdk = new Sdk({ apiKey: 'test-key', httpOptions: { baseUrl: api.base } })
     const r = await roundTrip(new GeminiProvider(fromGoogleGenAI(sdk as unknown as GoogleGenAILike), { model: 'gemini-x' }))
     expect(r).toMatchObject({ text: 'hola gemini', usage: { input: 3, output: 2 }, after: 'tool said {"result":"12"}', streamed: 'Hola gemini', end: 'STOP' })
     expect(r.call).toMatchObject({ name: 'stock', args: { q: 'pan' } })
     const first = api.requests.find((q) => q.url.includes('gemini-x:generateContent'))!
+    expect(first.url).toContain(`/${apiVersion}/models/`)
     expect(first.body).toMatchObject({ systemInstruction: { parts: [{ text: 'S' }] }, generationConfig: { maxOutputTokens: 1024 } })
   })
 

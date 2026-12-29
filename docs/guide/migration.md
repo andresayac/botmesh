@@ -97,7 +97,7 @@ WhatsApp's `played` status (a voice note was listened to) is now delivered as
 
 | Change | Before | Now |
 |---|---|---|
-| Gemini SDK | `@google/generative-ai` (deprecated upstream) | `@google/genai` `^2`; the old SDK is still used, with a `DeprecationWarning`, when the new one is not installed |
+| Gemini SDK | `@google/generative-ai` (deprecated upstream) | `@google/genai` `^2` or `^3`; the old SDK is still used, with a `DeprecationWarning`, when the new one is not installed |
 | Anthropic default model | `claude-opus-4-8` | `claude-opus-5-5` |
 | Gemini default model | `gemini-2.0-flash` (shut down by Google) | `gemini-3.8-flash` |
 | `grok` preset model | `grok-2-latest` | `grok-4.7` |

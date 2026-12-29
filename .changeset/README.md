@@ -17,8 +17,9 @@ No hace falta para cambios que no llegan a npm: tests, CI, docs del sitio, refac
 La publicación es **manual**: la hace el mantenedor desde su máquina, en `main` y con el árbol limpio. No hay ningún workflow de GitHub que publique.
 
 1. `pnpm version-packages` (`changeset version`) consume los changesets pendientes: sube versiones, actualiza las dependencias internas (`workspace:^`) y escribe el `CHANGELOG.md` de cada paquete. Revisa el resultado y haz commit.
-2. `pnpm release` (`pnpm clean && pnpm build && changeset publish`) publica en npm todo paquete público cuya versión aún no esté en el registro y crea los tags de git `<paquete>@<versión>`.
-3. `git push --follow-tags`.
+2. `pnpm release` (`scripts/release.mjs`) comprueba la rama, el árbol, los changesets pendientes y la sesión de npm, compila desde cero, pasa las pruebas y pide escribir `publish`. Después publica en npm todo paquete público cuya versión aún no esté en el registro y crea los tags de git `<paquete>@<versión>`. Con `--dry-run` hace lo mismo sin publicar.
+3. Mueve `latest` a mano con los comandos que imprime `pnpm release`.
+4. `git push --follow-tags`.
 
 Para ver qué se publicaría sin publicar nada: `pnpm changeset publish-plan`. Para comprobar que los tarballs se instalan y funcionan como desde npm: `pnpm pack:smoke`.
 
@@ -30,15 +31,15 @@ Para ver qué se publicaría sin publicar nada: `pnpm changeset publish-plan`. P
 
 Un paquete público no puede depender (en `dependencies`/`peerDependencies`) de uno privado: Changesets lo rechaza con `Invalid tree`.
 
-## Prereleases (modo `alpha` activo)
+## Prereleases (modo `beta` activo)
 
-El repo está en **modo prerelease `alpha`**: `pnpm changeset pre enter alpha` creó `pre.json` en esta carpeta (no lo borres ni lo edites a mano). Mientras siga ahí:
+El repo está en **modo prerelease `beta`**: `pnpm changeset pre enter beta` creó `pre.json` en esta carpeta (no lo borres ni lo edites a mano). Mientras siga ahí:
 
-- `changeset version` genera versiones de prerelease: `@botmesh/core` sale como `2.0.0-alpha.N` y el resto como `x.y.z-alpha.N`.
-- `changeset publish` publica bajo el dist-tag `alpha`, no `latest`.
+- `changeset version` genera versiones de prerelease: `@botmesh/core` sale como `2.0.0-beta.N` y el resto como `x.y.z-beta.N`.
+- `changeset publish` publica bajo el dist-tag `beta`, no `latest`: se mueve a mano.
 - `pnpm changeset status --verbose` muestra qué versión recibiría cada paquete.
 
-Para salir de la serie alpha y publicar versiones estables bajo `latest`:
+Para salir de la serie beta y publicar versiones estables bajo `latest`:
 
 ```bash
 pnpm changeset pre exit

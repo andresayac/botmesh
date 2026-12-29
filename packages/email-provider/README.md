@@ -11,7 +11,7 @@ pnpm add imapflow nodemailer   # optional peers: IMAP (inbound) and SMTP (outbou
 
 > **Beta.** botmesh is in beta: a plain install gets the beta, and `@beta` always resolves to the newest one (`latest` is moved by hand after each publish).
 
-`imapflow` and `nodemailer` are **optional** `peerDependencies` loaded lazily: if you only send, you do not need `imapflow`; if you only receive through `ingest()`, you need neither to receive. A missing peer surfaces as a `ProviderError` naming the package to install: from `start()` for `imapflow`, from the first send for `nodemailer`.
+`imapflow` and `nodemailer` are **optional** `peerDependencies` loaded lazily: if you only send, you do not need `imapflow`; if you only receive through `ingest()`, you need neither to receive. The accepted versions are `imapflow` `^2.15.2` and `nodemailer` `^10.6.11 || ^11.2.0`: the older ones have published security advisories. A missing peer surfaces as a `ProviderError` naming the package to install: from `start()` for `imapflow`, from the first send for `nodemailer`.
 
 ## Usage
 
@@ -187,6 +187,7 @@ docker run -d --name botmesh-it-greenmail \
   -p 127.0.0.1:3025:3025 -p 127.0.0.1:3143:3143 greenmail/standalone:2.1.3
 
 BOTWA_TEST_EMAIL=1 pnpm --filter @botmesh/email test
+BOTWA_TEST_EMAIL=1 BOTWA_TEST_NODEMAILER=v10 pnpm --filter @botmesh/email test   # nodemailer 10
 
 docker rm -f botmesh-it-greenmail
 ```

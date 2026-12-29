@@ -257,8 +257,13 @@ own pool or client:
 ```bash
 pnpm add @botmesh/postgres-store pg      # PostgreSQL
 pnpm add @botmesh/mysql-store mysql2     # MySQL 8.x or MariaDB
-pnpm add @botmesh/mongo-store mongodb    # MongoDB (driver 6.x or 7.x)
+pnpm add @botmesh/mongo-store mongodb    # MongoDB (driver 7.9+ or 8.x)
 ```
+
+MySQL 8 refuses a password login over a plain connection until it is told otherwise
+(`PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`). Use TLS for a remote server; for a local one, add
+`?allowPublicKeyRetrieval=true` to the URL. See the
+[package README](https://github.com/andresayac/botmesh/blob/main/packages/mysql-store/README.md#connecting-to-mysql-8).
 
 ```ts
 import { PostgresStore } from '@botmesh/postgres-store'

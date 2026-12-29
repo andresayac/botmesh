@@ -17,6 +17,10 @@ avoid bulk sends. This provider does not pace its sends. The official route is t
 pnpm add @botmesh/core @botmesh/evolution
 ```
 
+Run the server with a fixed version, `evoapicloud/evolution-api:v2.3.8` (the one the tests
+use). It fixes instances that stayed `open` and stopped receiving messages. The `latest`
+tag points to 2.4, which asks for a licence.
+
 ## Usage
 
 ```ts

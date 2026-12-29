@@ -17,3 +17,10 @@ allowBuilds:
 # Security release (five advisories), allowed on the day it came out.
 minimumReleaseAgeExclude:
   - '@whiskeysockets/baileys@7.3.1'
+
+# Development-only: VitePress 1.6 asks for Vite 5, which has no security fixes. Drop both once it
+# accepts a fixed version. (TypeDoc 0.28 cannot get the same treatment: it breaks with minimatch
+# 11, the only fixed line, so `pnpm audit` keeps reporting two moderate advisories for it.)
+overrides:
+  'vitepress>vite': ^6.4.6
+  '@vitejs/plugin-vue>vite': ^6.4.6

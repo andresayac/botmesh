@@ -18,7 +18,7 @@ pnpm add @botmesh/mysql-store mysql2
 
 > **Beta.** botmesh is in beta: a plain install gets the beta, and `@beta` always resolves to the newest one (`latest` is moved by hand after each publish).
 
-[`mysql2`](https://www.npmjs.com/package/mysql2) `^3.11` is a **peer dependency**, loaded only when the store creates its own pool. You need a MySQL 8.x or MariaDB server reachable from the bot (for example `mysql://localhost:3306/botwa`); the database must exist, the store creates its tables.
+[`mysql2`](https://www.npmjs.com/package/mysql2) `^3.25` is a **peer dependency**, loaded only when the store creates its own pool. You need a MySQL 8.x or MariaDB server reachable from the bot (for example `mysql://localhost:3306/botwa`); the database must exist, the store creates its tables.
 
 ## Quick start
 
@@ -37,6 +37,13 @@ await bot.start() // starts the store too: creates the pool and the tables
 ```
 
 Discrete connection options work too: `new MysqlStore({ host: 'db.internal', port: 3306, user: 'bot', password: process.env.MYSQL_PASSWORD, database: 'botwa' })`. Combined with `uri` they override the matching parts of it, so `new MysqlStore({ uri: process.env.MYSQL_URL, password: process.env.MYSQL_PASSWORD })` keeps the URI's host and database. In a URI, percent-encode reserved characters in the user name and password (`#` → `%23`, `@` → `%40`, `/` → `%2F`, `?` → `%3F`, `:` → `%3A`); a URI with an unencoded `#`, or an `@` after the host (left there by an unencoded `/` or `?` in the password), is rejected. Using the store before it is started fails with an error that tells you to call `start()`.
+
+### Connecting to MySQL 8
+
+MySQL 8 checks passwords with `caching_sha2_password`. Over a connection without TLS, `mysql2` stops with `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED` instead of trusting whatever key the network hands it. It may appear only after the MySQL server restarts, because the server remembers earlier logins until then. Choose one:
+
+- **Remote server:** use TLS. In the URL, `?ssl={"rejectUnauthorized":true}` (percent-encode it), or pass your own `pool` with the `ssl` option.
+- **Local server or a private network you trust:** `mysql://user:password@127.0.0.1:3306/botwa?allowPublicKeyRetrieval=true`.
 
 ### Bring your own pool
 
@@ -115,6 +122,7 @@ ALTER TABLE `{p}cursors` MODIFY `key` VARBINARY(1024) NOT NULL;
 | --- | --- |
 | `needs the MySQL driver "mysql2", which is not installed` | Install the peer dependency (`pnpm add mysql2`), or pass your own `pool`. |
 | `MysqlStore: pool is not available — call start() first` | The bot starts the store; if you use it on its own, `await store.start()` first. |
+| `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED` | MySQL 8 without TLS: see [Connecting to MySQL 8](#connecting-to-mysql-8). |
 | `ER_BAD_DB_ERROR` (unknown database) | Create the database first: the store creates tables, not databases. |
 | `CONSTRAINT … failed` on MariaDB | MariaDB stores `JSON` as `LONGTEXT` with a `json_valid()` check, which rejects documents nested deeper than 32 levels (a message's `raw` payload or a checkpoint's state). MySQL has no such limit. |
 | `MysqlStore: cannot connect to MySQL at host:port (database "…"): ECONNREFUSED (…)` | No server is listening there, or a firewall drops the connection. The message names the target and the original error is the `cause` (`err.code` is kept). |
