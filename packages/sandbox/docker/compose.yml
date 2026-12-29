@@ -43,10 +43,11 @@ services:
     container_name: ${SANDBOX_PREFIX:-botmesh-sandbox}-redis
 
   evolution:
-    image: evoapicloud/evolution-api:v2.3.4
+    image: evoapicloud/evolution-api:v2.3.8
     container_name: ${SANDBOX_PREFIX:-botmesh-sandbox}-evolution
     depends_on:
       postgres: { condition: service_healthy }
+      redis: { condition: service_started }
     ports: ["127.0.0.1:47811:8080"]
     extra_hosts: ["host.docker.internal:host-gateway"]
     environment:

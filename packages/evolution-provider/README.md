@@ -30,7 +30,7 @@ pnpm add @botmesh/core @botmesh/evolution
 
 > **Beta.** botmesh is in beta: a plain install gets the beta, and `@beta` always resolves to the newest one (`latest` is moved by hand after each publish).
 
-You also need a running Evolution API v2 server (tested with `v2.3.4`) and an instance
+You also need a running Evolution API v2 server (tested with `v2.3.8`) and an instance
 paired with a WhatsApp number. Node.js 22.19 or later, ESM only.
 
 ## Quick example
@@ -174,13 +174,15 @@ text. For Evolution's own, use
 | The bot gets `connection` `closed`/`sessionInvalid` while waiting for the QR | Evolution stopped offering QR codes (`QRCODE_LIMIT`). Call `bot.start()` again for a new one. |
 | `ingest()` answers `400` to Evolution's own webhooks | The route handed it no body (no body parser) or something other than the JSON envelope. The warning in the log says what it received. |
 | No webhook reaches the bot, the server logs 404 | The instance webhook has `webhookByEvents: true`, which adds `/<event-name>` to the URL. Set it to `false`. |
+| The instance stays `open` but messages stop arriving | Evolution API `2.3.8` fixed a cause of this (WhatsApp's newer `<status>` stanzas): update the server to `v2.3.8`. |
+| Every request answers `503` with `LICENSE_REQUIRED` | The server runs Evolution API 2.4 or later, which asks for a licence. The Docker tag `latest` already points there: pin `evoapicloud/evolution-api:v2.3.8`. |
 | The same contact gets a different `senderId` after a restart | Their first message came with the LID only. Pass `identityPersistence` backed by durable storage. |
 | `ctx.media` fails for a large file | Raise `http.maxBytes` (64 MiB by default) or enable `webhookBase64` on the instance and raise `maxBodyBytes` on the webhook route (the ingress accepts 1 MiB by default). |
 
 ## Status
 
 Covered by unit and end-to-end tests with a fake Evolution server, and by an opt-in suite
-against a real Evolution API `v2.3.4` container (health, instance creation with an
+against a real Evolution API `v2.3.8` container (health, instance creation with an
 authenticated webhook, QR delivery through the webhook with the shared secret and with
 `jwt_key`, typed errors for an unpaired instance, an instance without a session, an
 unknown instance and a wrong key). Pairing a real number and the message round trip with

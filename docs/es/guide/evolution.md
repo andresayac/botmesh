@@ -17,6 +17,10 @@ oficial es la [WhatsApp Cloud API](/es/guide/whatsapp-cloud-api).
 pnpm add @botmesh/core @botmesh/evolution
 ```
 
+Usa una versión fija del servidor, `evoapicloud/evolution-api:v2.3.8` (la que usan los
+tests). Corrige instancias que seguían `open` y dejaban de recibir mensajes. La etiqueta
+`latest` apunta a la 2.4, que pide una licencia.
+
 ## Uso
 
 ```ts
