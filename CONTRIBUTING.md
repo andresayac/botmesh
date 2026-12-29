@@ -42,7 +42,7 @@ docker run -d --name botmesh-it-mongo -p 57017:27017 mongo:7
 docker run -d --name botmesh-it-redis -p 56379:6379 redis:7
 
 export BOTWA_TEST_POSTGRES_URL=postgres://postgres:postgres@127.0.0.1:55432/botwa
-export BOTWA_TEST_MYSQL_URL=mysql://root:root@127.0.0.1:53306/botwa
+export BOTWA_TEST_MYSQL_URL='mysql://root:root@127.0.0.1:53306/botwa?allowPublicKeyRetrieval=true'
 export BOTWA_TEST_MONGO_URL=mongodb://127.0.0.1:57017
 export BOTWA_TEST_REDIS_URL=redis://127.0.0.1:56379
 
@@ -51,7 +51,7 @@ pnpm --filter "./packages/*-store" test   # MySQL takes a few seconds to accept 
 docker rm -f botmesh-it-postgres botmesh-it-mysql botmesh-it-mongo botmesh-it-redis
 ```
 
-`mongo-store` runs on a standalone `mongod` (as above, where `deleteChat` falls back to two deletes) and on a replica set (one transaction). To cover the second path, start the container with `--replSet rs0`, run `docker exec botmesh-it-mongo mongosh --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"127.0.0.1:27017"}]})'` once and add `/?directConnection=true` to the URL. Its suites use the `mongodb` 7 driver; `BOTWA_TEST_MONGO_DRIVER=v6` runs all of them with 6.x (the package accepts both as a peer). `mysql-store` is also checked against MariaDB: `docker run -d --name botmesh-it-mariadb -e MARIADB_ROOT_PASSWORD=root -e MARIADB_DATABASE=botwa -p 53307:3306 mariadb:11` and point `BOTWA_TEST_MYSQL_URL` at port 53307.
+`mongo-store` runs on a standalone `mongod` (as above, where `deleteChat` falls back to two deletes) and on a replica set (one transaction). To cover the second path, start the container with `--replSet rs0`, run `docker exec botmesh-it-mongo mongosh --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"127.0.0.1:27017"}]})'` once and add `/?directConnection=true` to the URL. Its suites use the `mongodb` 7 driver; `BOTWA_TEST_MONGO_DRIVER=v8` runs all of them with 8.x (the package accepts both as a peer). `mysql-store` is also checked against MariaDB: `docker run -d --name botmesh-it-mariadb -e MARIADB_ROOT_PASSWORD=root -e MARIADB_DATABASE=botwa -p 53307:3306 mariadb:11` and point `BOTWA_TEST_MYSQL_URL` at port 53307.
 
 On Windows, always use `127.0.0.1` instead of `localhost`: `localhost` resolves to `::1` first and Docker Desktop's IPv6 forwarding accepts the TCP connection only to cut it, so the hooks time out.
 
@@ -81,6 +81,7 @@ docker run -d --name botmesh-it-greenmail \
   -p 127.0.0.1:3025:3025 -p 127.0.0.1:3143:3143 greenmail/standalone:2.1.3
 
 BOTWA_TEST_EMAIL=1 pnpm --filter @botmesh/email test
+BOTWA_TEST_EMAIL=1 BOTWA_TEST_NODEMAILER=v10 pnpm --filter @botmesh/email test   # the older major the peer accepts
 
 docker rm -f botmesh-it-greenmail
 ```
@@ -187,19 +188,19 @@ Package `CHANGELOG.md` files and `docs/superpowers/` keep the old names on purpo
 pnpm version-packages         # changeset version: bumps versions and writes each package CHANGELOG
 git add -A                    # the per-package CHANGELOG.md files are new, so -am would miss them
 git commit -m "chore(release): version packages"
-pnpm changeset publish-plan   # review what is about to be published
-pnpm pack:smoke               # packs and installs the tarballs in a clean project (publishes nothing)
-pnpm test:scripts             # tests of the scripts/ helpers (smoke-test semver)
-pnpm release                  # pnpm clean && pnpm build && changeset publish: publishes and tags <package>@<version>
-npm dist-tag add <package>@<version> latest   # for every package just published (see Prerelease mode below)
+pnpm release --dry-run        # optional: every check and the list of packages, publishes nothing
+pnpm release                  # checks, asks for confirmation, publishes and tags <package>@<version>
+npm dist-tag add <package>@<version> latest   # for every package just published: `pnpm release` prints the commands
 git push --follow-tags
 ```
 
-> **Order matters.** A bare `pnpm release` publishes the **current** versions in the `package.json` files and leaves the changesets unconsumed (`changeset publish` does not consume them): the first time it would have shipped `0.1.0` / `2.0.0-alpha.1` with all the pending work left out. Always `version-packages` → commit → `release`.
+`pnpm release` (`scripts/release.mjs`) refuses to publish from another branch, with uncommitted files, with pending changesets, behind `origin/main` or without an npm session. It then builds from scratch, runs `lint`, `typecheck`, `api-check`, `test:scripts`, `test` and `pack:smoke`, lists what would go to npm and waits for you to type `publish`. If npm fails halfway, fix the cause and run `pnpm release --skip-checks`: it only publishes what is missing.
+
+> **Order matters.** `changeset publish` publishes the **current** versions in the `package.json` files and does not consume the changesets, so the pending work would be left out. `pnpm release` stops when it finds one. Always `version-packages` → commit → `release`.
 
 ### Release checklist
 
-Run the whole thing before `changeset publish` (it is the checklist the [`ROADMAP.md`](ROADMAP.md) safety gate asks for); the threat model and its residual risks live in [docs/guide/threat-model.md](docs/guide/threat-model.md).
+Run the whole thing before `pnpm release`, which repeats the build, the tests and the packaging check (it is the checklist the [`ROADMAP.md`](ROADMAP.md) safety gate asks for); the threat model and its residual risks live in [docs/guide/threat-model.md](docs/guide/threat-model.md).
 
 - [ ] `main` clean, no `wave*` branches or worktrees, everything that gets published already committed.
 - [ ] `pnpm build && pnpm lint && pnpm typecheck && pnpm test` green (Node 22 and 24; CI covers build, typecheck and test).
