@@ -5,7 +5,7 @@
 export { DEFAULT_GRAPH_API_VERSION } from './version.js'
 export { verifyChallenge, verifySignature } from './webhook.js'
 export type { ChallengeQuery } from './webhook.js'
-export { toGraphError, readGraphResponse } from './errors.js'
+export { toGraphError, readGraphResponse, graphErrorCode } from './errors.js'
 export { graphRequest, DEFAULT_GRAPH_REQUEST_TIMEOUT_MS } from './request.js'
 export type { GraphRequestOptions } from './request.js'
 export type { GraphError, GraphErrorOptions, GraphResponseLike } from './errors.js'

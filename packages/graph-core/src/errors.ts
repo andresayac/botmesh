@@ -45,8 +45,30 @@ export interface GraphErrorOptions {
 const WINDOW_SUBCODES = new Set([2018278, 2534022])
 const UNREACHABLE_SUBCODES = new Set([1545041, 2018001, 2534014])
 
+/** `Symbol.for`: an app may load two copies of this package. */
+const GRAPH_CODE = Symbol.for('botmesh.graphErrorCode')
+
+/**
+ * The Graph error code (e.g. `131063`) behind a typed error of {@link toGraphError},
+ * {@link readGraphResponse} or `graphRequest`; `undefined` for any other value or when
+ * Graph sent no code. Use it to branch on a code that has no error class of its own.
+ */
+export function graphErrorCode(err: unknown): number | undefined {
+  if (typeof err !== 'object' || err === null) return undefined
+  const code = (err as { [GRAPH_CODE]?: unknown })[GRAPH_CODE]
+  return typeof code === 'number' ? code : undefined
+}
+
 /** Translate a Graph error into the core's typed provider error. */
 export function toGraphError(err: GraphError, opts: GraphErrorOptions = {}): ProviderError {
+  const mapped = mapGraphError(err, opts)
+  const code = graphNumber(err?.code)
+  // Not enumerable: loggers and tests that serialize the error see what they always saw.
+  if (code !== undefined) Object.defineProperty(mapped, GRAPH_CODE, { value: code })
+  return mapped
+}
+
+function mapGraphError(err: GraphError, opts: GraphErrorOptions): ProviderError {
   // The body is external JSON: accept a numeric string code, ignore a non-string message.
   const code = graphNumber(err?.code)
   const subcode = graphNumber(err?.error_subcode)
@@ -102,6 +124,15 @@ export function toGraphError(err: GraphError, opts: GraphErrorOptions = {}): Pro
         return new ProviderError(`${msg} (code 100/33) — check the configured phone number id (or page / WABA id) and that the token can access it.`)
       }
       return new ProviderError(`${msg} (code 100${subcode !== undefined ? `/${subcode}` : ''})`)
+    // Marketing templates (WhatsApp): `/messages` and `/marketing_messages` take different categories.
+    case 131063: // marketing template on /messages, or a refused fallback to it
+      return new ProviderError(`${msg} (code 131063) — this account sends marketing templates only through the Marketing Messages API: set \`marketingMessages\` in CloudAPIProvider and accept its terms in WhatsApp Manager.`)
+    case 134100: // utility / authentication template on /marketing_messages
+      return new ProviderError(`${msg} (code 134100) — the template is not in the marketing category: send it through /messages.`)
+    case 134101:
+      return new ProviderError(`${msg} (code 134101) — a new or edited marketing template takes up to 10 minutes to be ready: try again later.`)
+    case 134102:
+      return new ProviderError(`${msg} (code 134102) — accept the Marketing Messages API terms in WhatsApp Manager and check that the account is eligible.`)
     // 147001-147005 (business-username API: not available, not eligible, FB/IG not
     // linked, transfer required) fall through on purpose: they are account-management
     // failures, not send failures, so no typed send error fits.

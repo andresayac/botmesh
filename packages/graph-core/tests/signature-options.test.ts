@@ -18,7 +18,7 @@ describe('@botmesh/graph-core entry', () => {
   it('exports exactly these runtime names', () => {
     expect(Object.keys(entry).sort()).toEqual([
       'DEFAULT_GRAPH_API_VERSION', 'DEFAULT_GRAPH_REQUEST_TIMEOUT_MS', 'META_MEDIA_HOSTS', 'checkGraphSignature',
-      'graphRequest', 'parseGraphBody', 'readGraphResponse', 'rehydrateUrlMediaRef', 'serializeUrlMediaRef',
+      'graphErrorCode', 'graphRequest', 'parseGraphBody', 'readGraphResponse', 'rehydrateUrlMediaRef', 'serializeUrlMediaRef',
       'toGraphError', 'tryParseGraphBody', 'verifyChallenge', 'verifySignature',
     ])
   })
