@@ -39,11 +39,26 @@ export function pendingChangesets(names) {
 }
 
 /**
- * What stops a publish, one message per problem. `behind` is the number of commits of
- * origin/main missing here (undefined: unknown); `user` is the npm user ('' without a
- * session, undefined when it was not looked up).
+ * What is wrong with the npm session, from the exit status and the output of `pnpm whoami`
+ * (undefined: nothing).
  */
-export function releaseProblems({ branch, dirty, pending, behind, user }) {
+export function npmSessionProblem(status, output) {
+  if (status === 0) return undefined
+  if (/must be logged in/i.test(output)) return 'no npm session: run `pnpm login`'
+  if (/\b401\b/.test(output)) {
+    // pnpm 12.1 to 12.15 keep a login under `_auth` in the global config.yaml. It outranks what
+    // `pnpm login` saves here, and only pnpm 12, the one outside this project, removes it.
+    return 'npm rejected the saved session (401): run `pnpm login` here. If you just did, an older login hides it: '
+      + 'run `pnpm logout` outside this folder (for example in your home folder), then `pnpm login` here'
+  }
+  return `could not check the npm session: ${output.trim().split('\n').at(-1) || 'pnpm whoami did not run'}`
+}
+
+/**
+ * What stops a publish, one message per problem. `behind` is the number of commits of
+ * origin/main missing here (undefined: unknown); `session` comes from `npmSessionProblem`.
+ */
+export function releaseProblems({ branch, dirty, pending, behind, session }) {
   const problems = []
   if (branch !== 'main') problems.push(`on branch "${branch}": publish from main`)
   if (dirty) {
@@ -56,7 +71,7 @@ export function releaseProblems({ branch, dirty, pending, behind, user }) {
   }
   if (behind === undefined) problems.push('could not compare with origin/main (git fetch failed)')
   else if (behind > 0) problems.push(`${behind} commit${behind === 1 ? '' : 's'} behind origin/main: pull first`)
-  if (user === '') problems.push('no npm session: run `pnpm login`')
+  if (session) problems.push(session)
   return problems
 }
 
@@ -106,12 +121,13 @@ async function main() {
 
   step(options.dryRun ? 'dry run: nothing will be published' : 'checking the repository')
   const fetched = git('fetch', '--quiet', 'origin', 'main').status === 0
+  const whoami = options.dryRun ? undefined : spawnPnpm(['whoami'], { encoding: 'utf8' })
   const problems = releaseProblems({
     branch: git('rev-parse', '--abbrev-ref', 'HEAD').stdout.trim(),
     dirty: treeChanges(),
     pending: pendingChangesets(readdirSync(join(root, '.changeset'))),
     behind: fetched ? Number(git('rev-list', '--count', 'HEAD..FETCH_HEAD').stdout) : undefined,
-    user: options.dryRun ? undefined : (spawnPnpm(['whoami'], { encoding: 'utf8' }).status === 0 ? 'ok' : ''),
+    session: whoami && npmSessionProblem(whoami.status, `${whoami.stdout ?? ''}${whoami.stderr ?? ''}`),
   })
   if (problems.length > 0) {
     const list = problems.map((p) => `- ${p}`).join('\n')
@@ -157,7 +173,10 @@ async function main() {
   if (published.error || published.status !== 0) {
     fail('changeset publish failed. Some packages may be on npm already: fix the cause and run `pnpm release --skip-checks` again, which only publishes the missing ones')
   }
-  step(`published. Still to do by hand:\n${[...distTagCommands(releases), 'git push --follow-tags'].map((c) => `  ${c}`).join('\n')}`)
+  const commands = [...distTagCommands(releases), 'git push --follow-tags']
+  step(`published. Still to do by hand:\n${commands.map((c) => `  ${c}`).join('\n')}`)
+  console.log('npm keeps its own session, apart from the one of pnpm: if a dist-tag command fails, log in with npm first '
+    + '(npm.cmd login on Windows). Each one must answer "+latest: <package>@<version>".')
 }
 
 // Windows terminals may open the repo as c:\ or C:\: a mismatch must not turn a release into a silent no-op.

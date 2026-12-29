@@ -196,6 +196,8 @@ git push --follow-tags
 
 `pnpm release` (`scripts/release.mjs`) refuses to publish from another branch, with uncommitted files, with pending changesets, behind `origin/main` or without an npm session. It then builds from scratch, runs `lint`, `typecheck`, `api-check`, `test:scripts`, `test` and `pack:smoke`, lists what would go to npm and waits for you to type `publish`. If npm fails halfway, fix the cause and run `pnpm release --skip-checks`: it only publishes what is missing.
 
+Two npm sessions are involved: `pnpm release` uses the one of `pnpm login` (run it inside the repo), and the `dist-tag` commands use the one of `npm login`. If `pnpm login` works but `pnpm whoami` answers `401`, pnpm 12.1 to 12.15 left an older login in its global configuration: run `pnpm logout` outside the repo, then `pnpm login` inside it.
+
 > **Order matters.** `changeset publish` publishes the **current** versions in the `package.json` files and does not consume the changesets, so the pending work would be left out. `pnpm release` stops when it finds one. Always `version-packages` → commit → `release`.
 
 ### Release checklist
