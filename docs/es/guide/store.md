@@ -261,8 +261,13 @@ store crea su propio pool o cliente:
 ```bash
 pnpm add @botmesh/postgres-store pg      # PostgreSQL
 pnpm add @botmesh/mysql-store mysql2     # MySQL 8.x o MariaDB
-pnpm add @botmesh/mongo-store mongodb    # MongoDB (driver 6.x o 7.x)
+pnpm add @botmesh/mongo-store mongodb    # MongoDB (driver 7.9+ u 8.x)
 ```
+
+MySQL 8 rechaza el inicio de sesión con contraseña por una conexión sin cifrar mientras no
+se le indique otra cosa (`PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`). Con un servidor remoto, usa
+TLS; con uno local, añade `?allowPublicKeyRetrieval=true` a la URL. Más detalle en el
+[README del paquete](https://github.com/andresayac/botmesh/blob/main/packages/mysql-store/README.md#connecting-to-mysql-8).
 
 ```ts
 import { PostgresStore } from '@botmesh/postgres-store'

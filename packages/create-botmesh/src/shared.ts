@@ -19,7 +19,7 @@ export type { BotMeshPackage }
 export const botMeshRange = (name: BotMeshPackage): string => BOTMESH_VERSIONS[name]
 
 export const CORE_VERSION = botMeshRange('@botmesh/core')
-export const ANTHROPIC_SDK_VERSION = '^0.68.0'
+export const ANTHROPIC_SDK_VERSION = '^1.0.0'
 // Same span as the `better-sqlite3` peer of @botmesh/sqlite-store: npm picks the
 // newest major it can, which matters on Node 24 (only 12.x/13.x ship prebuilds).
 export const BETTER_SQLITE3_VERSION = '^11.7.0 || ^12.0.0 || ^13.0.0'

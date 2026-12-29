@@ -46,11 +46,11 @@
     "@botmesh/core": "workspace:^"
   },
   "peerDependencies": {
-    "mysql2": "^3.11.0"
+    "mysql2": "^3.25.0"
   },
   "devDependencies": {
     "@types/node": "^26.1.1",
-    "mysql2": "^3.11.0",
+    "mysql2": "^3.27.0",
     "typescript": "^7.0.2",
     "vite": "^7.3.7",
     "vitest": "^4.1.12"

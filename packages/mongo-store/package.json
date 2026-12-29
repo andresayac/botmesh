@@ -45,12 +45,12 @@
     "@botmesh/core": "workspace:^"
   },
   "peerDependencies": {
-    "mongodb": "^6.10.0 || ^7.0.0"
+    "mongodb": "^7.9.0 || ^8.0.0"
   },
   "devDependencies": {
     "@types/node": "^26.1.1",
-    "mongodb": "^7.7.0",
-    "mongodb-v6": "npm:mongodb@^6.10.0",
+    "mongodb": "^7.10.1",
+    "mongodb-v8": "npm:mongodb@^8.0.0",
     "typescript": "^7.0.2",
     "vite": "^7.3.7",
     "vitest": "^4.1.12"

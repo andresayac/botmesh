@@ -17,7 +17,7 @@ pnpm add @botmesh/mongo-store mongodb
 
 > **Beta.** botmesh is in beta: a plain install gets the beta, and `@beta` always resolves to the newest one (`latest` is moved by hand after each publish).
 
-`mongodb` is a **peer dependency** (`^6.10` or `^7`, both tested), loaded only when the store creates its own client. You need a MongoDB server reachable from the bot (for example `mongodb://localhost:27017`).
+`mongodb` is a **peer dependency** (`^7.9` or `^8`, both tested; version 8 needs Node.js 22.24 or later), loaded only when the store creates its own client. Version 6 is no longer accepted: it has no fix for [GHSA-qmhq-mh7j-xr7c](https://github.com/advisories/GHSA-qmhq-mh7j-xr7c), which affects `mongodb+srv://` URLs. You need a MongoDB server reachable from the bot (for example `mongodb://localhost:27017`).
 
 ## Quick start
 
@@ -116,7 +116,7 @@ Every name gets the `collectionPrefix`. Databases created by an early version al
 
 ## Development
 
-The unit tests run against an in-memory fake client, with no network. Opt-in suites (`BOTWA_TEST_MONGO_URL`) run the shared `IStore`, `ctx.user` and `ScheduleStore` conformance suites and concurrency checks against a real server, standalone or replica set; `BOTWA_TEST_MONGO_DRIVER=v6` runs every suite with the 6.x driver instead of 7.x. See [CONTRIBUTING](https://github.com/andresayac/botmesh/blob/main/CONTRIBUTING.md#store-integration-tests-docker) for the Docker commands.
+The unit tests run against an in-memory fake client, with no network. Opt-in suites (`BOTWA_TEST_MONGO_URL`) run the shared `IStore`, `ctx.user` and `ScheduleStore` conformance suites and concurrency checks against a real server, standalone or replica set; `BOTWA_TEST_MONGO_DRIVER=v8` runs every suite with the 8.x driver instead of 7.x. See [CONTRIBUTING](https://github.com/andresayac/botmesh/blob/main/CONTRIBUTING.md#store-integration-tests-docker) for the Docker commands.
 
 ## Links
 

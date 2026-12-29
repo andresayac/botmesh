@@ -52,8 +52,8 @@
     "pino": "^10.3.1"
   },
   "peerDependencies": {
-    "imapflow": "^1.0.0",
-    "nodemailer": "^6.9.0 || ^7.0.0 || ^8.0.0 || ^9.0.0 || ^10.0.0"
+    "imapflow": "^2.15.2",
+    "nodemailer": "^10.6.11 || ^11.2.0"
   },
   "peerDependenciesMeta": {
     "imapflow": {
@@ -65,8 +65,9 @@
   },
   "devDependencies": {
     "@types/node": "^26.1.1",
-    "imapflow": "^1.7.8",
-    "nodemailer": "^10.2.1",
+    "imapflow": "^2.15.2",
+    "nodemailer": "^11.4.1",
+    "nodemailer-v10": "npm:nodemailer@^10.6.11",
     "typescript": "^7.0.2",
     "vite": "^7.3.7",
     "vitest": "^4.1.12"

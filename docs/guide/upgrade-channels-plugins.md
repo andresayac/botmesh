@@ -236,6 +236,27 @@ New on npm in the beta (they were private before). If you used them from the mon
   used to be passed as is, and the gateway tried to open that path on its own host). Send a
   local file as `{ path }` or a plain path string; the bot reads it and sends it as base64.
 
+## Drivers and SDKs you install
+
+Some packages use a driver or SDK that you install next to them. Their accepted versions
+changed, mostly to leave out versions with known security problems. If yours is out of
+range, npm stops with `ERESOLVE` and pnpm warns.
+
+| Package | You need now | No longer accepted |
+| --- | --- | --- |
+| `@botmesh/mongo-store` | `mongodb` 7.9 or later, or 8 | 6.x, which has no fix for a critical advisory with `mongodb+srv://` |
+| `@botmesh/mysql-store` | `mysql2` 3.25 or later | Older 3.x |
+| `@botmesh/email` | `nodemailer` 10.6.11 or later, or 11.2 or later; `imapflow` 2.15.2 or later | `nodemailer` 6 to 9, `imapflow` 1.x |
+| `@botmesh/rag` | `pdf-parse` 1.1.2 or later, or 2 | 1.1.1 |
+| `@botmesh/ai` | `@google/genai` 2 or 3; `@anthropic-ai/sdk` from 0.68 to 1.x | Nothing |
+
+- **`mongodb` 8 needs Node.js 22.24 or later.** Stay on 7 with an older one.
+- **MySQL 8 without TLS:** recent `mysql2` versions refuse to ask the server for its public
+  key, and the first connection fails with `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`. Use TLS or see
+  [the options](./store).
+- **`@google/genai` 3** calls the stable `v1` API instead of `v1beta`. See
+  [the AI guide](./ai) if you need a preview feature.
+
 ## Plugins promoted to npm
 
 `@botmesh/rag`, `@botmesh/voice`, `@botmesh/nlu`, `@botmesh/dialogflow`,

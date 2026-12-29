@@ -316,7 +316,7 @@ a change is still cheap.
 | Node 22 | `pnpm build && pnpm typecheck && pnpm test` with portable **Node v22.23.4** first on `PATH` | OK: build and typecheck green; **8,461 passed**, 940 skipped, 0 failed, 688 test files (same as Node 24) |
 | Unit and real-server tests | `pnpm test` with every `BOTWA_TEST_*` variable below | **9,517 passed**, 19 skipped, 0 failed, 688 test files |
 | redis-store, other clients | `BOTWA_TEST_REDIS_CLIENT=v4` / `v5`, same servers, chaos on | 1,051 passed / 11 skipped each (v6 in the full run: the same) |
-| mongo-store, driver 6 | `BOTWA_TEST_MONGO_DRIVER=v6` | 263 passed |
+| mongo-store, driver 8 | `BOTWA_TEST_MONGO_DRIVER=v8` (2026-12-28; replaces driver 6, no longer accepted) | 267 passed |
 | Script tests | `pnpm test:scripts` | 24/24 before this report's docs-check change, 26/26 after |
 | Public API | `pnpm api-check` | OK: no missing exported types, no `any`, no `@internal`, no transport SDK or driver type reachable from a semver entry. Export totals over all entries in [Per-package verdicts](#per-package-verdicts). |
 | Tarballs | `node scripts/pack-smoke.mjs` | OK for all **36** public packages (nothing published). Tarballs inspected (no `@internal`, no test files); a clean npm consumer type-checks (nodenext and bundler, `skipLibCheck` true and false) and runs a scenario across core, ai, the stores on injected pools, server, events, plugins, flow documents and MCP; `@botmesh/otel` imports without `@opentelemetry/api` and fails clearly on use; every entry imported from the tarballs (core `.`, `testing`, `testing/vitest`, `dev`, `spi`, `internal`; ai `.`, `testing`, `internal`; server `.`, `express`, `fastify`, `hono`, `internal`; the `internal` entries of the channels and plugins); the 10 `create-botmesh` templates install from a local registry and boot in `botmesh dev`. The 26 promoted packages pack at `0.1.0` until `version-packages`. |
@@ -345,7 +345,7 @@ Servers (all on `127.0.0.1`, removed afterwards):
 | `BOTWA_TEST_REDIS_URL` | `redis:7` |
 | `BOTWA_TEST_REDIS_CLUSTER_URL` + `BOTWA_TEST_REDIS_CLUSTER_CHAOS=1` | `grokzen/redis-cluster:7.0.10`, 3 masters + 3 replicas |
 | `BOTWA_TEST_EMAIL` (+ host and ports) | `greenmail/standalone:2.1.3` |
-| `BOTWA_TEST_EVOLUTION_*` | Evolution API `v2.3.4` (sandbox compose) |
+| `BOTWA_TEST_EVOLUTION_*` | Evolution API `v2.3.8` (sandbox compose) |
 | `BOTWA_TEST_WPPCONNECT_*` | WPPConnect server-cli `1.3.50` (sandbox compose) |
 | `BOTWA_TEST_CHATWOOT_*` | Chatwoot `v4.7.0` (sandbox compose, token from `chatwoot-token.mjs`) |
 | `BOTWA_TEST_MAILPIT_*` | Mailpit `v1.27` (sandbox compose) |
@@ -484,7 +484,6 @@ pnpm changeset pre exit
 pnpm changeset status --verbose     # expect stable versions, published under latest
 pnpm version-packages
 git add -A && git commit -m "chore(release): version packages for the stable release"
-pnpm pack:smoke
-pnpm release
+pnpm release                        # runs every check and asks before publishing
 git push --follow-tags
 ```

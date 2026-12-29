@@ -291,14 +291,19 @@ proveedor.
 
 | SDK | Versiones aceptadas | Probadas |
 |---|---|---|
-| `@anthropic-ai/sdk` | `^0.68.0 \|\| ^1.0.0` | 0.68.0 y 1.x |
+| `@anthropic-ai/sdk` | `>=0.68.0 <2` | 0.68.0, 0.100.0 y 1.x |
 | `openai` | `^6.48.0 \|\| ^7.0.0` | 6.48.0 y 7.x |
-| `@google/genai` | `^2.0.0` | 2.0.0 y 2.x |
+| `@google/genai` | `^2.0.0 \|\| ^3.0.0` | 2.0.0 y 3.x |
 | `@google/generative-ai` (obsoleto) | `^0.21.0` a `^0.24.0` | 0.24 |
 
 Los tests usan cada SDK en los dos extremos de su rango contra una imitación local
 de la API HTTP: respuestas simples, llamadas a herramientas con su resultado y
 streaming.
+
+`@google/genai` 3 llama a la API estable `v1` de Google; la versión 2 llamaba a `v1beta`.
+Los alias como `gemini-flash-latest` y algunos modelos preview solo existen en `v1beta`:
+para usar uno con la versión 3, define la variable de entorno
+`GOOGLE_GENAI_API_VERSION=v1beta`.
 
 ## Usar la IA desde tu código: `ctx.tools.ai`
 
